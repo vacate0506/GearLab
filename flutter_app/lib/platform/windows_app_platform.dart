@@ -71,10 +71,8 @@ class WindowsAppPlatform implements AppPlatform {
       if (parent.path == cursor.path) break;
       cursor = parent;
     }
-    final String folderName = p.basename(exeDir.path).toLowerCase();
-    if (folderName.startsWith('gearlab') && exeDir.parent.path != exeDir.path) {
-      return exeDir.parent;
-    }
+    // Release builds ship the executable at the top of the unzipped folder, so
+    // `exports/` belongs right beside it rather than one level up.
     return exeDir;
   }
 
