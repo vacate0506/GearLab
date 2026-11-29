@@ -84,19 +84,32 @@ function Invoke-Flutter {
     Write-Host "    $Label" -ForegroundColor DarkGray
     $stdout = [System.IO.Path]::GetTempFileName()
     $stderr = [System.IO.Path]::GetTempFileName()
+    $runner = [System.IO.Path]::GetTempFileName() + '.cmd'
+    $code = [System.IO.Path]::GetTempFileName()
     try {
-        $proc = Start-Process -FilePath $script:FlutterExe -ArgumentList $Arguments -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        # 不能直接用 Start-Process：-Wait 要等整棵进程树结束，而 Gradle / Kotlin
+        # 守护进程在构建完成后仍会存活，脚本会一直挂起；只用 -PassThru 又读不到
+        # 退出码。所以交给临时 cmd 脚本重定向，并让它把退出码写进文件。
+        $command = 'call "{0}" {1} > "{2}" 2> "{3}"' -f $script:FlutterExe, ($Arguments -join ' '), $stdout, $stderr
+        Set-Content -LiteralPath $runner -Value @('@echo off', $command, ('echo %errorlevel% > "{0}"' -f $code)) -Encoding OEM
+        $proc = Start-Process -FilePath $env:ComSpec -ArgumentList '/c', ('"{0}"' -f $runner) -NoNewWindow -PassThru
+        $proc.WaitForExit()
+        $exitCode = -1
+        $codeText = Get-Content -LiteralPath $code -Raw -ErrorAction SilentlyContinue
+        if ($codeText -and $codeText.Trim() -match '^-?\d+$') { $exitCode = [int]$codeText.Trim() }
         $out = Get-Content -LiteralPath $stdout -Raw -ErrorAction SilentlyContinue
         $err = Get-Content -LiteralPath $stderr -Raw -ErrorAction SilentlyContinue
-        if ($proc.ExitCode -ne 0) {
+        if ($exitCode -ne 0) {
             if ($out) { Write-Host $out -ForegroundColor DarkYellow }
             if ($err) { Write-Host $err -ForegroundColor DarkYellow }
-            Fail "$Label 退出码 $($proc.ExitCode)"
+            Fail "$Label 退出码 $exitCode"
         }
         return ($out.Trim())
     } finally {
         [System.IO.File]::Delete($stdout)
         [System.IO.File]::Delete($stderr)
+        if (Test-Path -LiteralPath $runner) { [System.IO.File]::Delete($runner) }
+        if (Test-Path -LiteralPath $code) { [System.IO.File]::Delete($code) }
     }
 }
 

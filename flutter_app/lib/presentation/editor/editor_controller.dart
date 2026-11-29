@@ -715,28 +715,6 @@ class GearLabController extends ChangeNotifier {
     );
   }
 
-  /// Lets the user choose a different export folder. Returns true when a new
-  /// folder was selected. No-op on gallery platforms (Android).
-  Future<bool> chooseExportFolder() async {
-    if (platform.usesGallery) return false;
-    final String? picked;
-    try {
-      picked = await platform.pickExportFolder();
-    } catch (_) {
-      // A failed picker must not crash the export dialog.
-      return false;
-    }
-    if (picked == null || picked.isEmpty) return false;
-    exportFolder = picked;
-    notifyListeners();
-    return true;
-  }
-
-  /// Opens the folder a given export was written to.
-  Future<bool> openExportFolder(String folder) {
-    return platform.openFolder(folder);
-  }
-
   static bool _isSupportedImage(String path) {
     final String ext = p.extension(path).toLowerCase();
     return const <String>{

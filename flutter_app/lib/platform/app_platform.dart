@@ -9,13 +9,11 @@ abstract interface class AppPlatform {
   bool get usesGallery;
   bool get supportsShare;
   bool get supportsDrop;
-  bool get supportsOpenFolder;
 
   Future<String> appDataDirectory();
   Future<String> defaultExportFolder();
   Future<bool> canWriteFolder(String path);
   Future<List<String>> pickImagePaths();
-  Future<String?> pickExportFolder();
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths);
   Future<int> saveToGallery(String path);
   Future<void> shareFiles(
@@ -23,7 +21,6 @@ abstract interface class AppPlatform {
     required String subject,
     required String text,
   });
-  Future<bool> openFolder(String path);
   Future<void> applyWindowAppearance({required bool dark});
   Future<void> applySystemBars({
     required Brightness brightness,

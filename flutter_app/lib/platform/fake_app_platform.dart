@@ -10,7 +10,6 @@ class FakeAppPlatform implements AppPlatform {
     this.usesGallery = false,
     this.supportShare = false,
     this.supportsDrop = false,
-    this.supportsOpenFolder = false,
     this.dataDirectory = '/tmp/gearlab-test',
     this.exportDirectory = '/tmp/gearlab-test/exports',
   });
@@ -29,19 +28,12 @@ class FakeAppPlatform implements AppPlatform {
   @override
   final bool supportsDrop;
 
-  @override
-  final bool supportsOpenFolder;
-
   final String dataDirectory;
   final String exportDirectory;
 
   final List<int> gallerySaves = <int>[];
   final List<List<String>> sharedFiles = <List<String>>[];
-  final List<String> openedFolders = <String>[];
   final List<bool> windowAppearance = <bool>[];
-
-  /// Value returned by [pickExportFolder]; set to simulate a picked folder.
-  String? pickExportFolderResult;
 
   @override
   bool get supportsShare => supportShare;
@@ -59,9 +51,6 @@ class FakeAppPlatform implements AppPlatform {
   Future<List<String>> pickImagePaths() async => const <String>[];
 
   @override
-  Future<String?> pickExportFolder() async => pickExportFolderResult;
-
-  @override
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}
 
   @override
@@ -77,12 +66,6 @@ class FakeAppPlatform implements AppPlatform {
     required String text,
   }) async {
     sharedFiles.add(paths);
-  }
-
-  @override
-  Future<bool> openFolder(String path) async {
-    openedFolders.add(path);
-    return true;
   }
 
   @override

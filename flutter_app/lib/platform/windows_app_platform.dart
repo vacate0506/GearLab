@@ -15,7 +15,7 @@ class WindowsAppPlatform implements AppPlatform {
     // Startup marker: this line in %TEMP%\gearlab.log proves that the running
     // exe was built from this source tree. Bump the stamp when diagnosing a
     // build that keeps showing old behaviour.
-    utils.gearlabLog('app-start build=2026-11-29-1.1.2');
+    utils.gearlabLog('app-start build=2026-11-29-1.1.3');
   }
 
   static const MethodChannel _dropChannel = MethodChannel('gearlab/drag_drop');
@@ -36,9 +36,6 @@ class WindowsAppPlatform implements AppPlatform {
 
   @override
   bool get supportsDrop => true;
-
-  @override
-  bool get supportsOpenFolder => true;
 
   @override
   Future<String> appDataDirectory() async {
@@ -126,24 +123,6 @@ class WindowsAppPlatform implements AppPlatform {
   }
 
   @override
-  Future<String?> pickExportFolder() async {
-    try {
-      final Uri? uri = await FilePicker.pickDirectory(
-        dialogTitle: 'Export folder',
-      );
-      final String? picked = uri?.toFilePath();
-      final String? normalized = picked == null
-          ? null
-          : utils.normalizeWindowsPath(picked);
-      utils.gearlabLog('pickExportFolder: ${normalized ?? 'cancelled'}');
-      return normalized;
-    } catch (e) {
-      utils.gearlabLog('pickExportFolder: error -> $e');
-      return null;
-    }
-  }
-
-  @override
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {
     if (_dropInstalled) return;
     _dropInstalled = true;
@@ -167,9 +146,6 @@ class WindowsAppPlatform implements AppPlatform {
     required String subject,
     required String text,
   }) async {}
-
-  @override
-  Future<bool> openFolder(String path) => utils.openFolder(path);
 
   @override
   Future<void> applyWindowAppearance({required bool dark}) async {

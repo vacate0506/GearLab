@@ -165,6 +165,18 @@ class CameraCatalog {
       screen: Rect.fromLTWH(0.1134, 0.4227, 0.5573, 0.5054),
     ),
     CameraTemplate(
+      id: 'nikon-z9',
+      asset: 'assets/cameras/nikon-z9.png',
+      brand: 'NIKON',
+      model: 'Z9',
+      displayName: 'Nikon Z9',
+      aspect: 588 / 565,
+      // The "Nikon" wordmark sits on the lower bezel, so the rect stops at the
+      // 3:2 panel and the photo fills it edge to edge.
+      screen: Rect.fromLTWH(0.149660, 0.417699, 0.413265, 0.286726),
+      screenInset: 0,
+    ),
+    CameraTemplate(
       id: 'nikon-zr',
       asset: 'assets/cameras/nikon-zr.png',
       brand: 'NIKON',

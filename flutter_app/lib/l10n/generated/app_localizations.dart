@@ -662,18 +662,6 @@ abstract class AppLocalizations {
   /// **'已生成 1 张作品。'**
   String get exportDoneBodyOne;
 
-  /// No description provided for @exportOpenFolder.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开文件夹'**
-  String get exportOpenFolder;
-
-  /// No description provided for @exportOpenFolderFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开文件夹失败，请手动前往该目录'**
-  String get exportOpenFolderFailed;
-
   /// No description provided for @exportShare.
   ///
   /// In zh, this message translates to:

@@ -29,9 +29,6 @@ class AndroidAppPlatform implements AppPlatform {
   bool get supportsDrop => false;
 
   @override
-  bool get supportsOpenFolder => false;
-
-  @override
   Future<String> appDataDirectory() async {
     try {
       final Directory directory = await getApplicationSupportDirectory();
@@ -85,9 +82,6 @@ class AndroidAppPlatform implements AppPlatform {
   }
 
   @override
-  Future<String?> pickExportFolder() async => null;
-
-  @override
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}
 
   @override
@@ -115,9 +109,6 @@ class AndroidAppPlatform implements AppPlatform {
       ),
     );
   }
-
-  @override
-  Future<bool> openFolder(String path) async => false;
 
   @override
   Future<void> applyWindowAppearance({required bool dark}) async {}

@@ -67,30 +67,3 @@ Future<String> writeBytesToFolder(
   return file.path;
 }
 
-/// Opens [path] in Windows Explorer.
-///
-/// Returns false when the folder is missing or cannot be launched, so the UI
-/// can tell the user instead of failing silently.
-Future<bool> openFolder(String path) async {
-  if (path.isEmpty) {
-    gearlabLog('openFolder: empty path');
-    return false;
-  }
-  final String normalized = normalizeWindowsPath(path);
-  try {
-    if (!Directory(normalized).existsSync()) {
-      gearlabLog('openFolder: missing $normalized');
-      return false;
-    }
-    await Process.start(
-      'explorer.exe',
-      <String>[normalized],
-      mode: ProcessStartMode.detached,
-    );
-    gearlabLog('openFolder: ok $normalized');
-    return true;
-  } catch (e) {
-    gearlabLog('openFolder: error $normalized -> $e');
-    return false;
-  }
-}
