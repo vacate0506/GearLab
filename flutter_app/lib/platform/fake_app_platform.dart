@@ -40,6 +40,9 @@ class FakeAppPlatform implements AppPlatform {
   final List<String> openedFolders = <String>[];
   final List<bool> windowAppearance = <bool>[];
 
+  /// Value returned by [pickExportFolder]; set to simulate a picked folder.
+  String? pickExportFolderResult;
+
   @override
   bool get supportsShare => supportShare;
 
@@ -54,6 +57,9 @@ class FakeAppPlatform implements AppPlatform {
 
   @override
   Future<List<String>> pickImagePaths() async => const <String>[];
+
+  @override
+  Future<String?> pickExportFolder() async => pickExportFolderResult;
 
   @override
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}

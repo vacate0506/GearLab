@@ -95,6 +95,7 @@
   "exportDoneBody": "{count} works exported.",
   "exportDoneBodyOne": "1 work exported.",
   "exportOpenFolder": "Open folder",
+  "exportOpenFolderFailed": "Could not open the folder",
   "exportShare": "Share",
   "exportClose": "Done",
   "exportFailed": "Exported with {count} failures:",

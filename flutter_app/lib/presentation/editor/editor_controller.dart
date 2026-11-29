@@ -64,10 +64,12 @@ class GearLabController extends ChangeNotifier {
   Future<void> initialize() async {
     await CameraCatalog.load();
     await _restoreState();
-    try {
-      exportFolder = await platform.defaultExportFolder();
-    } catch (_) {
-      exportFolder = await platform.appDataDirectory();
+    if (exportFolder.isEmpty) {
+      try {
+        exportFolder = await platform.defaultExportFolder();
+      } catch (_) {
+        exportFolder = await platform.appDataDirectory();
+      }
     }
     await platform.listenForDrops(addPaths);
     notifyListeners();
@@ -127,6 +129,7 @@ class GearLabController extends ChangeNotifier {
       'favoriteCameras': favoriteCameras.value,
       'syncAll': syncAll,
       'selectedIndex': selectedIndex,
+      'exportFolder': exportFolder,
       'currentStyle': _styleToJson(currentStyle),
       'photos': photos
           .map(
@@ -212,6 +215,14 @@ class GearLabController extends ChangeNotifier {
           .toList(growable: false);
       favoriteCameras.value = _cameraIdsFrom(state['favoriteCameras']);
       syncAll = state['syncAll'] is bool ? state['syncAll'] as bool : true;
+      final Object? savedFolder = state['exportFolder'];
+      if (savedFolder is String &&
+          savedFolder.isNotEmpty &&
+          await platform.canWriteFolder(savedFolder)) {
+        exportFolder = savedFolder;
+      } else if (savedFolder is String && savedFolder.isNotEmpty) {
+        debugPrint('GEARLAB: saved exportFolder not writable: $savedFolder');
+      }
       currentStyle = _styleFromJson(state['currentStyle']);
       final List<PhotoItem> restored = <PhotoItem>[];
       if (state['photos'] is List) {
@@ -556,13 +567,12 @@ class GearLabController extends ChangeNotifier {
 
     String activeFolder = options.folder;
     String? notice;
-    if (!platform.usesGallery && !await platform.canWriteFolder(activeFolder)) {
-      final String fallback = await defaultExportFolder();
-      if (fallback != activeFolder && await platform.canWriteFolder(fallback)) {
-        notice = fallback;
-        activeFolder = fallback;
-      }
-    }
+    // Do not gate the export on a writability probe: creating and deleting a
+    // probe file can fail spuriously while antivirus or the search indexer
+    // briefly holds it, which used to silently redirect a folder the user had
+    // just picked back to the default one. The real write below is the
+    // authoritative test; it falls back to the default folder only when the
+    // write genuinely fails.
     Directory folder = Directory(activeFolder);
     try {
       await folder.create(recursive: true);
@@ -651,13 +661,13 @@ class GearLabController extends ChangeNotifier {
           await target.writeAsBytes(bytes, flush: true);
         } catch (e) {
           if (platform.usesGallery) rethrow;
+          debugPrint('GEARLAB export: write to $activeFolder failed: $e');
           final String fallback = await defaultExportFolder();
-          if (fallback == activeFolder || !await platform.canWriteFolder(fallback)) {
-            rethrow;
-          }
+          if (fallback == activeFolder) rethrow;
           notice ??= fallback;
           activeFolder = fallback;
           folder = Directory(activeFolder);
+          debugPrint('GEARLAB export: fell back to $fallback');
           target = targetFor(activeFolder);
           await target.writeAsBytes(bytes, flush: true);
         }
@@ -705,8 +715,26 @@ class GearLabController extends ChangeNotifier {
     );
   }
 
-  Future<bool> openExportFolder() {
-    return platform.openFolder(exportFolder);
+  /// Lets the user choose a different export folder. Returns true when a new
+  /// folder was selected. No-op on gallery platforms (Android).
+  Future<bool> chooseExportFolder() async {
+    if (platform.usesGallery) return false;
+    final String? picked;
+    try {
+      picked = await platform.pickExportFolder();
+    } catch (_) {
+      // A failed picker must not crash the export dialog.
+      return false;
+    }
+    if (picked == null || picked.isEmpty) return false;
+    exportFolder = picked;
+    notifyListeners();
+    return true;
+  }
+
+  /// Opens the folder a given export was written to.
+  Future<bool> openExportFolder(String folder) {
+    return platform.openFolder(folder);
   }
 
   static bool _isSupportedImage(String path) {

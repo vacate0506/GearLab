@@ -15,6 +15,7 @@ abstract interface class AppPlatform {
   Future<String> defaultExportFolder();
   Future<bool> canWriteFolder(String path);
   Future<List<String>> pickImagePaths();
+  Future<String?> pickExportFolder();
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths);
   Future<int> saveToGallery(String path);
   Future<void> shareFiles(

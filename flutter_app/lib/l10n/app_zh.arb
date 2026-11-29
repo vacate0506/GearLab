@@ -95,6 +95,7 @@
   "exportDoneBody": "已生成 {count} 张作品。",
   "exportDoneBodyOne": "已生成 1 张作品。",
   "exportOpenFolder": "打开文件夹",
+  "exportOpenFolderFailed": "打开文件夹失败，请手动前往该目录",
   "exportShare": "分享",
   "exportClose": "完成",
   "exportFailed": "导出完成，但有 {count} 张失败：",

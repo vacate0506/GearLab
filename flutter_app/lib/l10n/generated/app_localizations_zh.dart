@@ -309,6 +309,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportOpenFolder => '打开文件夹';
 
   @override
+  String get exportOpenFolderFailed => '打开文件夹失败，请手动前往该目录';
+
+  @override
   String get exportShare => '分享';
 
   @override

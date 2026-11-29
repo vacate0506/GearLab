@@ -167,30 +167,48 @@ class _ExportDialogState extends State<ExportDialog> {
             controller.platform.usesGallery ? l10n.saveToGallery : l10n.saveTo,
           ),
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: GlSpace.md,
-              vertical: GlSpace.sm,
-            ),
             decoration: BoxDecoration(
               color: p.sunken,
               borderRadius: BorderRadius.circular(GlRadius.sm),
               border: Border.all(color: p.line),
             ),
-            child: Row(
-              children: <Widget>[
-                Icon(Icons.folder_outlined, size: 15, color: p.ink3),
-                const SizedBox(width: GlSpace.sm),
-                Expanded(
-                  child: Text(
-                    controller.platform.usesGallery
-                        ? l10n.galleryFolder
-                        : controller.exportFolder,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GlType.caption.copyWith(color: p.ink2),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(GlRadius.sm),
+                onTap: controller.platform.usesGallery
+                    ? null
+                    : () async {
+                        await controller.chooseExportFolder();
+                        if (mounted) setState(() {});
+                      },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlSpace.md,
+                    vertical: GlSpace.sm,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(Icons.folder_outlined, size: 15, color: p.ink3),
+                      const SizedBox(width: GlSpace.sm),
+                      Expanded(
+                        child: Text(
+                          controller.platform.usesGallery
+                              ? l10n.galleryFolder
+                              : controller.exportFolder,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.caption.copyWith(color: p.ink2),
+                        ),
+                      ),
+                      if (!controller.platform.usesGallery) ...<Widget>[
+                        const SizedBox(width: GlSpace.sm),
+                        Icon(Icons.edit_outlined, size: 14, color: p.ink3),
+                      ],
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
           if (controller.platform.usesGallery) ...<Widget>[
@@ -318,7 +336,15 @@ class ExportResultDialog extends StatelessWidget {
             label: l10n.exportOpenFolder,
             icon: Icons.folder_open_outlined,
             onPressed: () async {
-              await controller.openExportFolder();
+              final bool opened = await controller.openExportFolder(
+                result.folder,
+              );
+              if (!opened && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(l10n.exportOpenFolderFailed)
+                  ),
+                );
+              }
             },
           ),
         if (controller.platform.supportsShare)

@@ -6,10 +6,18 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'app_platform.dart';
+import 'export_utils.dart' as utils;
 
 /// Windows implementation. Portable builds keep `userdata/` and `exports/`
 /// beside the executable; every OS-specific operation is contained here.
 class WindowsAppPlatform implements AppPlatform {
+  WindowsAppPlatform() {
+    // Startup marker: this line in %TEMP%\gearlab.log proves that the running
+    // exe was built from this source tree. Bump the stamp when diagnosing a
+    // build that keeps showing old behaviour.
+    utils.gearlabLog('app-start build=2026-11-29-1.1.2');
+  }
+
   static const MethodChannel _dropChannel = MethodChannel('gearlab/drag_drop');
 
   bool _dropInstalled = false;
@@ -79,7 +87,7 @@ class WindowsAppPlatform implements AppPlatform {
   @override
   Future<bool> canWriteFolder(String path) async {
     try {
-      final Directory directory = Directory(path);
+      final Directory directory = Directory(utils.normalizeWindowsPath(path));
       await directory.create(recursive: true);
       final File probe = File(
         p.join(
@@ -88,9 +96,19 @@ class WindowsAppPlatform implements AppPlatform {
         ),
       );
       await probe.writeAsString('ok', flush: true);
-      await probe.delete();
+      // A successful write already proves the folder is writable. Deleting the
+      // probe is best-effort only: antivirus and the search indexer can briefly
+      // hold the new file, and a failed delete must never make a writable
+      // folder look read-only.
+      try {
+        await probe.delete();
+      } catch (_) {
+        // Best-effort cleanup only.
+      }
+      utils.gearlabLog('canWriteFolder: $path -> ok');
       return true;
-    } catch (_) {
+    } catch (e) {
+      utils.gearlabLog('canWriteFolder: $path -> error $e');
       return false;
     }
   }
@@ -105,6 +123,24 @@ class WindowsAppPlatform implements AppPlatform {
         .map((PlatformFile file) => file.path)
         .whereType<String>()
         .toList(growable: false);
+  }
+
+  @override
+  Future<String?> pickExportFolder() async {
+    try {
+      final Uri? uri = await FilePicker.pickDirectory(
+        dialogTitle: 'Export folder',
+      );
+      final String? picked = uri?.toFilePath();
+      final String? normalized = picked == null
+          ? null
+          : utils.normalizeWindowsPath(picked);
+      utils.gearlabLog('pickExportFolder: ${normalized ?? 'cancelled'}');
+      return normalized;
+    } catch (e) {
+      utils.gearlabLog('pickExportFolder: error -> $e');
+      return null;
+    }
   }
 
   @override
@@ -133,17 +169,7 @@ class WindowsAppPlatform implements AppPlatform {
   }) async {}
 
   @override
-  Future<bool> openFolder(String path) async {
-    try {
-      final bool? opened = await _dropChannel.invokeMethod<bool>(
-        'openFolder',
-        path,
-      );
-      return opened ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> openFolder(String path) => utils.openFolder(path);
 
   @override
   Future<void> applyWindowAppearance({required bool dark}) async {

@@ -21,7 +21,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # `1_000_000 + 次版本*1000 + 修订号`（1.0.0 → 1000000，1.1.0 → 1001000，
 # 1.1.1 → 1001001）。Android 只允许「新包 code 大于已装包」才覆盖安装，
 # 线上 v1.0 包的 code 是 1，这个号段足够宽。
-version: 1.1.0+1001000
+version: 1.1.2+2
 
 environment:
   sdk: ^3.14.0

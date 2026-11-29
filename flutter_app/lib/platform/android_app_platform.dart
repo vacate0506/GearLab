@@ -85,6 +85,9 @@ class AndroidAppPlatform implements AppPlatform {
   }
 
   @override
+  Future<String?> pickExportFolder() async => null;
+
+  @override
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}
 
   @override

@@ -315,6 +315,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportOpenFolder => 'Open folder';
 
   @override
+  String get exportOpenFolderFailed => 'Could not open the folder';
+
+  @override
   String get exportShare => 'Share';
 
   @override
