@@ -1,0 +1,822 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gearlab/design/theme.dart';
+import 'package:gearlab/domain/catalog.dart';
+import 'package:gearlab/domain/collage_renderer.dart';
+import 'package:gearlab/domain/exif_metadata.dart';
+import 'package:gearlab/domain/models.dart';
+import 'package:gearlab/domain/poster_renderer.dart';
+import 'package:gearlab/domain/watermark_renderer.dart';
+import 'package:gearlab/l10n/generated/app_localizations.dart';
+import 'package:gearlab/platform/fake_app_platform.dart';
+import 'package:gearlab/presentation/editor/editor_controller.dart';
+import 'package:gearlab/presentation/editor/editor_page.dart';
+import 'package:gearlab/presentation/editor/export_dialog.dart';
+import 'package:image/image.dart' as img;
+import 'package:material_ui/material_ui.dart';
+
+Widget _wrapApp(
+  Widget home, {
+  required bool touch,
+  Locale locale = const Locale('zh'),
+}) {
+  return MaterialApp(
+    locale: locale,
+    supportedLocales: AppLocalizations.supportedLocales,
+    localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+      AppLocalizations.delegate,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    theme: GlTheme.build(brightness: Brightness.light, touch: touch),
+    home: home,
+  );
+}
+
+Uint8List _buildJpegWithExif({
+  int width = 320,
+  int height = 240,
+  String make = 'NIKON CORPORATION',
+  String model = 'NIKON Z 5_2',
+  String lensModel = 'NIKKOR Z 35mm f/1.8 S',
+  int focalLength = 35,
+  int focalLength35mm = 35,
+  int fNumberNum = 18,
+  int fNumberDen = 10,
+  int expNum = 1,
+  int expDen = 500,
+  int iso = 100,
+  String dateTimeOriginal = '2026:11:30 15:37:00',
+}) {
+  final img.Image image = img.Image(width: width, height: height);
+  for (int y = 0; y < height; y++) {
+    for (int x = 0; x < width; x++) {
+      image.setPixelRgb(
+        x,
+        y,
+        (x * 255) ~/ width,
+        (y * 255) ~/ height,
+        140,
+      );
+    }
+  }
+  final img.ExifData exif = img.ExifData();
+  exif.imageIfd[0x010F] = make;
+  exif.imageIfd[0x0110] = model;
+  exif.exifIfd[0xA434] = lensModel;
+  exif.exifIfd[0x9003] = dateTimeOriginal;
+  exif.exifIfd[0x920A] = img.IfdValueRational(focalLength, 1);
+  exif.exifIfd[0xA405] = img.IfdValueShort(focalLength35mm);
+  exif.exifIfd[0x829D] = img.IfdValueRational(fNumberNum, fNumberDen);
+  exif.exifIfd[0x829A] = img.IfdValueRational(expNum, expDen);
+  exif.exifIfd[0x8827] = img.IfdValueShort(iso);
+  image.exif = exif;
+  return Uint8List.fromList(img.encodeJpg(image, quality: 90));
+}
+
+Future<ui.Image> _decodeUiImage(Uint8List bytes) async {
+  final ui.Codec codec = await ui.instantiateImageCodec(bytes);
+  final ui.FrameInfo frame = await codec.getNextFrame();
+  codec.dispose();
+  return frame.image;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('EXIF extraction & formatting', () {
+    test('extractPhotoExif reads JPEG EXIF tags accurately', () {
+      final Uint8List jpg = _buildJpegWithExif(
+        make: 'NIKON CORPORATION',
+        model: 'NIKON Z 5_2',
+        lensModel: 'NIKKOR Z 35mm f/1.8 S',
+        focalLength: 35,
+        focalLength35mm: 52,
+        fNumberNum: 18,
+        fNumberDen: 10,
+        expNum: 1,
+        expDen: 500,
+        iso: 200,
+        dateTimeOriginal: '2026:11:30 15:37:45',
+      );
+      final PhotoExif exif = extractPhotoExif(jpg);
+      expect(exif.hasAny, isTrue);
+      expect(exif.canonicalBrand, 'NIKON');
+      expect(exif.displayModel, 'ℤ 5 II');
+      expect(exif.fullCameraTitle, 'Nikon ℤ 5 II');
+      expect(exif.lensModel, 'NIKKOR Z 35mm f/1.8 S');
+      expect(exif.focalLength, 35.0);
+      expect(exif.focalLength35mm, 52);
+      expect(exif.fNumber, closeTo(1.8, 0.01));
+      expect(exif.exposureTimeSeconds, closeTo(1 / 500, 0.0001));
+      expect(exif.iso, 200);
+      expect(exif.formattedDate, '2026.11.30 15:37');
+      expect(
+        exif.formatExposureSummary(use35mmFocal: true),
+        '52mm  f/1.8  1/500s  ISO 200',
+      );
+      expect(
+        exif.formatExposureSummary(use35mmFocal: false),
+        '35mm  f/1.8  1/500s  ISO 200',
+      );
+    });
+
+    test('extractPhotoExif returns empty on PNG or invalid bytes', () {
+      expect(extractPhotoExif(Uint8List.fromList(<int>[1, 2, 3])).isEmpty, isTrue);
+      final img.Image plain = img.Image(width: 8, height: 8);
+      final Uint8List png = Uint8List.fromList(img.encodePng(plain));
+      expect(extractPhotoExif(png).isEmpty, isTrue);
+    });
+
+    test('canonicalizeBrand and formatCameraModel normalize major brands', () {
+      expect(canonicalizeBrand('SONY', model: 'ILCE-7CM2'), 'SONY');
+      expect(formatCameraModel(make: 'SONY', model: 'ILCE-7CM2'), 'α7C II');
+      expect(formatCameraModel(make: 'NIKON CORPORATION', model: 'NIKON Z_30'), 'ℤ 30');
+      expect(canonicalizeBrand('Canon', model: 'Canon EOS R5'), 'CANON');
+      expect(formatCameraModel(make: 'Canon', model: 'Canon EOS R5'), 'EOS R5');
+      expect(canonicalizeBrand('Panasonic', model: 'DC-S9'), 'LUMIX');
+      expect(canonicalizeBrand('RICOH IMAGING COMPANY, LTD.', model: 'RICOH GR IIIx'), 'RICOH');
+      expect(canonicalizeBrand('LEICA CAMERA AG', model: 'LEICA Q3'), 'LEICA');
+    });
+
+    test('PhotoExif JSON round-trip preserves fields', () {
+      const PhotoExif original = PhotoExif(
+        make: 'FUJIFILM',
+        model: 'X-M5',
+        lensModel: 'XF23mmF2 R WR',
+        focalLength: 23,
+        focalLength35mm: 35,
+        fNumber: 2.0,
+        exposureTimeSeconds: 0.004,
+        iso: 400,
+        dateTimeOriginal: '2026:11:30 12:00:00',
+      );
+      final PhotoExif restored = PhotoExif.fromJson(original.toJson());
+      expect(restored.make, original.make);
+      expect(restored.model, original.model);
+      expect(restored.lensModel, original.lensModel);
+      expect(restored.focalLength35mm, original.focalLength35mm);
+      expect(restored.fNumber, original.fNumber);
+      expect(restored.iso, original.iso);
+      expect(restored.formattedDate, '2026.11.30 12:00');
+    });
+  });
+
+  group('WatermarkPlan, field ordering & renderWatermark', () {
+    test('resolveWatermarkTextLines respects fieldOrder, enabledFields, and per-photo EXIF', () {
+      final CameraTemplate fallback = CameraCatalog.find('ricoh-gr4');
+      const PhotoExif nikon = PhotoExif(
+        make: 'NIKON CORPORATION',
+        model: 'NIKON Z 5_2',
+        lensModel: 'NIKKOR Z 35mm f/1.8 S',
+        focalLength: 35,
+        focalLength35mm: 35,
+        fNumber: 1.8,
+        exposureTimeSeconds: 1 / 500,
+        iso: 100,
+        dateTimeOriginal: '2026:11:30 15:37:00',
+      );
+      const PhotoExif sony = PhotoExif(
+        make: 'SONY',
+        model: 'ILCE-7CM2',
+        focalLength: 50,
+        focalLength35mm: 50,
+        fNumber: 1.4,
+        exposureTimeSeconds: 1 / 1000,
+        iso: 200,
+      );
+      final WatermarkSettings wm = WatermarkSettings(
+        fieldOrder: <WatermarkField>[
+          WatermarkField.params,
+          WatermarkField.model,
+          WatermarkField.custom,
+          WatermarkField.lens,
+          WatermarkField.date,
+        ],
+        enabledFields: <WatermarkField>{
+          WatermarkField.params,
+          WatermarkField.model,
+          WatermarkField.custom,
+        },
+        customText: 'SOUTH COAST',
+      );
+
+      final List<String> nikonLines = resolveWatermarkTextLines(
+        settings: wm,
+        exif: nikon,
+        fallbackTemplate: fallback,
+      );
+      expect(nikonLines, <String>[
+        '35mm  f/1.8  1/500s  ISO 100',
+        'Nikon ℤ 5 II',
+        'SOUTH COAST',
+      ]);
+
+      final List<String> sonyLines = resolveWatermarkTextLines(
+        settings: wm,
+        exif: sony,
+        fallbackTemplate: fallback,
+      );
+      expect(sonyLines, <String>[
+        '50mm  f/1.4  1/1000s  ISO 200',
+        'Sony α7C II',
+        'SOUTH COAST',
+      ]);
+    });
+
+    test('WatermarkPlan fits photo inside canvas across aspect ratios', () {
+      final WatermarkSettings settings = WatermarkSettings();
+      for (final WatermarkAspect aspect in WatermarkAspect.values) {
+        settings.aspect = aspect;
+        final WatermarkPlan plan = WatermarkPlan.compute(
+          outputWidth: 1080,
+          photoAspect: 2 / 3,
+          settings: settings,
+          lineCount: 3,
+        );
+        expect(plan.canvasWidth, 1080);
+        expect(plan.canvasHeight, greaterThan(0));
+        expect(plan.photoRect.left, greaterThanOrEqualTo(0));
+        expect(plan.photoRect.top, greaterThanOrEqualTo(0));
+        expect(plan.photoRect.right, lessThanOrEqualTo(plan.canvasWidth + 0.5));
+        expect(plan.photoRect.bottom, lessThan(plan.canvasHeight));
+        if (aspect == WatermarkAspect.landscape) {
+          expect(plan.canvasWidth, greaterThan(plan.canvasHeight));
+        }
+        if (aspect == WatermarkAspect.r9x16) {
+          expect(plan.canvasWidth / plan.canvasHeight, closeTo(9 / 16, 0.01));
+        }
+        if (aspect == WatermarkAspect.r1x1) {
+          expect(plan.canvasWidth, plan.canvasHeight);
+        }
+      }
+      expect(
+        WatermarkAspect.values.indexOf(WatermarkAspect.r9x16),
+        WatermarkAspect.values.indexOf(WatermarkAspect.r16x9) - 1,
+      );
+      final double unrestrictedW = WatermarkPlan.resolveUnrestrictedWidth(
+        photoWidth: 4000,
+        photoHeight: 2667,
+        settings: WatermarkSettings(aspect: WatermarkAspect.original),
+        lineCount: 2,
+      );
+      expect(unrestrictedW, greaterThanOrEqualTo(4000));
+      expect(unrestrictedW, lessThanOrEqualTo(6000));
+    });
+
+    test('renderWatermark outputs valid image with custom text color in blur and solid modes', () async {
+      final Uint8List jpg = _buildJpegWithExif(width: 240, height: 160);
+      final ui.Image photo = await _decodeUiImage(jpg);
+      final PhotoExif exif = extractPhotoExif(jpg);
+      final CameraTemplate fallback = CameraCatalog.find('ricoh-gr4');
+
+      for (final WatermarkBgStyle bgStyle in WatermarkBgStyle.values) {
+        final WatermarkSettings wm = WatermarkSettings(
+          bgStyle: bgStyle,
+          bgColor: const Color(0xFFF3EEE4),
+          textColor: const Color(0xFFC9A96E),
+          aspect: WatermarkAspect.r4x3,
+          enabledFields: <WatermarkField>{
+            WatermarkField.model,
+            WatermarkField.params,
+            WatermarkField.lens,
+            WatermarkField.date,
+          },
+        );
+        final List<String> lines = resolveWatermarkTextLines(
+          settings: wm,
+          exif: exif,
+          fallbackTemplate: fallback,
+        );
+        final WatermarkPlan plan = WatermarkPlan.compute(
+          outputWidth: 640,
+          photoAspect: photo.width / photo.height,
+          settings: wm,
+          lineCount: lines.length,
+        );
+        final ui.Image out = await renderWatermark(
+          plan: plan,
+          settings: wm,
+          exif: exif,
+          fallbackTemplate: fallback,
+          photo: photo,
+        );
+        expect(out.width, plan.canvasWidth.round());
+        expect(out.height, plan.canvasHeight.round());
+        final ByteData? rgba = await out.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        expect(rgba, isNotNull);
+        expect(rgba!.lengthInBytes, out.width * out.height * 4);
+        out.dispose();
+      }
+      photo.dispose();
+    });
+  });
+
+  group('Controller & UI watermark integration', () {
+    test('controller persists fieldOrder, textColor, customText, and exports unrestricted', () async {
+      final Directory tmp = await Directory.systemTemp.createTemp('gearlab_wm_');
+      try {
+        final File photoFile = File('${tmp.path}/sample_nikon.jpg');
+        await photoFile.writeAsBytes(_buildJpegWithExif());
+        final Directory exportDir = Directory('${tmp.path}/out');
+        final FakeAppPlatform platform = FakeAppPlatform(
+          dataDirectory: '${tmp.path}/data',
+          exportDirectory: exportDir.path,
+        );
+
+        final GearLabController controller = GearLabController(platform);
+        await controller.initialize();
+        await controller.addPaths(<String>[photoFile.path]);
+        expect(controller.photos.length, 1);
+        expect(controller.selectedPhoto!.exif.fullCameraTitle, 'Nikon ℤ 5 II');
+
+        controller.setComposeMode(ComposeMode.watermark);
+        controller.setWatermarkBgStyle(WatermarkBgStyle.blur);
+        controller.moveWatermarkField(WatermarkField.params, -1);
+        controller.setWatermarkFieldEnabled(WatermarkField.custom, true);
+        controller.setWatermarkCustomText('BY GEARLAB');
+        controller.setWatermarkTextColor(const Color(0xFFC9A96E));
+        controller.saveExportSettings(
+          width: 4096,
+          quality: 85,
+          scope: ExportScope.current,
+        );
+        await controller.persistNow();
+
+        final ExportResult result = await controller.export(
+          ExportOptions(
+            scope: ExportScope.current,
+            width: 0,
+            format: ExportFormat.jpg,
+            quality: 100,
+            folder: exportDir.path,
+          ),
+        );
+        expect(result.success, isTrue);
+        expect(result.files.length, 1);
+        expect(File(result.files.first).existsSync(), isTrue);
+        final img.Image? exportedImg = img.decodeJpg(
+          await File(result.files.first).readAsBytes(),
+        );
+        expect(exportedImg, isNotNull);
+        expect(exportedImg!.width, greaterThanOrEqualTo(2160));
+        controller.dispose();
+
+        // Reload from state.json and verify order, customText & textColor
+        final GearLabController reloaded = GearLabController(platform);
+        await reloaded.initialize();
+        expect(reloaded.currentStyle.mode, ComposeMode.watermark);
+        expect(reloaded.currentStyle.watermark.fieldOrder.first, WatermarkField.params);
+        expect(reloaded.currentStyle.watermark.customText, 'BY GEARLAB');
+        expect(reloaded.currentStyle.watermark.textColor?.toARGB32(), 0xFFC9A96E);
+        expect(reloaded.exportWidth, 4096);
+        expect(reloaded.exportQuality, 85);
+        expect(reloaded.exportScope, ExportScope.current);
+        reloaded.dispose();
+      } finally {
+        await tmp.delete(recursive: true);
+      }
+    });
+
+    testWidgets('Scheme B Switch list, reordering, font color picker, and inline ExportDialog', (
+      WidgetTester tester,
+    ) async {
+      final Uint8List jpg = _buildJpegWithExif(width: 200, height: 150);
+      final PhotoExif exif = extractPhotoExif(jpg);
+
+      final List<({Size size, bool touch})> viewports = <({Size size, bool touch})>[
+        (size: const Size(1280, 760), touch: false),
+        (size: const Size(390, 844), touch: true),
+      ];
+
+      for (final ({Size size, bool touch}) vp in viewports) {
+        tester.view.physicalSize = vp.size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final ui.Image? decoded = await tester.runAsync<ui.Image>(
+          () => _decodeUiImage(jpg),
+        );
+        expect(decoded, isNotNull);
+
+        final FakeAppPlatform platform = FakeAppPlatform(
+          isAndroid: vp.touch,
+          isWindows: !vp.touch,
+          usesGallery: vp.touch,
+        );
+        final GearLabController controller = GearLabController(platform);
+        controller.photos.add(
+          PhotoItem(
+            path: 'coast.jpg',
+            name: 'coast.jpg',
+            image: decoded!,
+            style: controller.currentStyle.clone(),
+            exif: exif,
+          ),
+        );
+        controller.selectedIndex = 0;
+
+        await tester.pumpWidget(
+          _wrapApp(EditorPage(controller: controller), touch: vp.touch),
+        );
+        await tester.pumpAndSettle();
+
+        // Switch to watermark mode
+        await tester.tap(find.text('水印'));
+        await tester.pumpAndSettle();
+        expect(controller.currentStyle.mode, ComposeMode.watermark);
+        expect(tester.takeException(), isNull);
+
+        if (vp.touch) {
+          // Android Scheme 2: full-bleed preview initially, tap dock "文字" to open sheet.
+          expect(find.text('照片'), findsOneWidget);
+          await tester.tap(find.text('文字'));
+          await tester.pumpAndSettle();
+          expect(find.text('收起'), findsOneWidget);
+        }
+
+        // Redundant EXIF summary banner is removed on both platforms.
+        expect(find.textContaining('已识别 EXIF'), findsNothing);
+
+        // Scheme B: 5 reorderable fields, edit icon ONLY on custom text
+        expect(find.text('机型'), findsOneWidget);
+        expect(find.text('拍摄参数'), findsOneWidget);
+        expect(find.text('镜头'), findsOneWidget);
+        expect(find.text('拍摄日期'), findsOneWidget);
+        expect(find.text('自定义文字'), findsOneWidget);
+        expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+
+        // Move 拍摄参数 up to #1
+        final Finder upButtons = find.byIcon(Icons.arrow_upward);
+        await tester.ensureVisible(upButtons.at(1));
+        await tester.pumpAndSettle();
+        await tester.tap(upButtons.at(1));
+        await tester.pumpAndSettle();
+        expect(controller.currentStyle.watermark.fieldOrder.first, WatermarkField.params);
+
+        // Font color section with hex badge
+        await tester.ensureVisible(find.text('字体颜色'));
+        await tester.pumpAndSettle();
+        expect(find.text('字体颜色'), findsOneWidget);
+        expect(find.textContaining('#F7F6F2'), findsOneWidget);
+
+        // Pick a preset color and verify hex badge updates
+        controller.setWatermarkTextColor(const Color(0xFFC9A96E));
+        await tester.pumpAndSettle();
+        expect(find.text('#C9A96E'), findsOneWidget);
+
+        if (vp.touch) {
+          await tester.tap(find.text('背景'));
+          await tester.pumpAndSettle();
+          expect(find.text('9:16'), findsOneWidget);
+          expect(find.text('16:9'), findsOneWidget);
+          await tester.tap(find.text('纯色印框'));
+          await tester.pumpAndSettle();
+          expect(controller.currentStyle.watermark.bgStyle, WatermarkBgStyle.solid);
+
+          await tester.tap(find.text('样式'));
+          await tester.pumpAndSettle();
+          expect(find.text('主图占比'), findsOneWidget);
+
+          // Collapse sheet returns to full-bleed preview
+          await tester.tap(find.text('收起'));
+          await tester.pumpAndSettle();
+          expect(find.text('收起'), findsNothing);
+        }
+
+        // Switch to collage mode
+        await tester.tap(find.text('拼图'));
+        await tester.pumpAndSettle();
+        expect(controller.currentStyle.mode, ComposeMode.collage);
+        expect(controller.currentStyle.collage.template, CollageTemplate.grid9);
+        expect(
+          controller.currentStyle.collage.bgColor.toARGB32(),
+          0xFFFFFFFF,
+        );
+        expect(tester.takeException(), isNull);
+        if (vp.touch) {
+          await tester.tap(find.text('模板'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('九宫格'), findsOneWidget);
+        expect(find.text('编号九宫格'), findsOneWidget);
+        expect(find.text('黑底九宫格'), findsNothing);
+        expect(find.text('左右对比'), findsOneWidget);
+        expect(find.text('导出拼图'), findsOneWidget);
+
+        // Switch back to camera mode and test film camera category + hidden screen section
+        await tester.tap(find.text('机身'));
+        await tester.pumpAndSettle();
+        expect(controller.currentStyle.mode, ComposeMode.camera);
+        if (vp.touch) {
+          // Mode change keeps sheet open at index 0 (camera section)
+          expect(find.text('胶片相机'), findsOneWidget);
+        }
+        await tester.tap(find.text('胶片相机'));
+        await tester.pumpAndSettle();
+        expect(find.text('AE-1'), findsOneWidget);
+        await tester.tap(find.text('AE-1'));
+        await tester.pumpAndSettle();
+        expect(controller.template.id, 'canon-ae1-film');
+        expect(controller.template.isFilm, isTrue);
+        if (vp.touch) {
+          // Screen dock button is hidden for film cameras
+          expect(find.text('屏幕'), findsNothing);
+        } else {
+          expect(find.text('胶卷型号'), findsNothing);
+          expect(find.text('相机屏幕'), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+      }
+    });
+
+    test('CollagePlan, renderCollage, film renderPoster, and collage export work cleanly', () async {
+      final Directory tmp = await Directory.systemTemp.createTemp('gearlab_col_');
+      try {
+        final File f1 = File('${tmp.path}/p1.jpg')
+          ..writeAsBytesSync(_buildJpegWithExif(width: 240, height: 160));
+        final File f2 = File('${tmp.path}/p2.jpg')
+          ..writeAsBytesSync(_buildJpegWithExif(width: 160, height: 240));
+        final ui.Image img1 = await _decodeUiImage(f1.readAsBytesSync());
+        final ui.Image img2 = await _decodeUiImage(f2.readAsBytesSync());
+
+        for (final CollageTemplate tpl in <CollageTemplate>[
+          CollageTemplate.grid9Numbered,
+          CollageTemplate.triptych,
+          CollageTemplate.longVertical,
+          CollageTemplate.beforeAfterH,
+        ]) {
+          final CollageSettings col = CollageSettings();
+          applyCollageTemplateDefaults(col, tpl);
+          final CollagePlan plan = CollagePlan.compute(
+            outputWidth: 720,
+            photoAspects: <double>[img1.width / img1.height, img2.width / img2.height],
+            settings: col,
+          );
+          expect(plan.canvasWidth, 720);
+          expect(plan.canvasHeight, greaterThan(0));
+          expect(plan.cells, isNotEmpty);
+          final ui.Image rendered = await renderCollage(
+            plan: plan,
+            settings: col,
+            photos: <ui.Image>[img1, img2],
+          );
+          expect(rendered.width, plan.canvasWidth.round());
+          expect(rendered.height, plan.canvasHeight.round());
+          rendered.dispose();
+        }
+
+        // Film camera poster renders cleanly with no screen cutout
+        final CameraTemplate filmTpl = CameraCatalog.find('canon-ae1-film');
+        final StyleSettings filmStyle = StyleSettings(
+          cameraId: filmTpl.id,
+          subtitle: 'Kodak Portra 400',
+        );
+        final PosterPlan filmPlan = PosterPlan.forWidth(
+          640,
+          img1.width / img1.height,
+        );
+        final ui.Image filmPoster = await renderPoster(
+          plan: filmPlan,
+          style: filmStyle,
+          template: filmTpl,
+          photo: img1,
+          camera: null,
+        );
+        expect(filmPoster.width, 640);
+        expect(filmPoster.height, greaterThan(0));
+        filmPoster.dispose();
+
+        // Controller collage export writes a single valid JPEG
+        final FakeAppPlatform fake = FakeAppPlatform(
+          isWindows: true,
+          dataDirectory: '${tmp.path}/app',
+          exportDirectory: '${tmp.path}/exports',
+        );
+        final GearLabController ctrl = GearLabController(fake);
+        await ctrl.addPaths(<String>[f1.path, f2.path]);
+        ctrl.setComposeMode(ComposeMode.collage);
+        expect(ctrl.currentStyle.collage.showBeforeAfterLabels, isFalse);
+        ctrl.setCollageTemplate(CollageTemplate.beforeAfterH);
+        expect(ctrl.currentStyle.collage.showBeforeAfterLabels, isFalse);
+        final ExportResult res = await ctrl.export(
+          ExportOptions(
+            scope: ExportScope.all,
+            width: 1080,
+            format: ExportFormat.jpg,
+            quality: 92,
+            folder: '${tmp.path}/exports',
+          ),
+        );
+        expect(res.errors, isEmpty);
+        expect(res.files.length, 1);
+        expect(File(res.files.single).existsSync(), isTrue);
+        img1.dispose();
+        img2.dispose();
+        ctrl.dispose();
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+
+    testWidgets('ExportDialog(executeInline: true) stays in one modal route through completion', (
+      WidgetTester tester,
+    ) async {
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_inline_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final File photoFile = File('${tmp.path}/inline.jpg')
+        ..writeAsBytesSync(_buildJpegWithExif(width: 160, height: 120));
+      final ui.Image? decoded = await tester.runAsync<ui.Image>(
+        () => _decodeUiImage(photoFile.readAsBytesSync()),
+      );
+      final FakeAppPlatform fake = FakeAppPlatform(
+        isWindows: true,
+        supportsOpenFolder: true,
+        exportDirectory: '${tmp.path}/exports',
+      );
+      final GearLabController controller = GearLabController(fake)
+        ..exportFolder = '${tmp.path}/exports';
+      controller.photos.add(
+        PhotoItem(
+          path: photoFile.path,
+          name: 'inline.jpg',
+          image: decoded!,
+          style: StyleSettings(mode: ComposeMode.watermark),
+          exif: extractPhotoExif(photoFile.readAsBytesSync()),
+        ),
+      );
+      controller.selectedIndex = 0;
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          touch: false,
+          Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => ElevatedButton(
+                onPressed: () {
+                  showDialog<void>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (_) => ExportDialog(
+                      controller: controller,
+                      executeInline: true,
+                    ),
+                  );
+                },
+                child: const Text('launch'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('launch'));
+      await tester.pumpAndSettle();
+      expect(find.text('开始导出'), findsOneWidget);
+      expect(find.text('1440'), findsOneWidget);
+      expect(find.text('2160'), findsOneWidget);
+      expect(find.text('4096'), findsOneWidget);
+      expect(find.text('1080'), findsNothing);
+      expect(find.text('原图画质'), findsNothing);
+      expect(find.text('PNG'), findsNothing);
+      expect(find.text('90'), findsOneWidget);
+
+      // Pick 1440 so test JPEG encode finishes rapidly, then start inline export.
+      await tester.tap(find.text('1440'));
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text('开始导出'));
+        for (int i = 0; i < 100; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          if (find.text('导出完成').evaluate().isNotEmpty) break;
+        }
+      });
+
+      expect(find.text('导出完成'), findsOneWidget);
+      expect(find.text('打开文件夹'), findsOneWidget);
+    });
+
+    test('cancelExport stops a multi-photo export batch cleanly', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_cancel_');
+      try {
+        final List<String> paths = <String>[];
+        for (int i = 0; i < 4; i++) {
+          final File f = File('${tmp.path}/photo_$i.jpg')
+            ..writeAsBytesSync(_buildJpegWithExif(width: 120, height: 90));
+          paths.add(f.path);
+        }
+        final FakeAppPlatform fake = FakeAppPlatform(
+          isWindows: true,
+          dataDirectory: '${tmp.path}/app',
+          exportDirectory: '${tmp.path}/exports',
+        );
+        final GearLabController ctrl = GearLabController(fake);
+        await ctrl.addPaths(paths);
+        ctrl.setComposeMode(ComposeMode.watermark);
+
+        // Request cancellation as soon as the first photo starts processing.
+        void onProgress() {
+          if (ctrl.busy && ctrl.progress.total == 4 && !ctrl.exportCancelling) {
+            ctrl.cancelExport();
+          }
+        }
+        ctrl.addListener(onProgress);
+        final ExportResult res = await ctrl.export(
+          ExportOptions(
+            scope: ExportScope.all,
+            width: 1440,
+            format: ExportFormat.jpg,
+            quality: 90,
+            folder: '${tmp.path}/exports',
+          ),
+        );
+        ctrl.removeListener(onProgress);
+
+        expect(res.cancelled, isTrue);
+        expect(res.files.length, lessThan(4));
+        expect(ctrl.busy, isFalse);
+        expect(ctrl.exportCancelling, isFalse);
+        ctrl.dispose();
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test('longHorizontal collage fits all 9 photos inside canvas bounds without clipping', () {
+      final CollageSettings col = CollageSettings();
+      applyCollageTemplateDefaults(col, CollageTemplate.longHorizontal);
+      final List<double> nineAspects = <double>[
+        1.5, 1.5, 1.5, 1.5, 1.5, 0.667, 0.667, 0.667, 1.5,
+      ];
+      final CollagePlan plan = CollagePlan.compute(
+        outputWidth: 2000.0,
+        photoAspects: nineAspects,
+        settings: col,
+      );
+      expect(plan.cells.length, 9);
+      expect(plan.canvasWidth, 2000.0);
+      expect(plan.cells.first.rect.left, greaterThan(0));
+      expect(plan.cells.last.rect.right, lessThanOrEqualTo(plan.canvasWidth));
+      // Symmetric left/right padding inside canvas bounds
+      final double leftPad = plan.cells.first.rect.left;
+      final double rightPad = plan.canvasWidth - plan.cells.last.rect.right;
+      expect((leftPad - rightPad).abs(), lessThan(1.0));
+    });
+
+    test('reorderPhoto reorders photos cleanly and preserves selection', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_reord_');
+      try {
+        final List<String> paths = <String>[];
+        for (int i = 0; i < 3; i++) {
+          final File f = File('${tmp.path}/p_$i.jpg')
+            ..writeAsBytesSync(_buildJpegWithExif(width: 80, height: 60));
+          paths.add(f.path);
+        }
+        final FakeAppPlatform fake = FakeAppPlatform(
+          isWindows: true,
+          dataDirectory: '${tmp.path}/app',
+          exportDirectory: '${tmp.path}/exports',
+        );
+        final GearLabController ctrl = GearLabController(fake);
+        await ctrl.addPaths(paths);
+        ctrl.selectPhoto(0); // p_0.jpg
+        expect(ctrl.photos.map((PhotoItem e) => e.name).toList(), <String>[
+          'p_0.jpg',
+          'p_1.jpg',
+          'p_2.jpg',
+        ]);
+
+        // Drag p_0 (index 0) to index 2 (onReorderItem adjusted index)
+        ctrl.reorderPhoto(0, 2);
+        expect(ctrl.photos.map((PhotoItem e) => e.name).toList(), <String>[
+          'p_1.jpg',
+          'p_2.jpg',
+          'p_0.jpg',
+        ]);
+        expect(ctrl.selectedPhoto?.name, 'p_0.jpg');
+
+        // Drag p_0 (index 2) back to index 0
+        ctrl.reorderPhoto(2, 0);
+        expect(ctrl.photos.map((PhotoItem e) => e.name).toList(), <String>[
+          'p_0.jpg',
+          'p_1.jpg',
+          'p_2.jpg',
+        ]);
+        expect(ctrl.selectedIndex, 0);
+        ctrl.dispose();
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+  });
+}

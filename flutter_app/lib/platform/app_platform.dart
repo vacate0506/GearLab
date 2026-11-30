@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 /// Everything that differs between the Windows desktop build and the Android
@@ -9,11 +11,16 @@ abstract interface class AppPlatform {
   bool get usesGallery;
   bool get supportsShare;
   bool get supportsDrop;
+  bool get supportsOpenFolder;
 
   Future<String> appDataDirectory();
   Future<String> defaultExportFolder();
   Future<bool> canWriteFolder(String path);
   Future<List<String>> pickImagePaths();
+  Future<String?> pickExportFolder({
+    String? initialDirectory,
+    String? dialogTitle,
+  });
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths);
   Future<int> saveToGallery(String path);
   Future<void> shareFiles(
@@ -21,9 +28,21 @@ abstract interface class AppPlatform {
     required String subject,
     required String text,
   });
+  Future<bool> openFolder(String path);
   Future<void> applyWindowAppearance({required bool dark});
   Future<void> applySystemBars({
     required Brightness brightness,
     required bool edgeToEdge,
+  });
+
+  /// Fast native RGBA -> JPG file encoder (WIC on Windows, libjpeg-turbo
+  /// Bitmap.compress on Android). Returns true when written directly to [path],
+  /// or false to let the caller fall back to Dart encoding.
+  Future<bool> encodeRgbaToJpgFile({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required int quality,
+    required String path,
   });
 }

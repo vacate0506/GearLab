@@ -268,10 +268,10 @@ abstract final class GlTheme {
         errorStyle: GlType.caption.copyWith(color: p.danger),
         border: border(p.line),
         enabledBorder: border(p.line),
-        focusedBorder: border(p.accent, width: 1.5),
+        focusedBorder: border(p.accent, width: 1.25),
         disabledBorder: border(p.lineSoft),
         errorBorder: border(p.danger),
-        focusedErrorBorder: border(p.danger, width: 1.5),
+        focusedErrorBorder: border(p.danger, width: 1.25),
       ),
       sliderTheme: SliderThemeData(
         trackHeight: 2,

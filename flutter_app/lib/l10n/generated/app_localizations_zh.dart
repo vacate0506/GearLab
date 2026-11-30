@@ -145,6 +145,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unfavoriteCamera => '取消收藏';
 
   @override
+  String get cameraFinishBlack => '黑';
+
+  @override
+  String get cameraFinishSilver => '银';
+
+  @override
   String get noCameraMatch => '没有匹配的机身';
 
   @override
@@ -246,6 +252,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get size2160 => '超清';
 
   @override
+  String get size4096 => '4K';
+
+  @override
+  String get sizeUnlimitedValue => '不限制';
+
+  @override
+  String get sizeUnlimited => '原图画质';
+
+  @override
   String get format => '格式';
 
   @override
@@ -258,10 +273,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quality => 'JPG 画质';
 
   @override
-  String get qualityHint => '默认 100：最高质量、最低压缩。';
+  String get qualityHint => '默认 90：兼顾高画质与文件体积。';
 
   @override
   String get saveTo => '保存到';
+
+  @override
+  String get exportChangeFolder => '更改';
+
+  @override
+  String get exportPickFolderTitle => '选择导出文件夹';
 
   @override
   String get saveToGallery => '保存到相册';
@@ -304,6 +325,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get exportDoneBodyOne => '已生成 1 张作品。';
+
+  @override
+  String get exportOpenFolder => '打开文件夹';
+
+  @override
+  String get exportOpenFolderFailed => '打开文件夹失败，请手动前往该目录';
 
   @override
   String get exportShare => '分享';
@@ -423,6 +450,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get savedCountOne => '1 张已导出';
 
   @override
+  String importedCount(Object count) {
+    return '$count 张已导入';
+  }
+
+  @override
+  String get importedCountOne => '1 张已导入';
+
+  @override
   String get unsupportedFormat => '不支持的格式';
 
   @override
@@ -442,4 +477,274 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aboutLocal => '全部处理都在本机完成，不联网、不上传。';
+
+  @override
+  String get modeCamera => '机身排版';
+
+  @override
+  String get modeWatermark => '照片水印';
+
+  @override
+  String get watermarkSectionText => '水印文字与 EXIF';
+
+  @override
+  String get watermarkSectionBackdrop => '背景与画幅';
+
+  @override
+  String get watermarkSectionFrame => '照片框样式';
+
+  @override
+  String get watermarkTabText => '文字';
+
+  @override
+  String get watermarkTabBackdrop => '背景';
+
+  @override
+  String get watermarkTabFrame => '样式';
+
+  @override
+  String get watermarkBrand => '品牌标识';
+
+  @override
+  String get watermarkBrandAuto => '自动识别';
+
+  @override
+  String get watermarkBrandNone => '无';
+
+  @override
+  String get watermarkPrimaryLabel => '机型 / 主文字';
+
+  @override
+  String get watermarkPrimaryHint => '自动识别机型，可直接修改或留空隐藏';
+
+  @override
+  String get watermarkSecondaryLabel => '参数 / 副文字';
+
+  @override
+  String get watermarkSecondaryHint => '自动识别拍摄参数，可直接修改或留空隐藏';
+
+  @override
+  String get watermarkAutoReset => '恢复自动';
+
+  @override
+  String get watermarkNoLensInExif => '当前照片 EXIF 未包含镜头信息';
+
+  @override
+  String get watermarkUse35mm => '等效 35mm 焦距';
+
+  @override
+  String get watermarkInsertLens => '填入镜头';
+
+  @override
+  String get watermarkInsertDate => '填入日期';
+
+  @override
+  String get watermarkTextScale => '字号大小';
+
+  @override
+  String get watermarkBold => '加粗';
+
+  @override
+  String get watermarkItalic => '斜体';
+
+  @override
+  String get watermarkBgBlur => '毛玻璃模糊';
+
+  @override
+  String get watermarkBgSolid => '纯色印框';
+
+  @override
+  String get watermarkBlurAmount => '模糊强度';
+
+  @override
+  String get watermarkAspect => '画幅比例';
+
+  @override
+  String get watermarkAspectOriginal => '原图';
+
+  @override
+  String get watermarkAspectLandscape => '竖转横';
+
+  @override
+  String get watermarkPhotoWidth => '主图占比';
+
+  @override
+  String get watermarkRadius => '圆角';
+
+  @override
+  String get watermarkShadow => '阴影';
+
+  @override
+  String watermarkExifDetected(Object summary) {
+    return '已识别 EXIF：$summary';
+  }
+
+  @override
+  String get watermarkExifNone => '未检测到 EXIF，将使用默认机型或自定义文字。';
+
+  @override
+  String get watermarkFieldModel => '机型';
+
+  @override
+  String get watermarkFieldParams => '拍摄参数';
+
+  @override
+  String get watermarkFieldLens => '镜头';
+
+  @override
+  String get watermarkFieldDate => '拍摄日期';
+
+  @override
+  String get watermarkFieldCustom => '自定义文字';
+
+  @override
+  String get watermarkCustomHint => '输入签名、地点或一句话（支持同步全部）';
+
+  @override
+  String get watermarkMoveUp => '上移';
+
+  @override
+  String get watermarkMoveDown => '下移';
+
+  @override
+  String get watermarkEditCustom => '编辑自定义文字';
+
+  @override
+  String get watermarkFieldEmpty => '未识别到 EXIF';
+
+  @override
+  String get watermarkTextColor => '字体颜色';
+
+  @override
+  String get watermarkTextColorAuto => '自动';
+
+  @override
+  String get watermarkTextColorNote => '自动随背景明暗反色，或点选色板/色号自定义字体颜色。';
+
+  @override
+  String get stageFooterWatermark => '印框水印';
+
+  @override
+  String get modeCameraShort => '机身';
+
+  @override
+  String get modeWatermarkShort => '水印';
+
+  @override
+  String get modeCollage => '拼图';
+
+  @override
+  String get cameraCategoryDigital => '数码相机';
+
+  @override
+  String get cameraCategoryFilm => '胶片相机';
+
+  @override
+  String get filmStockQuickPick => '胶卷型号';
+
+  @override
+  String get collageSectionTemplate => '拼图模板';
+
+  @override
+  String get collageSectionLayout => '画幅与间距';
+
+  @override
+  String get collageSectionStyle => '背景与标题';
+
+  @override
+  String get collageTabTemplate => '模板';
+
+  @override
+  String get collageTabLayout => '布局';
+
+  @override
+  String get collageTabStyle => '标题';
+
+  @override
+  String get collageTplGrid9 => '九宫格';
+
+  @override
+  String get collageTplGrid9Numbered => '编号九宫格';
+
+  @override
+  String get collageTplGrid4 => '四宫格';
+
+  @override
+  String get collageTplGrid6 => '六宫格';
+
+  @override
+  String get collageTplTriptych => '电影三联';
+
+  @override
+  String get collageTplLongV => '竖拼长图';
+
+  @override
+  String get collageTplLongH => '横拼长图';
+
+  @override
+  String get collageTplBeforeAfterH => '左右对比';
+
+  @override
+  String get collageTplBeforeAfterV => '上下对比';
+
+  @override
+  String get collageAspectAuto => '自适应';
+
+  @override
+  String get collageOuterPadding => '外边距';
+
+  @override
+  String get collageSpacing => '图片间距';
+
+  @override
+  String get collageCornerRadius => '圆角';
+
+  @override
+  String get collageShowHeader => '顶部标题';
+
+  @override
+  String get collageHeaderHint => '例如：Some moments / 这一刻的想法...';
+
+  @override
+  String get collageShowNumbers => '显示序号 (01-09)';
+
+  @override
+  String get collageShowBaLabels => '显示 Before / After 标识';
+
+  @override
+  String collageSelectedCount(Object count) {
+    return '已选 $count 张拼图';
+  }
+
+  @override
+  String get collageExport => '导出拼图';
+
+  @override
+  String get stageFooterCollage => '多图拼图';
+
+  @override
+  String get dockPhotos => '照片';
+
+  @override
+  String get dockCollapse => '收起';
+
+  @override
+  String get cancelExport => '中断导出';
+
+  @override
+  String get cancellingExport => '正在中断…';
+
+  @override
+  String get exportCancelled => '已中断导出';
+
+  @override
+  String exportCancelledBody(Object count) {
+    return '已中断导出，已完成 $count 张。';
+  }
+
+  @override
+  String get exportCancelledNone => '已中断导出，未生成文件。';
+
+  @override
+  String get collageDragHint => '拖拽调整顺序';
 }

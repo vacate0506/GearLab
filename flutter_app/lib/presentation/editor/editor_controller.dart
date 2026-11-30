@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show Color;
 
@@ -10,9 +12,12 @@ import 'package:path/path.dart' as p;
 
 import '../../app/app_preferences.dart';
 import '../../domain/catalog.dart';
+import '../../domain/collage_renderer.dart';
+import '../../domain/exif_metadata.dart';
 import '../../domain/export_naming.dart';
 import '../../domain/models.dart';
 import '../../domain/poster_renderer.dart';
+import '../../domain/watermark_renderer.dart';
 import '../../platform/app_platform.dart';
 import 'recent_cameras.dart';
 
@@ -25,11 +30,27 @@ class GearLabController extends ChangeNotifier {
   int selectedIndex = -1;
   bool syncAll = true;
   bool busy = false;
-  String busyMessage = '';
   ExportProgress progress = const ExportProgress();
   StyleSettings currentStyle = StyleSettings();
-  String? message;
   String exportFolder = '';
+  int exportWidth = 2160;
+  int exportQuality = 90;
+  ExportScope exportScope = ExportScope.all;
+
+  static const Set<int> kValidExportWidths = <int>{1440, 2160, 4096};
+
+  void saveExportSettings({
+    required int width,
+    required int quality,
+    ExportScope? scope,
+  }) {
+    exportWidth = kValidExportWidths.contains(width) ? width : 2160;
+    exportQuality = quality.clamp(60, 100);
+    if (scope != null && scope != ExportScope.selected) {
+      exportScope = scope;
+    }
+    notifyListeners();
+  }
 
   final ValueNotifier<AppPreferences> preferences =
       ValueNotifier<AppPreferences>(const AppPreferences());
@@ -48,6 +69,16 @@ class GearLabController extends ChangeNotifier {
   bool _restoring = false;
   bool _writingState = false;
   bool _stateDirty = false;
+  bool _exportCancelRequested = false;
+
+  bool get exportCancelling => _exportCancelRequested;
+
+  /// Signals an in-flight export batch to stop cleanly at the next checkpoint.
+  void cancelExport() {
+    if (!busy || _exportCancelRequested) return;
+    _exportCancelRequested = true;
+    notifyListeners();
+  }
 
   CameraTemplate get template => CameraCatalog.find(currentStyle.cameraId);
 
@@ -56,14 +87,12 @@ class GearLabController extends ChangeNotifier {
       ? photos[selectedIndex]
       : null;
 
-  int get selectedCount =>
-      photos.where((PhotoItem item) => item.exportSelected).length;
-
   ui.Image? get currentPhotoImage => selectedPhoto?.image;
 
-  Future<void> initialize() async {
-    await CameraCatalog.load();
-    await _restoreState();
+  Future<void> initialize({bool backgroundCameras = false}) async {
+    final ({List<dynamic> rawPhotos, int savedIndex}) pending =
+        await _restoreMetadata();
+    await CameraCatalog.loadOne(currentStyle.cameraId);
     if (exportFolder.isEmpty) {
       try {
         exportFolder = await platform.defaultExportFolder();
@@ -73,6 +102,23 @@ class GearLabController extends ChangeNotifier {
     }
     await platform.listenForDrops(addPaths);
     notifyListeners();
+
+    await _restorePhotos(
+      rawPhotos: pending.rawPhotos,
+      savedIndex: pending.savedIndex,
+      progressive: backgroundCameras,
+    );
+
+    if (backgroundCameras) {
+      unawaited(
+        CameraCatalog.loadRemaining(
+          priorityId: currentStyle.cameraId,
+          batchSize: 3,
+        ),
+      );
+    } else {
+      await CameraCatalog.load();
+    }
   }
 
   @override
@@ -130,6 +176,9 @@ class GearLabController extends ChangeNotifier {
       'syncAll': syncAll,
       'selectedIndex': selectedIndex,
       'exportFolder': exportFolder,
+      'exportWidth': exportWidth,
+      'exportQuality': exportQuality,
+      'exportScope': exportScope.name,
       'currentStyle': _styleToJson(currentStyle),
       'photos': photos
           .map(
@@ -137,6 +186,7 @@ class GearLabController extends ChangeNotifier {
               'path': photo.path,
               'name': photo.name,
               'managed': photo.managed,
+              'exif': photo.exif.toJson(),
               'style': _styleToJson(photo.style),
             },
           )
@@ -158,7 +208,9 @@ class GearLabController extends ChangeNotifier {
   }
 
   Map<String, dynamic> _styleToJson(StyleSettings style) {
+    final WatermarkSettings wm = style.watermark;
     return <String, dynamic>{
+      'mode': style.mode.name,
       'cameraId': style.cameraId,
       'cameraScale': style.cameraScale,
       'showTitle': style.showTitle,
@@ -167,6 +219,39 @@ class GearLabController extends ChangeNotifier {
       'screenFit': style.screenFit == ScreenFitMode.fit ? 'fit' : 'fill',
       'screenGlare': style.screenGlare,
       'topColor': style.topColor.toARGB32(),
+      'watermark': <String, dynamic>{
+        'bgStyle': wm.bgStyle.name,
+        'bgColor': wm.bgColor.toARGB32(),
+        'bgBlur': wm.bgBlur,
+        'aspect': wm.aspect.name,
+        'photoWidthRatio': wm.photoWidthRatio,
+        'showRadius': wm.showRadius,
+        'cornerRadius': wm.cornerRadius,
+        'showShadow': wm.showShadow,
+        'shadowBlur': wm.shadowBlur,
+        'fieldOrder': wm.fieldOrder.map((WatermarkField f) => f.name).toList(),
+        'enabledFields': wm.enabledFields
+            .map((WatermarkField f) => f.name)
+            .toList(),
+        'customText': wm.customText,
+        'textColor': ?wm.textColor?.toARGB32(),
+        'use35mmFocal': wm.use35mmFocal,
+        'textScale': wm.textScale,
+        'bold': wm.bold,
+        'italic': wm.italic,
+      },
+      'collage': <String, dynamic>{
+        'template': style.collage.template.name,
+        'aspect': style.collage.aspect.name,
+        'bgColor': style.collage.bgColor.toARGB32(),
+        'outerPadding': style.collage.outerPadding,
+        'spacing': style.collage.spacing,
+        'cornerRadius': style.collage.cornerRadius,
+        'showHeader': style.collage.showHeader,
+        'headerTitle': style.collage.headerTitle,
+        'showNumbers': style.collage.showNumbers,
+        'showBeforeAfterLabels': style.collage.showBeforeAfterLabels,
+      },
     };
   }
 
@@ -174,6 +259,12 @@ class GearLabController extends ChangeNotifier {
     final StyleSettings style = StyleSettings();
     if (raw is! Map) return style;
     final Map map = raw;
+    if (map['mode'] is String) {
+      style.mode = ComposeMode.values.firstWhere(
+        (ComposeMode m) => m.name == map['mode'],
+        orElse: () => ComposeMode.camera,
+      );
+    }
     if (map['cameraId'] is String) {
       style.cameraId = CameraCatalog.find(map['cameraId'] as String).id;
     }
@@ -190,6 +281,121 @@ class GearLabController extends ChangeNotifier {
     if (map['topColor'] is num) {
       style.topColor = Color((map['topColor'] as num).toInt());
     }
+    final dynamic rawWm = map['watermark'];
+    if (rawWm is Map) {
+      final WatermarkSettings wm = style.watermark;
+      if (rawWm['bgStyle'] == WatermarkBgStyle.solid.name) {
+        wm.bgStyle = WatermarkBgStyle.solid;
+      }
+      if (rawWm['bgColor'] is num) {
+        wm.bgColor = Color((rawWm['bgColor'] as num).toInt());
+      }
+      if (rawWm['bgBlur'] is num) {
+        wm.bgBlur = (rawWm['bgBlur'] as num).toDouble();
+      }
+      if (rawWm['aspect'] is String) {
+        wm.aspect = WatermarkAspect.values.firstWhere(
+          (WatermarkAspect value) => value.name == rawWm['aspect'],
+          orElse: () => WatermarkAspect.original,
+        );
+      }
+      if (rawWm['photoWidthRatio'] is num) {
+        wm.photoWidthRatio = (rawWm['photoWidthRatio'] as num).toDouble();
+      }
+      if (rawWm['showRadius'] is bool) {
+        wm.showRadius = rawWm['showRadius'] as bool;
+      }
+      if (rawWm['cornerRadius'] is num) {
+        wm.cornerRadius = (rawWm['cornerRadius'] as num).toDouble();
+      }
+      if (rawWm['showShadow'] is bool) {
+        wm.showShadow = rawWm['showShadow'] as bool;
+      }
+      if (rawWm['shadowBlur'] is num) {
+        wm.shadowBlur = (rawWm['shadowBlur'] as num).toDouble();
+      }
+      if (rawWm['fieldOrder'] is List) {
+        final List<WatermarkField> parsedOrder = <WatermarkField>[];
+        for (final dynamic rawField in rawWm['fieldOrder'] as List) {
+          if (rawField is! String) continue;
+          for (final WatermarkField f in WatermarkField.values) {
+            if (f.name == rawField && !parsedOrder.contains(f)) {
+              parsedOrder.add(f);
+            }
+          }
+        }
+        wm.fieldOrder = parsedOrder;
+      }
+      if (rawWm['enabledFields'] is List) {
+        final Set<WatermarkField> parsedEnabled = <WatermarkField>{};
+        for (final dynamic rawField in rawWm['enabledFields'] as List) {
+          if (rawField is! String) continue;
+          for (final WatermarkField f in WatermarkField.values) {
+            if (f.name == rawField) parsedEnabled.add(f);
+          }
+        }
+        wm.enabledFields = parsedEnabled;
+      }
+      if (rawWm['customText'] is String) {
+        wm.customText = rawWm['customText'] as String;
+      }
+      if (rawWm['textColor'] is num) {
+        wm.textColor = Color((rawWm['textColor'] as num).toInt());
+      } else {
+        wm.textColor = null;
+      }
+      if (rawWm['use35mmFocal'] is bool) {
+        wm.use35mmFocal = rawWm['use35mmFocal'] as bool;
+      }
+      if (rawWm['textScale'] is num) {
+        wm.textScale = (rawWm['textScale'] as num).toDouble();
+      }
+      if (rawWm['bold'] is bool) wm.bold = rawWm['bold'] as bool;
+      if (rawWm['italic'] is bool) wm.italic = rawWm['italic'] as bool;
+    }
+    final dynamic rawCol = map['collage'];
+    if (rawCol is Map) {
+      final CollageSettings col = style.collage;
+      if (rawCol['template'] is String) {
+        final String rawTpl = rawCol['template'] as String;
+        col.template = rawTpl == 'grid9Dark'
+            ? CollageTemplate.grid9
+            : CollageTemplate.values.firstWhere(
+                (CollageTemplate v) => v.name == rawTpl,
+                orElse: () => CollageTemplate.grid9,
+              );
+      }
+      if (rawCol['aspect'] is String) {
+        col.aspect = CollageAspect.values.firstWhere(
+          (CollageAspect v) => v.name == rawCol['aspect'],
+          orElse: () => CollageAspect.r1x1,
+        );
+      }
+      if (rawCol['bgColor'] is num) {
+        col.bgColor = Color((rawCol['bgColor'] as num).toInt());
+      }
+      if (rawCol['outerPadding'] is num) {
+        col.outerPadding = (rawCol['outerPadding'] as num).toDouble();
+      }
+      if (rawCol['spacing'] is num) {
+        col.spacing = (rawCol['spacing'] as num).toDouble();
+      }
+      if (rawCol['cornerRadius'] is num) {
+        col.cornerRadius = (rawCol['cornerRadius'] as num).toDouble();
+      }
+      if (rawCol['showHeader'] is bool) {
+        col.showHeader = rawCol['showHeader'] as bool;
+      }
+      if (rawCol['headerTitle'] is String) {
+        col.headerTitle = rawCol['headerTitle'] as String;
+      }
+      if (rawCol['showNumbers'] is bool) {
+        col.showNumbers = rawCol['showNumbers'] as bool;
+      }
+      if (rawCol['showBeforeAfterLabels'] is bool) {
+        col.showBeforeAfterLabels = rawCol['showBeforeAfterLabels'] as bool;
+      }
+    }
     style.clamp();
     return style;
   }
@@ -198,16 +404,22 @@ class GearLabController extends ChangeNotifier {
     return Directory(await platform.appDataDirectory());
   }
 
-  Future<void> _restoreState() async {
+  Future<({List<dynamic> rawPhotos, int savedIndex})> _restoreMetadata() async {
     _restoring = true;
+    List<dynamic> rawPhotos = const <dynamic>[];
+    int savedIndex = -1;
     try {
       final Directory support = await _appDataDirectory();
       _stateFile = File(p.join(support.path, 'state.json'));
       _libraryDir = Directory(p.join(support.path, 'photos'));
       debugPrint('GEARLAB state file: ${_stateFile!.path}');
-      if (!await _stateFile!.exists()) return;
+      if (!await _stateFile!.exists()) {
+        return (rawPhotos: rawPhotos, savedIndex: savedIndex);
+      }
       final dynamic decoded = jsonDecode(await _stateFile!.readAsString());
-      if (decoded is! Map) return;
+      if (decoded is! Map) {
+        return (rawPhotos: rawPhotos, savedIndex: savedIndex);
+      }
       final Map state = decoded;
       preferences.value = AppPreferences.fromJson(state['preferences']);
       recentCameras.value = _cameraIdsFrom(state['recentCameras'])
@@ -223,55 +435,97 @@ class GearLabController extends ChangeNotifier {
       } else if (savedFolder is String && savedFolder.isNotEmpty) {
         debugPrint('GEARLAB: saved exportFolder not writable: $savedFolder');
       }
+      if (state['exportWidth'] is num) {
+        final int w = (state['exportWidth'] as num).toInt();
+        if (kValidExportWidths.contains(w)) exportWidth = w;
+      }
+      if (state['exportQuality'] is num) {
+        exportQuality = (state['exportQuality'] as num).toInt().clamp(60, 100);
+      }
+      if (state['exportScope'] is String) {
+        final String s = state['exportScope'] as String;
+        exportScope = s == ExportScope.current.name
+            ? ExportScope.current
+            : ExportScope.all;
+      }
       currentStyle = _styleFromJson(state['currentStyle']);
-      final List<PhotoItem> restored = <PhotoItem>[];
       if (state['photos'] is List) {
-        for (final dynamic rawPhoto in state['photos'] as List) {
-          if (rawPhoto is! Map) continue;
-          final String? path = rawPhoto['path'] as String?;
-          if (path == null || !await File(path).exists()) continue;
-          try {
-            final ui.Image image = await _decode(
-              await File(path).readAsBytes(),
-            );
-            final PhotoItem photo = PhotoItem(
-              path: path,
-              name: rawPhoto['name'] is String
-                  ? rawPhoto['name'] as String
-                  : p.basename(path),
-              image: image,
-              style: _styleFromJson(rawPhoto['style']),
-            );
-            photo.managed = rawPhoto['managed'] is bool
-                ? rawPhoto['managed'] as bool
-                : false;
-            restored.add(photo);
-          } catch (_) {
-            // Skip missing or corrupt image files.
+        rawPhotos = state['photos'] as List<dynamic>;
+      }
+      if (state['selectedIndex'] is num) {
+        savedIndex = (state['selectedIndex'] as num).toInt();
+      }
+    } catch (_) {
+      // A corrupt state file should not prevent the app from starting.
+    }
+    return (rawPhotos: rawPhotos, savedIndex: savedIndex);
+  }
+
+  Future<void> _restorePhotos({
+    required List<dynamic> rawPhotos,
+    required int savedIndex,
+    required bool progressive,
+  }) async {
+    try {
+      photos.clear();
+      selectedIndex = -1;
+      for (int i = 0; i < rawPhotos.length; i++) {
+        final dynamic rawPhoto = rawPhotos[i];
+        if (rawPhoto is! Map) continue;
+        final String? path = rawPhoto['path'] as String?;
+        if (path == null || !await File(path).exists()) continue;
+        try {
+          final Uint8List rawBytes = await File(path).readAsBytes();
+          final ui.Image image = await _decode(rawBytes);
+          final PhotoExif restoredExif = rawPhoto['exif'] is Map
+              ? PhotoExif.fromJson(rawPhoto['exif'])
+              : extractPhotoExif(rawBytes);
+          final StyleSettings restoredStyle = syncAll
+              ? currentStyle.clone()
+              : _styleFromJson(rawPhoto['style']);
+          final PhotoItem photo = PhotoItem(
+            path: path,
+            name: rawPhoto['name'] is String
+                ? rawPhoto['name'] as String
+                : p.basename(path),
+            image: image,
+            style: restoredStyle,
+            exif: restoredExif,
+          );
+          photo.managed = rawPhoto['managed'] is bool
+              ? rawPhoto['managed'] as bool
+              : false;
+          photos.add(photo);
+          if (progressive) {
+            // Paint the first restored photo immediately (and select savedIndex
+            // once reached) so the user sees their workspace pop in progressively.
+            if (photos.length == 1) {
+              selectedIndex = 0;
+              if (!syncAll) currentStyle = photo.style.clone();
+            } else if (photos.length - 1 == savedIndex) {
+              selectedIndex = savedIndex;
+              if (!syncAll) currentStyle = photo.style.clone();
+            }
+            notifyListeners();
+            await Future<void>.delayed(const Duration(milliseconds: 8));
           }
+        } catch (_) {
+          // Skip missing or corrupt image files.
         }
       }
-      photos
-        ..clear()
-        ..addAll(restored);
-      final int savedIndex = state['selectedIndex'] is num
-          ? (state['selectedIndex'] as num).toInt()
-          : -1;
       selectedIndex = photos.isEmpty
           ? -1
-          : savedIndex.clamp(0, photos.length - 1).toInt();
+          : (savedIndex < 0 ? 0 : savedIndex.clamp(0, photos.length - 1).toInt());
       if (syncAll) {
-        // State written by older builds may contain per-photo styles while
-        // "sync all" is enabled. Align them with the global style on load so
-        // the library metadata and the stage agree.
         _copyStyleToAll();
       } else if (selectedPhoto != null) {
         currentStyle = selectedPhoto!.style.clone();
       }
     } catch (_) {
-      // A corrupt state file should not prevent the app from starting.
+      // Ignore unexpected restore errors so startup never stalls.
     } finally {
       _restoring = false;
+      notifyListeners();
     }
   }
 
@@ -330,21 +584,27 @@ class GearLabController extends ChangeNotifier {
       }
     }
     final List<PhotoItem> added = <PhotoItem>[];
-    for (final String path in expanded) {
+    for (int i = 0; i < expanded.length; i++) {
+      final String path = expanded[i];
       try {
         final Uint8List bytes = await File(path).readAsBytes();
         final ui.Image image = await _decode(bytes);
+        final PhotoExif exif = extractPhotoExif(bytes);
         final String? stored = await _copyToLibrary(path);
         final PhotoItem item = PhotoItem(
           path: stored ?? path,
           name: p.basename(path),
           image: image,
           style: currentStyle.clone(),
+          exif: exif,
         );
         item.managed = stored != null;
         added.add(item);
       } catch (_) {
         // Skip unreadable images; the UI reports the count that worked.
+      }
+      if (i % 2 == 1 && i + 1 < expanded.length) {
+        await Future<void>.delayed(const Duration(milliseconds: 8));
       }
     }
     if (added.isEmpty) return 0;
@@ -355,14 +615,14 @@ class GearLabController extends ChangeNotifier {
     return added.length;
   }
 
-  Future<ui.Image> _decode(Uint8List bytes) async {
+  Future<ui.Image> _decode(Uint8List bytes, {int maxWidth = 1600}) async {
     final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
       bytes,
     );
     final ui.ImageDescriptor descriptor = await ui.ImageDescriptor.encoded(
       buffer,
     );
-    final int? targetWidth = descriptor.width > 2600 ? 2600 : null;
+    final int? targetWidth = descriptor.width > maxWidth ? maxWidth : null;
     final ui.Codec codec = await descriptor.instantiateCodec(
       targetWidth: targetWidth,
     );
@@ -371,6 +631,23 @@ class GearLabController extends ChangeNotifier {
     descriptor.dispose();
     buffer.dispose();
     return frame.image;
+  }
+
+  Future<({ui.Image image, bool owned})> _loadExportSource(
+    PhotoItem photo, {
+    required int maxEdge,
+  }) async {
+    try {
+      final File file = File(photo.path);
+      if (await file.exists()) {
+        final Uint8List raw = await file.readAsBytes();
+        final ui.Image full = await _decode(raw, maxWidth: maxEdge);
+        return (image: full, owned: true);
+      }
+    } catch (_) {
+      // Fall back to the already-decoded library image.
+    }
+    return (image: photo.image, owned: false);
   }
 
   void selectPhoto(int index) {
@@ -418,19 +695,6 @@ class GearLabController extends ChangeNotifier {
     }
   }
 
-  void toggleSelected(int index) {
-    if (index < 0 || index >= photos.length) return;
-    photos[index].exportSelected = !photos[index].exportSelected;
-    notifyListeners();
-  }
-
-  void selectAll(bool value) {
-    for (final PhotoItem photo in photos) {
-      photo.exportSelected = value;
-    }
-    notifyListeners();
-  }
-
   void setSyncAll(bool value) {
     if (syncAll == value) return;
     syncAll = value;
@@ -443,7 +707,11 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setCamera(String id) {
-    currentStyle.cameraId = CameraCatalog.find(id).id;
+    final String resolved = CameraCatalog.find(id).id;
+    currentStyle.cameraId = resolved;
+    if (!CameraCatalog.images.containsKey(resolved)) {
+      unawaited(CameraCatalog.loadOne(resolved));
+    }
     _commitStyle();
   }
 
@@ -514,8 +782,211 @@ class GearLabController extends ChangeNotifier {
     _commitStyle();
   }
 
+  void setComposeMode(ComposeMode value) {
+    if (currentStyle.mode == value) return;
+    currentStyle.mode = value;
+    _commitStyle();
+  }
+
+  void setWatermarkBgStyle(WatermarkBgStyle value) {
+    currentStyle.watermark.bgStyle = value;
+    _commitStyle();
+  }
+
+  void setWatermarkBgColor(Color value) {
+    currentStyle.watermark.bgColor = value;
+    _commitStyle();
+  }
+
+  void setWatermarkBgBlur(double value) {
+    currentStyle.watermark.bgBlur = value;
+    _commitStyle();
+  }
+
+  void setWatermarkAspect(WatermarkAspect value) {
+    currentStyle.watermark.aspect = value;
+    _commitStyle();
+  }
+
+  void setWatermarkPhotoWidthRatio(double value) {
+    currentStyle.watermark.photoWidthRatio = value;
+    _commitStyle();
+  }
+
+  void setWatermarkShowRadius(bool value) {
+    currentStyle.watermark.showRadius = value;
+    _commitStyle();
+  }
+
+  void setWatermarkCornerRadius(double value) {
+    currentStyle.watermark.cornerRadius = value;
+    _commitStyle();
+  }
+
+  void setWatermarkShowShadow(bool value) {
+    currentStyle.watermark.showShadow = value;
+    _commitStyle();
+  }
+
+  void setWatermarkShadowBlur(double value) {
+    currentStyle.watermark.shadowBlur = value;
+    _commitStyle();
+  }
+
+  void setWatermarkFieldEnabled(WatermarkField field, bool enabled) {
+    if (enabled) {
+      currentStyle.watermark.enabledFields.add(field);
+    } else {
+      currentStyle.watermark.enabledFields.remove(field);
+    }
+    _commitStyle();
+  }
+
+  void moveWatermarkField(WatermarkField field, int delta) {
+    final List<WatermarkField> order = currentStyle.watermark.fieldOrder;
+    final int idx = order.indexOf(field);
+    if (idx < 0) return;
+    final int target = idx + delta;
+    if (target < 0 || target >= order.length) return;
+    final WatermarkField item = order.removeAt(idx);
+    order.insert(target, item);
+    _commitStyle();
+  }
+
+  void setWatermarkCustomText(String value) {
+    currentStyle.watermark.customText = value;
+    _commitStyle();
+  }
+
+  void setWatermarkTextColor(Color? value) {
+    currentStyle.watermark.textColor = value;
+    _commitStyle();
+  }
+
+  void setWatermarkUse35mmFocal(bool value) {
+    currentStyle.watermark.use35mmFocal = value;
+    _commitStyle();
+  }
+
+  void setWatermarkTextScale(double value) {
+    currentStyle.watermark.textScale = value;
+    _commitStyle();
+  }
+
+  void setWatermarkBold(bool value) {
+    currentStyle.watermark.bold = value;
+    _commitStyle();
+  }
+
+  void setWatermarkItalic(bool value) {
+    currentStyle.watermark.italic = value;
+    _commitStyle();
+  }
+
+  List<PhotoItem> get collagePhotos {
+    final List<PhotoItem> selected = photos
+        .where((PhotoItem item) => item.exportSelected)
+        .toList(growable: false);
+    return selected.isNotEmpty ? selected : List<PhotoItem>.from(photos);
+  }
+
+  void toggleCollagePhoto(int index) {
+    if (index < 0 || index >= photos.length) return;
+    final PhotoItem target = photos[index];
+    if (target.exportSelected) {
+      final int activeCount = photos.where((PhotoItem p) => p.exportSelected).length;
+      if (activeCount <= 1) return;
+      target.exportSelected = false;
+    } else {
+      target.exportSelected = true;
+    }
+    notifyListeners();
+  }
+
+  void movePhoto(int index, int delta) {
+    final int next = index + delta;
+    if (index < 0 || index >= photos.length || next < 0 || next >= photos.length) {
+      return;
+    }
+    final PhotoItem item = photos.removeAt(index);
+    photos.insert(next, item);
+    if (selectedIndex == index) {
+      selectedIndex = next;
+    } else if (selectedIndex == next) {
+      selectedIndex = index;
+    }
+    notifyListeners();
+  }
+
+  /// Reorders photos from a drag-and-drop list using Flutter's
+  /// [ReorderableListView.onReorderItem] index convention (where [newIndex] is
+  /// already adjusted for removing [oldIndex]).
+  void reorderPhoto(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= photos.length) return;
+    final int target = newIndex.clamp(0, photos.length - 1).toInt();
+    if (target == oldIndex) return;
+    final PhotoItem? active = selectedPhoto;
+    final PhotoItem moved = photos.removeAt(oldIndex);
+    photos.insert(target, moved);
+    if (active != null) {
+      selectedIndex = photos.indexOf(active);
+    }
+    notifyListeners();
+  }
+
+  void setCollageTemplate(CollageTemplate template) {
+    applyCollageTemplateDefaults(currentStyle.collage, template);
+    _commitStyle();
+  }
+
+  void setCollageAspect(CollageAspect aspect) {
+    currentStyle.collage.aspect = aspect;
+    _commitStyle();
+  }
+
+  void setCollageBgColor(Color color) {
+    currentStyle.collage.bgColor = color;
+    _commitStyle();
+  }
+
+  void setCollageOuterPadding(double value) {
+    currentStyle.collage.outerPadding = value;
+    _commitStyle();
+  }
+
+  void setCollageSpacing(double value) {
+    currentStyle.collage.spacing = value;
+    _commitStyle();
+  }
+
+  void setCollageCornerRadius(double value) {
+    currentStyle.collage.cornerRadius = value;
+    _commitStyle();
+  }
+
+  void setCollageShowHeader(bool value) {
+    currentStyle.collage.showHeader = value;
+    _commitStyle();
+  }
+
+  void setCollageHeaderTitle(String value) {
+    currentStyle.collage.headerTitle = value;
+    _commitStyle();
+  }
+
+  void setCollageShowNumbers(bool value) {
+    currentStyle.collage.showNumbers = value;
+    _commitStyle();
+  }
+
+  void setCollageShowBeforeAfterLabels(bool value) {
+    currentStyle.collage.showBeforeAfterLabels = value;
+    _commitStyle();
+  }
+
   void resetStyle() {
-    currentStyle = StyleSettings();
+    final ComposeMode activeMode = currentStyle.mode;
+    currentStyle = StyleSettings(mode: activeMode);
     _commitStyle();
   }
 
@@ -545,8 +1016,18 @@ class GearLabController extends ChangeNotifier {
   }
 
   Future<ExportResult> export(ExportOptions options) async {
+    if (busy) {
+      return ExportResult(
+        files: const <String>[],
+        folder: options.folder,
+        errors: const <String>['export already in progress'],
+      );
+    }
+    if (currentStyle.mode == ComposeMode.collage) {
+      return _exportCollage(options);
+    }
     busy = true;
-    busyMessage = '';
+    _exportCancelRequested = false;
     progress = const ExportProgress(total: 0);
     notifyListeners();
 
@@ -567,18 +1048,12 @@ class GearLabController extends ChangeNotifier {
 
     String activeFolder = options.folder;
     String? notice;
-    // Do not gate the export on a writability probe: creating and deleting a
-    // probe file can fail spuriously while antivirus or the search indexer
-    // briefly holds it, which used to silently redirect a folder the user had
-    // just picked back to the default one. The real write below is the
-    // authoritative test; it falls back to the default folder only when the
-    // write genuinely fails.
     Directory folder = Directory(activeFolder);
     try {
       await folder.create(recursive: true);
     } catch (e) {
       busy = false;
-      busyMessage = '';
+      _exportCancelRequested = false;
       notifyListeners();
       return ExportResult(
         files: const <String>[],
@@ -587,11 +1062,23 @@ class GearLabController extends ChangeNotifier {
         notice: notice,
       );
     }
+
+    final int requestedWidth = options.width > 0 ? options.width : 2160;
+    final int jpgQuality = options.quality.clamp(60, 100);
+    final double maxEdge = platform.isAndroid ? 4096.0 : 6400.0;
     final List<String> files = <String>[];
     final List<String> errors = <String>[];
     final List<String> exportedCameras = <String>[];
     int gallerySaved = 0;
+    bool cancelled = false;
+
+    // Strict serial queue: render, encode, save, and immediately release every
+    // canvas/image/pixel buffer for one photo before starting the next.
     for (int i = 0; i < jobs.length; i++) {
+      if (_exportCancelRequested) {
+        cancelled = true;
+        break;
+      }
       final _ExportJob job = jobs[i];
       progress = ExportProgress(
         done: i,
@@ -599,82 +1086,41 @@ class GearLabController extends ChangeNotifier {
         message: '',
         currentFile: job.photo.name,
       );
-      busyMessage = progress.message;
       notifyListeners();
+
       try {
         final CameraTemplate cameraTemplate = CameraCatalog.find(
           job.style.cameraId,
         );
-        final PosterPlan plan = PosterPlan.forWidth(
-          options.width.toDouble(),
-          job.photo.aspect,
-        );
-        final ui.Image rendered = await renderPoster(
-          plan: plan,
-          style: job.style,
-          template: cameraTemplate,
-          camera: CameraCatalog.images[cameraTemplate.id],
-          photo: job.photo.image,
-        );
-        final String extension = options.format == ExportFormat.jpg
-            ? 'jpg'
-            : 'png';
-        final String stem = exportFileStem(
-          index: i,
-          photoName: job.photo.name,
-          cameraModel: cameraTemplate.model,
-        );
-        File targetFor(String folderPath) {
-          return File(
-            p.join(
-              folderPath,
-              uniqueExportFileName(
-                stem: stem,
-                extension: extension,
-                exists: (String name) =>
-                    File(p.join(folderPath, name)).existsSync(),
-              ),
-            ),
-          );
+        final ({String path, String activeFolder, String? notice}) written =
+            await _renderAndWriteJobJpg(
+              index: i,
+              job: job,
+              cameraTemplate: cameraTemplate,
+              requestedWidth: requestedWidth,
+              maxEdge: maxEdge,
+              quality: jpgQuality,
+              activeFolder: activeFolder,
+              existingNotice: notice,
+            );
+        if (_exportCancelRequested) {
+          try {
+            final File partial = File(written.path);
+            if (await partial.exists()) await partial.delete();
+          } catch (_) {
+            // Best-effort cleanup of cancelled job output.
+          }
+          cancelled = true;
+          break;
         }
-
-        final Uint8List bytes;
-        if (options.format == ExportFormat.png) {
-          final ByteData? data = await rendered.toByteData(
-            format: ui.ImageByteFormat.png,
-          );
-          if (data == null) throw StateError('PNG encoding failed');
-          bytes = data.buffer.asUint8List();
-        } else {
-          final ByteData? data = await rendered.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          );
-          if (data == null) throw StateError('Pixel read failed');
-          final Uint8List rgba = data.buffer.asUint8List();
-          bytes = await compute(
-            _encodeJpeg,
-            _JpegJob(rgba, rendered.width, rendered.height, options.quality),
-          );
-        }
-        File target = targetFor(activeFolder);
-        try {
-          await target.writeAsBytes(bytes, flush: true);
-        } catch (e) {
-          if (platform.usesGallery) rethrow;
-          debugPrint('GEARLAB export: write to $activeFolder failed: $e');
-          final String fallback = await defaultExportFolder();
-          if (fallback == activeFolder) rethrow;
-          notice ??= fallback;
-          activeFolder = fallback;
+        if (written.activeFolder != activeFolder) {
+          activeFolder = written.activeFolder;
           folder = Directory(activeFolder);
-          debugPrint('GEARLAB export: fell back to $fallback');
-          target = targetFor(activeFolder);
-          await target.writeAsBytes(bytes, flush: true);
         }
-        rendered.dispose();
-        files.add(target.path);
+        notice = written.notice;
+        files.add(written.path);
         if (platform.usesGallery) {
-          final int saved = await platform.saveToGallery(target.path);
+          final int saved = await platform.saveToGallery(written.path);
           gallerySaved += saved;
           if (saved == 0) {
             errors.add('${job.photo.name}: gallery save failed');
@@ -684,18 +1130,33 @@ class GearLabController extends ChangeNotifier {
         } else {
           exportedCameras.add(cameraTemplate.id);
         }
+      } on _ExportCancelledException {
+        cancelled = true;
+        break;
       } catch (e) {
         errors.add('${job.photo.name}: $e');
       }
+
+      if (_exportCancelRequested) {
+        cancelled = true;
+        break;
+      }
+
+      // Yield between photos in a batch so Skia/Impeller GPU surfaces and Dart
+      // heap buffers from the completed photo are reclaimed before the next.
+      if (i + 1 < jobs.length) {
+        await Future<void>.delayed(const Duration(milliseconds: 24));
+      }
     }
+
     progress = ExportProgress(
-      done: jobs.length,
+      done: cancelled ? files.length : jobs.length,
       total: jobs.length,
       message: '',
     );
     _rememberExportedCameras(exportedCameras);
     busy = false;
-    busyMessage = '';
+    _exportCancelRequested = false;
     notifyListeners();
     return ExportResult(
       files: files,
@@ -703,6 +1164,388 @@ class GearLabController extends ChangeNotifier {
       errors: errors,
       gallerySaved: gallerySaved,
       notice: notice,
+      cancelled: cancelled,
+    );
+  }
+
+  /// Renders a single photo to an off-screen canvas, reads raw pixels,
+  /// immediately disposes the GPU [ui.Image] (and any temporary high-res
+  /// decoded source), and writes JPG via the native platform encoder (Windows
+  /// WIC / Android libjpeg-turbo) with a Dart isolate fallback.
+  Future<({String path, String activeFolder, String? notice})>
+  _renderAndWriteJobJpg({
+    required int index,
+    required _ExportJob job,
+    required CameraTemplate cameraTemplate,
+    required int requestedWidth,
+    required double maxEdge,
+    required int quality,
+    required String activeFolder,
+    required String? existingNotice,
+  }) async {
+    final bool needHighResSource = requestedWidth > job.photo.image.width;
+    final ({ui.Image image, bool owned}) source = needHighResSource
+        ? await _loadExportSource(
+            job.photo,
+            maxEdge: math.min(requestedWidth, maxEdge.round()),
+          )
+        : (image: job.photo.image, owned: false);
+
+    ui.Image? rendered;
+    final String modelPart;
+    try {
+      if (_exportCancelRequested) throw const _ExportCancelledException();
+      final double sourceAspect =
+          source.image.width / math.max(1, source.image.height);
+      if (job.style.mode == ComposeMode.watermark) {
+        final List<String> lines = resolveWatermarkTextLines(
+          settings: job.style.watermark,
+          exif: job.photo.exif,
+          fallbackTemplate: cameraTemplate,
+        );
+        final WatermarkPlan probe = WatermarkPlan.compute(
+          outputWidth: requestedWidth.toDouble(),
+          photoAspect: sourceAspect,
+          settings: job.style.watermark,
+          lineCount: lines.length,
+        );
+        final double longest = math.max(probe.canvasWidth, probe.canvasHeight);
+        final double safeWidth = longest > maxEdge
+            ? (requestedWidth * (maxEdge / longest)).roundToDouble()
+            : requestedWidth.toDouble();
+        final WatermarkPlan plan = WatermarkPlan.compute(
+          outputWidth: safeWidth,
+          photoAspect: sourceAspect,
+          settings: job.style.watermark,
+          lineCount: lines.length,
+        );
+        rendered = await renderWatermark(
+          plan: plan,
+          settings: job.style.watermark,
+          exif: job.photo.exif,
+          fallbackTemplate: cameraTemplate,
+          photo: source.image,
+        ).timeout(const Duration(seconds: 25));
+        modelPart = lines.isNotEmpty ? lines.first : 'Watermark';
+      } else {
+        final double safeAspect = sourceAspect.clamp(0.35, 3.0);
+        final double maxWidthForHeight = maxEdge * safeAspect / 2.0;
+        final double targetWidth = math.min(
+          requestedWidth.toDouble(),
+          math.min(maxEdge, maxWidthForHeight),
+        );
+        final PosterPlan plan = PosterPlan.forWidth(targetWidth, sourceAspect);
+        final ui.Image? cameraImage =
+            CameraCatalog.images[cameraTemplate.id] ??
+            await CameraCatalog.loadOne(cameraTemplate.id);
+        rendered = await renderPoster(
+          plan: plan,
+          style: job.style,
+          template: cameraTemplate,
+          camera: cameraImage,
+          photo: source.image,
+        ).timeout(const Duration(seconds: 25));
+        modelPart = cameraTemplate.model;
+      }
+    } finally {
+      if (source.owned) source.image.dispose();
+    }
+
+    final int outWidth = rendered.width;
+    final int outHeight = rendered.height;
+    final Uint8List rgba;
+    try {
+      if (_exportCancelRequested) throw const _ExportCancelledException();
+      final ByteData? data = await rendered
+          .toByteData(format: ui.ImageByteFormat.rawRgba)
+          .timeout(const Duration(seconds: 25));
+      if (data == null) throw StateError('Pixel read failed');
+      rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } finally {
+      // Immediately release GPU canvas image before starting JPG encoding.
+      rendered.dispose();
+      rendered = null;
+    }
+
+    if (_exportCancelRequested) throw const _ExportCancelledException();
+
+    final String stem = exportFileStem(
+      index: index,
+      photoName: job.photo.name,
+      cameraModel: modelPart,
+    );
+    File targetFor(String folderPath) {
+      return File(
+        p.join(
+          folderPath,
+          uniqueExportFileName(
+            stem: stem,
+            extension: 'jpg',
+            exists: (String name) =>
+                File(p.join(folderPath, name)).existsSync(),
+          ),
+        ),
+      );
+    }
+
+    String outFolder = activeFolder;
+    String? notice = existingNotice;
+    File target = targetFor(outFolder);
+
+    // Fast path: native OS encoder (Windows WIC / Android libjpeg-turbo).
+    final bool nativeOk = await platform.encodeRgbaToJpgFile(
+      rgba: rgba,
+      width: outWidth,
+      height: outHeight,
+      quality: quality,
+      path: target.path,
+    );
+    if (nativeOk) {
+      return (path: target.path, activeFolder: outFolder, notice: notice);
+    }
+
+    // Fallback path: Dart isolate JPG encoding + write (with folder fallback).
+    final Uint8List jpgBytes = await compute(
+      _encodeJpeg,
+      _JpegJob(
+        TransferableTypedData.fromList(<Uint8List>[rgba]),
+        outWidth,
+        outHeight,
+        quality,
+      ),
+    );
+    try {
+      await target.writeAsBytes(jpgBytes, flush: true);
+    } catch (e) {
+      if (platform.usesGallery) rethrow;
+      debugPrint('GEARLAB export: write to $outFolder failed: $e');
+      final String fallback = await defaultExportFolder();
+      if (fallback == outFolder) rethrow;
+      notice ??= fallback;
+      outFolder = fallback;
+      await Directory(outFolder).create(recursive: true);
+      debugPrint('GEARLAB export: fell back to $fallback');
+      target = targetFor(outFolder);
+      await target.writeAsBytes(jpgBytes, flush: true);
+    }
+    return (path: target.path, activeFolder: outFolder, notice: notice);
+  }
+
+  Future<ExportResult> _exportCollage(ExportOptions options) async {
+    busy = true;
+    _exportCancelRequested = false;
+    progress = const ExportProgress(done: 0, total: 1);
+    notifyListeners();
+
+    final List<PhotoItem> items = collagePhotos;
+    if (items.isEmpty) {
+      busy = false;
+      _exportCancelRequested = false;
+      notifyListeners();
+      return ExportResult(
+        files: const <String>[],
+        folder: options.folder,
+        errors: const <String>['no photos'],
+      );
+    }
+
+    String activeFolder = options.folder;
+    String? notice;
+    Directory folder = Directory(activeFolder);
+    try {
+      await folder.create(recursive: true);
+    } catch (e) {
+      busy = false;
+      _exportCancelRequested = false;
+      notifyListeners();
+      return ExportResult(
+        files: const <String>[],
+        folder: activeFolder,
+        errors: <String>['create folder: $e'],
+      );
+    }
+
+    final List<String> files = <String>[];
+    final List<String> errors = <String>[];
+    int gallerySaved = 0;
+    bool cancelled = false;
+
+    final CollageSettings colSettings = currentStyle.collage.clone();
+    final int requestedWidth = options.width > 0 ? options.width : 2160;
+    final int jpgQuality = options.quality.clamp(60, 100);
+    final double maxEdge = platform.isAndroid
+        ? 4096.0
+        : (colSettings.template == CollageTemplate.longHorizontal
+              ? 8192.0
+              : 6400.0);
+    final List<ui.Image> images = <ui.Image>[];
+    final List<ui.Image> ownedImages = <ui.Image>[];
+
+    try {
+      progress = ExportProgress(
+        done: 0,
+        total: 1,
+        currentFile: items.first.name,
+      );
+      notifyListeners();
+
+      final int perImageCap = items.length >= 6 ? 1600 : 2400;
+      for (final PhotoItem item in items) {
+        if (_exportCancelRequested) throw const _ExportCancelledException();
+        if (requestedWidth > item.image.width && item.image.width < perImageCap) {
+          final ({ui.Image image, bool owned}) loaded = await _loadExportSource(
+            item,
+            maxEdge: perImageCap,
+          );
+          images.add(loaded.image);
+          if (loaded.owned) ownedImages.add(loaded.image);
+        } else {
+          images.add(item.image);
+        }
+      }
+
+      if (_exportCancelRequested) throw const _ExportCancelledException();
+      final List<double> aspects = images
+          .map((ui.Image im) => im.width / math.max(1, im.height))
+          .toList(growable: false);
+      double targetWidth = requestedWidth.toDouble();
+      final CollagePlan probe = CollagePlan.compute(
+        outputWidth: targetWidth,
+        photoAspects: aspects,
+        settings: colSettings,
+      );
+      if (colSettings.template == CollageTemplate.longHorizontal &&
+          probe.canvasHeight < requestedWidth) {
+        // Scale horizontal strips up so each photo keeps healthy vertical
+        // resolution before applying the GPU-safe longest-edge cap.
+        targetWidth = (targetWidth * (requestedWidth / math.max(1.0, probe.canvasHeight)))
+            .roundToDouble();
+      }
+      final CollagePlan scaledProbe = CollagePlan.compute(
+        outputWidth: targetWidth,
+        photoAspects: aspects,
+        settings: colSettings,
+      );
+      final double longest = math.max(
+        scaledProbe.canvasWidth,
+        scaledProbe.canvasHeight,
+      );
+      if (longest > maxEdge) {
+        targetWidth = (targetWidth * (maxEdge / longest)).roundToDouble();
+      }
+      final CollagePlan plan = CollagePlan.compute(
+        outputWidth: targetWidth,
+        photoAspects: aspects,
+        settings: colSettings,
+      );
+
+      ui.Image? rendered = await renderCollage(
+        plan: plan,
+        settings: colSettings,
+        photos: images,
+      ).timeout(const Duration(seconds: 25));
+      final int outW = rendered.width;
+      final int outH = rendered.height;
+      final Uint8List rgba;
+      try {
+        if (_exportCancelRequested) throw const _ExportCancelledException();
+        final ByteData? data = await rendered
+            .toByteData(format: ui.ImageByteFormat.rawRgba)
+            .timeout(const Duration(seconds: 25));
+        if (data == null) throw StateError('Pixel read failed');
+        rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      } finally {
+        rendered.dispose();
+        rendered = null;
+        for (final ui.Image owned in ownedImages) {
+          owned.dispose();
+        }
+        ownedImages.clear();
+      }
+
+      if (_exportCancelRequested) throw const _ExportCancelledException();
+      final String stem = exportFileStem(
+        index: 0,
+        photoName: 'collage_${items.length}p',
+        cameraModel: colSettings.template.name,
+      );
+      File targetFor(String folderPath) => File(
+        p.join(
+          folderPath,
+          uniqueExportFileName(
+            stem: stem,
+            extension: 'jpg',
+            exists: (String name) =>
+                File(p.join(folderPath, name)).existsSync(),
+          ),
+        ),
+      );
+      File target = targetFor(activeFolder);
+      final bool nativeOk = await platform.encodeRgbaToJpgFile(
+        rgba: rgba,
+        width: outW,
+        height: outH,
+        quality: jpgQuality,
+        path: target.path,
+      );
+      if (_exportCancelRequested) {
+        try {
+          if (await target.exists()) await target.delete();
+        } catch (_) {}
+        throw const _ExportCancelledException();
+      }
+      if (!nativeOk) {
+        final Uint8List bytes = await compute(
+          _encodeJpeg,
+          _JpegJob(
+            TransferableTypedData.fromList(<Uint8List>[rgba]),
+            outW,
+            outH,
+            jpgQuality,
+          ),
+        );
+        if (_exportCancelRequested) throw const _ExportCancelledException();
+        try {
+          await target.writeAsBytes(bytes, flush: true);
+        } catch (e) {
+          if (platform.usesGallery) rethrow;
+          final String fallback = await defaultExportFolder();
+          if (fallback == activeFolder) rethrow;
+          notice = fallback;
+          activeFolder = fallback;
+          folder = Directory(activeFolder);
+          await folder.create(recursive: true);
+          target = targetFor(activeFolder);
+          await target.writeAsBytes(bytes, flush: true);
+        }
+      }
+      files.add(target.path);
+      if (platform.usesGallery) {
+        final int saved = await platform.saveToGallery(target.path);
+        gallerySaved += saved;
+        if (saved == 0) errors.add('collage: gallery save failed');
+      }
+    } on _ExportCancelledException {
+      cancelled = true;
+    } catch (error) {
+      errors.add('collage: $error');
+    } finally {
+      for (final ui.Image owned in ownedImages) {
+        owned.dispose();
+      }
+    }
+
+    progress = ExportProgress(done: cancelled ? 0 : 1, total: 1);
+    busy = false;
+    _exportCancelRequested = false;
+    notifyListeners();
+    return ExportResult(
+      files: files,
+      folder: platform.usesGallery ? 'GearLab' : folder.path,
+      errors: errors,
+      gallerySaved: gallerySaved,
+      notice: notice,
+      cancelled: cancelled,
     );
   }
 
@@ -713,6 +1556,31 @@ class GearLabController extends ChangeNotifier {
       subject: 'GearLab',
       text: 'GearLab',
     );
+  }
+
+  /// Lets the user choose a different export folder. Returns true when a new
+  /// folder was selected. No-op on gallery platforms (Android).
+  Future<bool> chooseExportFolder({String? dialogTitle}) async {
+    if (platform.usesGallery) return false;
+    final String? picked;
+    try {
+      picked = await platform.pickExportFolder(
+        initialDirectory: exportFolder.isEmpty ? null : exportFolder,
+        dialogTitle: dialogTitle,
+      );
+    } catch (_) {
+      // A failed picker must not crash the export dialog.
+      return false;
+    }
+    if (picked == null || picked.isEmpty) return false;
+    exportFolder = picked;
+    notifyListeners();
+    return true;
+  }
+
+  /// Opens the folder a given export was written to.
+  Future<bool> openExportFolder(String folder) {
+    return platform.openFolder(folder);
   }
 
   static bool _isSupportedImage(String path) {
@@ -738,6 +1606,10 @@ class GearLabController extends ChangeNotifier {
   }
 }
 
+class _ExportCancelledException implements Exception {
+  const _ExportCancelledException();
+}
+
 class _ExportJob {
   _ExportJob(this.photo, this.style);
   final PhotoItem photo;
@@ -746,19 +1618,27 @@ class _ExportJob {
 
 class _JpegJob {
   const _JpegJob(this.rgba, this.width, this.height, this.quality);
-  final Uint8List rgba;
+  final TransferableTypedData rgba;
   final int width;
   final int height;
   final int quality;
 }
 
 Uint8List _encodeJpeg(_JpegJob job) {
+  final Uint8List bytes = job.rgba.materialize().asUint8List();
   final img.Image image = img.Image.fromBytes(
     width: job.width,
     height: job.height,
-    bytes: job.rgba.buffer,
+    bytes: bytes.buffer,
+    bytesOffset: bytes.offsetInBytes,
     numChannels: 4,
     order: img.ChannelOrder.rgba,
   );
-  return Uint8List.fromList(img.encodeJpg(image, quality: job.quality));
+  return Uint8List.fromList(
+    img.encodeJpg(
+      image,
+      quality: job.quality,
+      chroma: img.JpegChroma.yuv420,
+    ),
+  );
 }

@@ -15,7 +15,7 @@ class WindowsAppPlatform implements AppPlatform {
     // Startup marker: this line in %TEMP%\gearlab.log proves that the running
     // exe was built from this source tree. Bump the stamp when diagnosing a
     // build that keeps showing old behaviour.
-    utils.gearlabLog('app-start build=2026-11-29-1.1.3');
+    utils.gearlabLog('app-start build=2026-11-30-1.1.3');
   }
 
   static const MethodChannel _dropChannel = MethodChannel('gearlab/drag_drop');
@@ -36,6 +36,9 @@ class WindowsAppPlatform implements AppPlatform {
 
   @override
   bool get supportsDrop => true;
+
+  @override
+  bool get supportsOpenFolder => true;
 
   @override
   Future<String> appDataDirectory() async {
@@ -122,6 +125,65 @@ class WindowsAppPlatform implements AppPlatform {
         .toList(growable: false);
   }
 
+  String? _existingDirectoryOrParent(String? path) {
+    if (path == null || path.isEmpty) return null;
+    final String normalized = utils.normalizeWindowsPath(path);
+    final Directory dir = Directory(normalized);
+    if (dir.existsSync()) return normalized;
+    final Directory parent = dir.parent;
+    if (parent.path != dir.path && parent.existsSync()) {
+      return utils.normalizeWindowsPath(parent.path);
+    }
+    return null;
+  }
+
+  @override
+  Future<String?> pickExportFolder({
+    String? initialDirectory,
+    String? dialogTitle,
+  }) async {
+    final String title = dialogTitle ?? 'Export folder';
+    final String? existingInitial = _existingDirectoryOrParent(
+      initialDirectory,
+    );
+    try {
+      final String? picked = await _dropChannel.invokeMethod<String>(
+        'pickFolder',
+        <String, Object?>{
+          'title': title,
+          'initialDirectory': ?existingInitial,
+        },
+      );
+      final String? normalized = (picked == null || picked.isEmpty)
+          ? null
+          : utils.normalizeWindowsPath(picked);
+      utils.gearlabLog('pickExportFolder(native): ${normalized ?? 'cancelled'}');
+      return normalized;
+    } on MissingPluginException {
+      // Fall back to file_picker when running against an older runner binary.
+    } catch (e) {
+      utils.gearlabLog('pickExportFolder(native): error -> $e');
+    }
+    try {
+      final Uri? uri = await FilePicker.pickDirectory(
+        dialogTitle: title,
+        initialDirectory: existingInitial,
+        windowsOptions: const WindowsOptions(lockParentWindow: true),
+      );
+      final String? picked = uri?.toFilePath();
+      final String? normalized = (picked == null || picked.isEmpty)
+          ? null
+          : utils.normalizeWindowsPath(picked);
+      utils.gearlabLog(
+        'pickExportFolder(fallback): ${normalized ?? 'cancelled'}',
+      );
+      return normalized;
+    } catch (e) {
+      utils.gearlabLog('pickExportFolder(fallback): error -> $e');
+      return null;
+    }
+  }
+
   @override
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {
     if (_dropInstalled) return;
@@ -148,6 +210,35 @@ class WindowsAppPlatform implements AppPlatform {
   }) async {}
 
   @override
+  Future<bool> openFolder(String path) async {
+    if (path.isEmpty) {
+      utils.gearlabLog('openFolder: empty path');
+      return false;
+    }
+    final String normalized = utils.normalizeWindowsPath(path);
+    if (!Directory(normalized).existsSync()) {
+      utils.gearlabLog('openFolder: missing $normalized');
+      return false;
+    }
+    try {
+      final bool? opened = await _dropChannel.invokeMethod<bool>(
+        'openFolder',
+        normalized,
+      );
+      if (opened == true) {
+        utils.gearlabLog('openFolder(native): ok $normalized');
+        return true;
+      }
+      utils.gearlabLog('openFolder(native): returned $opened for $normalized');
+    } on MissingPluginException {
+      // Fall back to explorer.exe when running against an older runner binary.
+    } catch (e) {
+      utils.gearlabLog('openFolder(native): error $normalized -> $e');
+    }
+    return utils.openFolder(normalized);
+  }
+
+  @override
   Future<void> applyWindowAppearance({required bool dark}) async {
     try {
       await _dropChannel.invokeMethod<void>('setDarkMode', dark);
@@ -161,4 +252,42 @@ class WindowsAppPlatform implements AppPlatform {
     required Brightness brightness,
     required bool edgeToEdge,
   }) async {}
+
+  @override
+  Future<bool> encodeRgbaToJpgFile({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required int quality,
+    required String path,
+  }) async {
+    final String normalizedPath = utils.normalizeWindowsPath(path);
+    final File rawFile = File('$normalizedPath.rgba.tmp');
+    try {
+      await rawFile.parent.create(recursive: true);
+      await rawFile.writeAsBytes(rgba, flush: false);
+      final bool? ok = await _dropChannel
+          .invokeMethod<bool>(
+            'encodeJpgFromRawFile',
+            <String, Object>{
+              'rawPath': rawFile.path,
+              'width': width,
+              'height': height,
+              'quality': quality,
+              'path': normalizedPath,
+            },
+          )
+          .timeout(const Duration(seconds: 30), onTimeout: () => false);
+      return ok == true;
+    } catch (e) {
+      utils.gearlabLog('encodeRgbaToJpgFile(native): fallback -> $e');
+      return false;
+    } finally {
+      try {
+        if (await rawFile.exists()) await rawFile.delete();
+      } catch (_) {
+        // Best-effort temp cleanup.
+      }
+    }
+  }
 }

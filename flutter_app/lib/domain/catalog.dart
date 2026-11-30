@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'models.dart';
@@ -186,15 +187,6 @@ class CameraCatalog {
       screen: Rect.fromLTWH(0.1372, 0.1563, 0.6460, 0.7379),
     ),
     CameraTemplate(
-      id: 'nikon-fe',
-      asset: 'assets/cameras/nikon-fe.png',
-      brand: 'NIKON',
-      model: 'FE',
-      displayName: 'Nikon FE',
-      aspect: 642 / 422,
-      screen: Rect.fromLTWH(0.320872, 0.575829, 0.236760, 0.293839),
-    ),
-    CameraTemplate(
       id: 'nikon-z30',
       asset: 'assets/cameras/nikon-z30.png',
       brand: 'NIKON',
@@ -241,6 +233,7 @@ class CameraCatalog {
       aspect: 518 / 290,
       screen: Rect.fromLTWH(0.1795, 0.3552, 0.4517, 0.5448),
       screenInset: 0,
+      finish: CameraFinish.black,
     ),
     CameraTemplate(
       id: 'sony-a7c2-s',
@@ -251,6 +244,7 @@ class CameraCatalog {
       aspect: 632 / 353,
       screen: Rect.fromLTWH(0.1804, 0.3569, 0.4525, 0.5382),
       screenInset: 0,
+      finish: CameraFinish.silver,
     ),
     CameraTemplate(
       id: 'sony-zv-e10',
@@ -281,6 +275,7 @@ class CameraCatalog {
       aspect: 624 / 359,
       screen: Rect.fromLTWH(0.1827, 0.3593, 0.4679, 0.5432),
       screenInset: 0,
+      finish: CameraFinish.black,
     ),
     CameraTemplate(
       id: 'lumix-s9-s',
@@ -291,6 +286,17 @@ class CameraCatalog {
       aspect: 1704 / 981,
       screen: Rect.fromLTWH(0.1837, 0.3588, 0.4654, 0.5423),
       screenInset: 0,
+      finish: CameraFinish.silver,
+    ),
+    CameraTemplate(
+      id: 'lumix-s5',
+      asset: 'assets/cameras/lumix-s5.png',
+      brand: 'LUMIX',
+      model: 'S5',
+      displayName: 'Lumix S5',
+      aspect: 403 / 281,
+      screen: Rect.fromLTWH(0.161290, 0.501779, 0.454094, 0.437722),
+      screenInset: 0,
     ),
     CameraTemplate(
       id: 'lumix-s5ii',
@@ -300,6 +306,26 @@ class CameraCatalog {
       displayName: 'Lumix S5II',
       aspect: 642 / 490,
       screen: Rect.fromLTWH(0.115265, 0.489796, 0.549844, 0.465306),
+    ),
+    CameraTemplate(
+      id: 'lumix-s1r2',
+      asset: 'assets/cameras/lumix-s1r2.png',
+      brand: 'LUMIX',
+      model: 'S1R2',
+      displayName: 'Lumix S1R2',
+      aspect: 680 / 509,
+      screen: Rect.fromLTWH(0.161765, 0.532417, 0.467647, 0.416503),
+      screenInset: 0,
+    ),
+    CameraTemplate(
+      id: 'lumix-s1m2',
+      asset: 'assets/cameras/lumix-s1m2.png',
+      brand: 'LUMIX',
+      model: 'S1M2',
+      displayName: 'Lumix S1M2',
+      aspect: 680 / 509,
+      screen: Rect.fromLTWH(0.161765, 0.532417, 0.467647, 0.416503),
+      screenInset: 0,
     ),
 
     // CANON
@@ -366,9 +392,102 @@ class CameraCatalog {
       aspect: 504 / 353,
       screen: Rect.fromLTWH(0.156746, 0.427762, 0.521825, 0.498584),
     ),
+    // Classic 35mm film cameras (front-view pure body, no LCD screen cutout)
+    CameraTemplate(
+      id: 'canon-ae1-film',
+      asset: 'assets/cameras/canon-ae1-film.png',
+      brand: 'CANON',
+      model: 'AE-1',
+      displayName: 'Canon AE-1',
+      aspect: 1051 / 685,
+      screen: Rect.zero,
+      screenInset: 0,
+      category: CameraCategory.film,
+    ),
+    CameraTemplate(
+      id: 'contax-t2-film',
+      asset: 'assets/cameras/contax-t2-film.png',
+      brand: 'CONTAX',
+      model: 'T2',
+      displayName: 'Contax T2',
+      aspect: 1100 / 665,
+      screen: Rect.zero,
+      screenInset: 0,
+      category: CameraCategory.film,
+    ),
+    CameraTemplate(
+      id: 'nikon-f3-film',
+      asset: 'assets/cameras/nikon-f3-film.png',
+      brand: 'NIKON',
+      model: 'F3 HP',
+      displayName: 'Nikon F3 HP',
+      aspect: 1017 / 678,
+      screen: Rect.zero,
+      screenInset: 0,
+      category: CameraCategory.film,
+    ),
+    CameraTemplate(
+      id: 'leica-m6-film',
+      asset: 'assets/cameras/leica-m6-film.png',
+      brand: 'LEICA',
+      model: 'M6',
+      displayName: 'Leica M6',
+      aspect: 1023 / 571,
+      screen: Rect.zero,
+      screenInset: 0,
+      category: CameraCategory.film,
+    ),
+    CameraTemplate(
+      id: 'nikon-fm2-film',
+      asset: 'assets/cameras/nikon-fm2-film.png',
+      brand: 'NIKON',
+      model: 'FM2',
+      displayName: 'Nikon FM2',
+      aspect: 1100 / 691,
+      screen: Rect.zero,
+      screenInset: 0,
+      category: CameraCategory.film,
+    ),
+    CameraTemplate(
+      id: 'olympus-om1-film',
+      asset: 'assets/cameras/olympus-om1-film.png',
+      brand: 'OLYMPUS',
+      model: 'OM-1',
+      displayName: 'Olympus OM-1',
+      aspect: 1064 / 680,
+      screen: Rect.zero,
+      screenInset: 0,
+      category: CameraCategory.film,
+    ),
+    CameraTemplate(
+      id: 'nikon-fe-film',
+      asset: 'assets/cameras/nikon-fe-film.png',
+      brand: 'NIKON',
+      model: 'FE',
+      displayName: 'Nikon FE',
+      aspect: 1100 / 780,
+      screen: Rect.zero,
+      screenInset: 0,
+      category: CameraCategory.film,
+    ),
+    CameraTemplate(
+      id: 'nikon-f80-film',
+      asset: 'assets/cameras/nikon-f80-film.png',
+      brand: 'NIKON',
+      model: 'F80',
+      displayName: 'Nikon F80',
+      aspect: 1000 / 727,
+      screen: Rect.zero,
+      screenInset: 0,
+      category: CameraCategory.film,
+    ),
   ];
 
   static final Map<String, ui.Image> images = <String, ui.Image>{};
+  static final Map<String, Future<ui.Image?>> _inFlight =
+      <String, Future<ui.Image?>>{};
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+  static Future<void>? _remainingFuture;
 
   static CameraTemplate find(String id) {
     for (final CameraTemplate template in all) {
@@ -377,9 +496,21 @@ class CameraCatalog {
     return all.first;
   }
 
-  static Future<void> load() async {
-    for (final CameraTemplate template in all) {
-      if (images.containsKey(template.id)) continue;
+  /// Decodes a single camera body asset on demand, deduplicating concurrent
+  /// requests and notifying [revision] once ready.
+  static Future<ui.Image?> loadOne(String id) {
+    final CameraTemplate template = find(id);
+    final ui.Image? cached = images[template.id];
+    if (cached != null) return Future<ui.Image?>.value(cached);
+    final Future<ui.Image?>? active = _inFlight[template.id];
+    if (active != null) return active;
+    final Future<ui.Image?> task = _decodeTemplate(template);
+    _inFlight[template.id] = task;
+    return task;
+  }
+
+  static Future<ui.Image?> _decodeTemplate(CameraTemplate template) async {
+    try {
       final ByteData data = await rootBundle.load(template.asset);
       final ui.Codec codec = await ui.instantiateImageCodec(
         data.buffer.asUint8List(),
@@ -387,6 +518,49 @@ class CameraCatalog {
       final ui.FrameInfo frame = await codec.getNextFrame();
       images[template.id] = frame.image;
       codec.dispose();
+      revision.value++;
+      return frame.image;
+    } catch (_) {
+      return null;
+    } finally {
+      _inFlight.remove(template.id);
     }
   }
+
+  /// Loads remaining camera assets in small batches so UI rendering stays
+  /// smooth during cold start. Safe to call repeatedly.
+  static Future<void> loadRemaining({
+    String? priorityId,
+    int batchSize = 3,
+  }) async {
+    if (priorityId != null) {
+      await loadOne(priorityId);
+    }
+    if (images.length >= all.length) return;
+    if (_remainingFuture != null) return _remainingFuture!;
+    final Future<void> run = () async {
+      try {
+        final List<CameraTemplate> pending = all
+            .where((CameraTemplate t) => !images.containsKey(t.id))
+            .toList(growable: false);
+        for (int i = 0; i < pending.length; i += batchSize) {
+          final int end = (i + batchSize).clamp(0, pending.length);
+          await Future.wait<ui.Image?>(
+            <Future<ui.Image?>>[
+              for (int j = i; j < end; j++) loadOne(pending[j].id),
+            ],
+          );
+          if (end < pending.length) {
+            await Future<void>.delayed(Duration.zero);
+          }
+        }
+      } finally {
+        _remainingFuture = null;
+      }
+    }();
+    _remainingFuture = run;
+    return run;
+  }
+
+  static Future<void> load() => loadRemaining(batchSize: 6);
 }
