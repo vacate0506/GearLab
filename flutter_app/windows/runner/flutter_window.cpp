@@ -386,6 +386,21 @@ bool FlutterWindow::OnCreate() {
               reinterpret_cast<intptr_t>(opened) > 32));
           return;
         }
+        if (call.method_name() == "openUrl") {
+          const auto* url = std::get_if<std::string>(call.arguments());
+          if (url == nullptr ||
+              (url->rfind("https://", 0) != 0 &&
+               url->rfind("http://", 0) != 0)) {
+            result->Success(flutter::EncodableValue(false));
+            return;
+          }
+          const std::wstring wide = Utf8ToWide(*url);
+          HINSTANCE opened = ::ShellExecuteW(GetHandle(), L"open", wide.c_str(),
+                                             nullptr, nullptr, SW_SHOWNORMAL);
+          result->Success(flutter::EncodableValue(
+              reinterpret_cast<intptr_t>(opened) > 32));
+          return;
+        }
         if (call.method_name() == "encodeJpgFromRawFile") {
           const auto* args =
               std::get_if<flutter::EncodableMap>(call.arguments());

@@ -93,11 +93,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabScreen => '屏幕';
 
   @override
-  String cameraCount(Object count) {
-    return '$count 款';
-  }
-
-  @override
   String get cameraHint => '左右滑动浏览';
 
   @override
@@ -178,9 +173,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subtitleHint => '地点 · 日期 · 一句话（可选）';
 
   @override
-  String get subtitleHelper => '副标题最多 120 字。';
-
-  @override
   String get photoRatio => '照片比例';
 
   @override
@@ -243,9 +235,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get outputSize => '输出尺寸';
 
   @override
-  String get size1080 => '高清';
-
-  @override
   String get size1440 => '2K';
 
   @override
@@ -255,19 +244,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get size4096 => '4K';
 
   @override
-  String get sizeUnlimitedValue => '不限制';
-
-  @override
-  String get sizeUnlimited => '原图画质';
-
-  @override
   String get format => '格式';
-
-  @override
-  String get formatJpg => 'JPG\n体积小';
-
-  @override
-  String get formatPng => 'PNG\n无损';
 
   @override
   String get quality => 'JPG 画质';
@@ -347,12 +324,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportGallerySaved => '已保存到系统相册 GearLab。';
 
   @override
-  String get exportFolderLabel => '保存位置';
-
-  @override
-  String get dismiss => '知道了';
-
-  @override
   String get resetConfirmTitle => '重置版面？';
 
   @override
@@ -401,9 +372,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get preferences => '偏好设置';
 
   @override
-  String get appearance => '外观';
-
-  @override
   String get done => '完成';
 
   @override
@@ -442,14 +410,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyExport => '没有可导出的照片';
 
   @override
-  String savedCount(Object count) {
-    return '$count 张已导出';
-  }
-
-  @override
-  String get savedCountOne => '1 张已导出';
-
-  @override
   String importedCount(Object count) {
     return '$count 张已导入';
   }
@@ -458,31 +418,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importedCountOne => '1 张已导入';
 
   @override
-  String get unsupportedFormat => '不支持的格式';
-
-  @override
-  String get couldNotReadImage => '无法读取这张图片';
-
-  @override
-  String get exportFolderNotWritable => '导出目录不可写';
-
-  @override
-  String get themeChanged => '外观已更新';
-
-  @override
-  String get languageChanged => '语言已切换';
-
-  @override
   String get preferencesNote => '偏好会保存到本机，并在下次启动时恢复。';
 
   @override
   String get aboutLocal => '全部处理都在本机完成，不联网、不上传。';
-
-  @override
-  String get modeCamera => '机身排版';
-
-  @override
-  String get modeWatermark => '照片水印';
 
   @override
   String get watermarkSectionText => '水印文字与 EXIF';
@@ -503,40 +442,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watermarkTabFrame => '样式';
 
   @override
-  String get watermarkBrand => '品牌标识';
-
-  @override
-  String get watermarkBrandAuto => '自动识别';
-
-  @override
-  String get watermarkBrandNone => '无';
-
-  @override
-  String get watermarkPrimaryLabel => '机型 / 主文字';
-
-  @override
-  String get watermarkPrimaryHint => '自动识别机型，可直接修改或留空隐藏';
-
-  @override
-  String get watermarkSecondaryLabel => '参数 / 副文字';
-
-  @override
-  String get watermarkSecondaryHint => '自动识别拍摄参数，可直接修改或留空隐藏';
-
-  @override
-  String get watermarkAutoReset => '恢复自动';
-
-  @override
-  String get watermarkNoLensInExif => '当前照片 EXIF 未包含镜头信息';
-
-  @override
   String get watermarkUse35mm => '等效 35mm 焦距';
-
-  @override
-  String get watermarkInsertLens => '填入镜头';
-
-  @override
-  String get watermarkInsertDate => '填入日期';
 
   @override
   String get watermarkTextScale => '字号大小';
@@ -573,14 +479,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get watermarkShadow => '阴影';
-
-  @override
-  String watermarkExifDetected(Object summary) {
-    return '已识别 EXIF：$summary';
-  }
-
-  @override
-  String get watermarkExifNone => '未检测到 EXIF，将使用默认机型或自定义文字。';
 
   @override
   String get watermarkFieldModel => '机型';
@@ -638,9 +536,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cameraCategoryFilm => '胶片相机';
-
-  @override
-  String get filmStockQuickPick => '胶卷型号';
 
   @override
   String get collageSectionTemplate => '拼图模板';
@@ -747,4 +642,38 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get collageDragHint => '拖拽调整顺序';
+
+  @override
+  String get aboutSection => '关于与更新';
+
+  @override
+  String currentVersion(Object version) {
+    return '当前版本 v$version';
+  }
+
+  @override
+  String get checkUpdate => '检查更新';
+
+  @override
+  String get checkingUpdate => '正在检查…';
+
+  @override
+  String updateAvailable(Object version) {
+    return '发现新版本 v$version';
+  }
+
+  @override
+  String get updateDownload => '前往下载';
+
+  @override
+  String get updateUpToDate => '当前已是最新版本';
+
+  @override
+  String get updateCheckFailed => '检查更新失败，可前往 GitHub 查看';
+
+  @override
+  String get githubStarPrompt => '如果觉得 GearLab 不错，欢迎到 GitHub 点个 Star 支持一下';
+
+  @override
+  String get openGitHub => '访问 GitHub';
 }

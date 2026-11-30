@@ -29,6 +29,7 @@ abstract interface class AppPlatform {
     required String text,
   });
   Future<bool> openFolder(String path);
+  Future<bool> openUrl(String url);
   Future<void> applyWindowAppearance({required bool dark});
   Future<void> applySystemBars({
     required Brightness brightness,

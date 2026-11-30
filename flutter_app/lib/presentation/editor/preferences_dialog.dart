@@ -4,21 +4,42 @@ import '../../app/app_preferences.dart';
 import '../../design/components.dart';
 import '../../design/theme.dart';
 import '../../design/tokens.dart';
+import '../../domain/app_update.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'editor_controller.dart';
 
-class PreferencesDialog extends StatelessWidget {
+class PreferencesDialog extends StatefulWidget {
   const PreferencesDialog({super.key, required this.controller});
 
   final GearLabController controller;
 
   @override
+  State<PreferencesDialog> createState() => _PreferencesDialogState();
+}
+
+class _PreferencesDialogState extends State<PreferencesDialog> {
+  bool _checkingUpdate = false;
+  AppUpdateResult? _updateResult;
+
+  Future<void> _checkUpdate() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    final AppUpdateResult result = await checkForAppUpdate();
+    if (!mounted) return;
+    setState(() {
+      _checkingUpdate = false;
+      _updateResult = result;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
     return GlDialogFrame(
       title: l10n.preferences,
       description: l10n.preferencesNote,
-      maxWidth: 360,
+      maxWidth: 400,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
         GlButton(
@@ -28,9 +49,9 @@ class PreferencesDialog extends StatelessWidget {
         ),
       ],
       child: AnimatedBuilder(
-        animation: controller.preferences,
+        animation: widget.controller.preferences,
         builder: (BuildContext context, Widget? child) {
-          final AppPreferences preferences = controller.preferences.value;
+          final AppPreferences preferences = widget.controller.preferences.value;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
@@ -51,7 +72,7 @@ class PreferencesDialog extends StatelessWidget {
                     label: l10n.themeDark,
                   ),
                 ],
-                onChanged: controller.setThemePreference,
+                onChanged: widget.controller.setThemePreference,
               ),
               const SizedBox(height: GlSpace.lg),
               _Label(l10n.language),
@@ -71,18 +92,210 @@ class PreferencesDialog extends StatelessWidget {
                     label: l10n.languageEn,
                   ),
                 ],
-                onChanged: controller.setLocaleCode,
+                onChanged: widget.controller.setLocaleCode,
               ),
               const SizedBox(height: GlSpace.lg),
+              _Label(l10n.aboutSection),
+              Container(
+                padding: const EdgeInsets.all(GlSpace.md),
+                decoration: BoxDecoration(
+                  color: p.sunken,
+                  borderRadius: BorderRadius.circular(GlRadius.md),
+                  border: Border.all(color: p.line),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            l10n.currentVersion(kAppVersion),
+                            style: GlType.label.copyWith(
+                              color: p.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        GlButton(
+                          label: _checkingUpdate
+                              ? l10n.checkingUpdate
+                              : l10n.checkUpdate,
+                          icon: _checkingUpdate ? null : Icons.update,
+                          busy: _checkingUpdate,
+                          onPressed: _checkingUpdate ? null : _checkUpdate,
+                        ),
+                      ],
+                    ),
+                    if (_updateResult != null) ...<Widget>[
+                      const SizedBox(height: GlSpace.sm),
+                      _UpdateStatusRow(
+                        result: _updateResult!,
+                        onOpenRelease: () => widget.controller.openExternalUrl(
+                          _updateResult!.releaseUrl,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: GlSpace.md),
+                    Divider(height: 1, thickness: 1, color: p.lineSoft),
+                    const SizedBox(height: GlSpace.md),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(
+                            Icons.star_rounded,
+                            size: 16,
+                            color: p.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            l10n.githubStarPrompt,
+                            style: GlType.caption.copyWith(color: p.ink2),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: GlSpace.sm),
+                    Material(
+                      color: p.raised,
+                      borderRadius: BorderRadius.circular(GlRadius.sm),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(GlRadius.sm),
+                        onTap: () => widget.controller.openExternalUrl(
+                          kGitHubRepoUrl,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: GlSpace.md,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(GlRadius.sm),
+                            border: Border.all(color: p.line),
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(Icons.code_rounded, size: 15, color: p.ink2),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  kGitHubRepoUrl,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GlType.caption.copyWith(
+                                    color: p.accentText,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.open_in_new,
+                                size: 13,
+                                color: p.accentText,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: GlSpace.md),
               Text(
                 l10n.aboutLocal,
-                style: GlType.micro.copyWith(color: context.gl.ink3),
+                style: GlType.micro.copyWith(color: p.ink3),
               ),
             ],
           );
         },
       ),
     );
+  }
+}
+
+class _UpdateStatusRow extends StatelessWidget {
+  const _UpdateStatusRow({
+    required this.result,
+    required this.onOpenRelease,
+  });
+
+  final AppUpdateResult result;
+  final VoidCallback onOpenRelease;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    switch (result.status) {
+      case AppUpdateStatus.available:
+        return Row(
+          children: <Widget>[
+            Icon(Icons.new_releases_outlined, size: 15, color: p.accent),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                l10n.updateAvailable(result.latestVersion ?? ''),
+                style: GlType.caption.copyWith(
+                  color: p.accentText,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            GlButton(
+              label: l10n.updateDownload,
+              variant: GlButtonVariant.primary,
+              onPressed: onOpenRelease,
+            ),
+          ],
+        );
+      case AppUpdateStatus.upToDate:
+        return Row(
+          children: <Widget>[
+            Icon(Icons.check_circle_outline, size: 15, color: p.success),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                l10n.updateUpToDate,
+                style: GlType.caption.copyWith(color: p.success),
+              ),
+            ),
+          ],
+        );
+      case AppUpdateStatus.failed:
+        return Row(
+          children: <Widget>[
+            Icon(Icons.info_outline, size: 15, color: p.warning),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                l10n.updateCheckFailed,
+                style: GlType.caption.copyWith(color: p.ink2),
+              ),
+            ),
+            TextButton(
+              onPressed: onOpenRelease,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 26),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                l10n.openGitHub,
+                style: GlType.caption.copyWith(
+                  color: p.accentText,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        );
+    }
   }
 }
 

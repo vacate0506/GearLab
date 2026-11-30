@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/app/app_preferences.dart';
+import 'package:gearlab/domain/app_update.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -63,5 +64,13 @@ void main() {
     });
     expect(unknown.theme, GlThemePreference.light);
     expect(unknown.localeCode, isNull);
+  });
+
+  test('compareAppVersions handles v-prefixes and semantic versions', () {
+    expect(compareAppVersions('v1.1.4', '1.1.3'), greaterThan(0));
+    expect(compareAppVersions('1.2.0', 'v1.1.9'), greaterThan(0));
+    expect(compareAppVersions('v1.1.3', '1.1.3'), 0);
+    expect(compareAppVersions('1.1.2', '1.1.3'), lessThan(0));
+    expect(compareAppVersions('v2.0.0-beta.1', '1.9.9'), greaterThan(0));
   });
 }

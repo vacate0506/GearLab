@@ -129,6 +129,23 @@ class AndroidAppPlatform implements AppPlatform {
   Future<bool> openFolder(String path) async => false;
 
   @override
+  Future<bool> openUrl(String url) async {
+    final Uri? uri = Uri.tryParse(url);
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return false;
+    }
+    try {
+      final bool? ok = await _platformChannel.invokeMethod<bool>(
+        'openUrl',
+        url,
+      );
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<void> applyWindowAppearance({required bool dark}) async {}
 
   @override

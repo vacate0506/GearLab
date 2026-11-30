@@ -903,21 +903,6 @@ class GearLabController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void movePhoto(int index, int delta) {
-    final int next = index + delta;
-    if (index < 0 || index >= photos.length || next < 0 || next >= photos.length) {
-      return;
-    }
-    final PhotoItem item = photos.removeAt(index);
-    photos.insert(next, item);
-    if (selectedIndex == index) {
-      selectedIndex = next;
-    } else if (selectedIndex == next) {
-      selectedIndex = index;
-    }
-    notifyListeners();
-  }
-
   /// Reorders photos from a drag-and-drop list using Flutter's
   /// [ReorderableListView.onReorderItem] index convention (where [newIndex] is
   /// already adjusted for removing [oldIndex]).
@@ -1581,6 +1566,11 @@ class GearLabController extends ChangeNotifier {
   /// Opens the folder a given export was written to.
   Future<bool> openExportFolder(String folder) {
     return platform.openFolder(folder);
+  }
+
+  /// Opens an external HTTP(S) URL in the OS default browser.
+  Future<bool> openExternalUrl(String url) {
+    return platform.openUrl(url);
   }
 
   static bool _isSupportedImage(String path) {
