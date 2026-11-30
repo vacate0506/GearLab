@@ -260,12 +260,6 @@ abstract class AppLocalizations {
   /// **'屏幕'**
   String get tabScreen;
 
-  /// No description provided for @cameraCount.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count} 款'**
-  String cameraCount(Object count);
-
   /// No description provided for @cameraHint.
   ///
   /// In zh, this message translates to:
@@ -422,12 +416,6 @@ abstract class AppLocalizations {
   /// **'地点 · 日期 · 一句话（可选）'**
   String get subtitleHint;
 
-  /// No description provided for @subtitleHelper.
-  ///
-  /// In zh, this message translates to:
-  /// **'副标题最多 120 字。'**
-  String get subtitleHelper;
-
   /// No description provided for @photoRatio.
   ///
   /// In zh, this message translates to:
@@ -548,12 +536,6 @@ abstract class AppLocalizations {
   /// **'输出尺寸'**
   String get outputSize;
 
-  /// No description provided for @size1080.
-  ///
-  /// In zh, this message translates to:
-  /// **'高清'**
-  String get size1080;
-
   /// No description provided for @size1440.
   ///
   /// In zh, this message translates to:
@@ -572,35 +554,11 @@ abstract class AppLocalizations {
   /// **'4K'**
   String get size4096;
 
-  /// No description provided for @sizeUnlimitedValue.
-  ///
-  /// In zh, this message translates to:
-  /// **'不限制'**
-  String get sizeUnlimitedValue;
-
-  /// No description provided for @sizeUnlimited.
-  ///
-  /// In zh, this message translates to:
-  /// **'原图画质'**
-  String get sizeUnlimited;
-
   /// No description provided for @format.
   ///
   /// In zh, this message translates to:
   /// **'格式'**
   String get format;
-
-  /// No description provided for @formatJpg.
-  ///
-  /// In zh, this message translates to:
-  /// **'JPG\n体积小'**
-  String get formatJpg;
-
-  /// No description provided for @formatPng.
-  ///
-  /// In zh, this message translates to:
-  /// **'PNG\n无损'**
-  String get formatPng;
 
   /// No description provided for @quality.
   ///
@@ -740,18 +698,6 @@ abstract class AppLocalizations {
   /// **'已保存到系统相册 GearLab。'**
   String get exportGallerySaved;
 
-  /// No description provided for @exportFolderLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存位置'**
-  String get exportFolderLabel;
-
-  /// No description provided for @dismiss.
-  ///
-  /// In zh, this message translates to:
-  /// **'知道了'**
-  String get dismiss;
-
   /// No description provided for @resetConfirmTitle.
   ///
   /// In zh, this message translates to:
@@ -848,12 +794,6 @@ abstract class AppLocalizations {
   /// **'偏好设置'**
   String get preferences;
 
-  /// No description provided for @appearance.
-  ///
-  /// In zh, this message translates to:
-  /// **'外观'**
-  String get appearance;
-
   /// No description provided for @done.
   ///
   /// In zh, this message translates to:
@@ -914,18 +854,6 @@ abstract class AppLocalizations {
   /// **'没有可导出的照片'**
   String get emptyExport;
 
-  /// No description provided for @savedCount.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count} 张已导出'**
-  String savedCount(Object count);
-
-  /// No description provided for @savedCountOne.
-  ///
-  /// In zh, this message translates to:
-  /// **'1 张已导出'**
-  String get savedCountOne;
-
   /// No description provided for @importedCount.
   ///
   /// In zh, this message translates to:
@@ -938,36 +866,6 @@ abstract class AppLocalizations {
   /// **'1 张已导入'**
   String get importedCountOne;
 
-  /// No description provided for @unsupportedFormat.
-  ///
-  /// In zh, this message translates to:
-  /// **'不支持的格式'**
-  String get unsupportedFormat;
-
-  /// No description provided for @couldNotReadImage.
-  ///
-  /// In zh, this message translates to:
-  /// **'无法读取这张图片'**
-  String get couldNotReadImage;
-
-  /// No description provided for @exportFolderNotWritable.
-  ///
-  /// In zh, this message translates to:
-  /// **'导出目录不可写'**
-  String get exportFolderNotWritable;
-
-  /// No description provided for @themeChanged.
-  ///
-  /// In zh, this message translates to:
-  /// **'外观已更新'**
-  String get themeChanged;
-
-  /// No description provided for @languageChanged.
-  ///
-  /// In zh, this message translates to:
-  /// **'语言已切换'**
-  String get languageChanged;
-
   /// No description provided for @preferencesNote.
   ///
   /// In zh, this message translates to:
@@ -979,18 +877,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'全部处理都在本机完成，不联网、不上传。'**
   String get aboutLocal;
-
-  /// No description provided for @modeCamera.
-  ///
-  /// In zh, this message translates to:
-  /// **'机身排版'**
-  String get modeCamera;
-
-  /// No description provided for @modeWatermark.
-  ///
-  /// In zh, this message translates to:
-  /// **'照片水印'**
-  String get modeWatermark;
 
   /// No description provided for @watermarkSectionText.
   ///
@@ -1028,77 +914,11 @@ abstract class AppLocalizations {
   /// **'样式'**
   String get watermarkTabFrame;
 
-  /// No description provided for @watermarkBrand.
-  ///
-  /// In zh, this message translates to:
-  /// **'品牌标识'**
-  String get watermarkBrand;
-
-  /// No description provided for @watermarkBrandAuto.
-  ///
-  /// In zh, this message translates to:
-  /// **'自动识别'**
-  String get watermarkBrandAuto;
-
-  /// No description provided for @watermarkBrandNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'无'**
-  String get watermarkBrandNone;
-
-  /// No description provided for @watermarkPrimaryLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'机型 / 主文字'**
-  String get watermarkPrimaryLabel;
-
-  /// No description provided for @watermarkPrimaryHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'自动识别机型，可直接修改或留空隐藏'**
-  String get watermarkPrimaryHint;
-
-  /// No description provided for @watermarkSecondaryLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'参数 / 副文字'**
-  String get watermarkSecondaryLabel;
-
-  /// No description provided for @watermarkSecondaryHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'自动识别拍摄参数，可直接修改或留空隐藏'**
-  String get watermarkSecondaryHint;
-
-  /// No description provided for @watermarkAutoReset.
-  ///
-  /// In zh, this message translates to:
-  /// **'恢复自动'**
-  String get watermarkAutoReset;
-
-  /// No description provided for @watermarkNoLensInExif.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前照片 EXIF 未包含镜头信息'**
-  String get watermarkNoLensInExif;
-
   /// No description provided for @watermarkUse35mm.
   ///
   /// In zh, this message translates to:
   /// **'等效 35mm 焦距'**
   String get watermarkUse35mm;
-
-  /// No description provided for @watermarkInsertLens.
-  ///
-  /// In zh, this message translates to:
-  /// **'填入镜头'**
-  String get watermarkInsertLens;
-
-  /// No description provided for @watermarkInsertDate.
-  ///
-  /// In zh, this message translates to:
-  /// **'填入日期'**
-  String get watermarkInsertDate;
 
   /// No description provided for @watermarkTextScale.
   ///
@@ -1171,18 +991,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'阴影'**
   String get watermarkShadow;
-
-  /// No description provided for @watermarkExifDetected.
-  ///
-  /// In zh, this message translates to:
-  /// **'已识别 EXIF：{summary}'**
-  String watermarkExifDetected(Object summary);
-
-  /// No description provided for @watermarkExifNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'未检测到 EXIF，将使用默认机型或自定义文字。'**
-  String get watermarkExifNone;
 
   /// No description provided for @watermarkFieldModel.
   ///
@@ -1297,12 +1105,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'胶片相机'**
   String get cameraCategoryFilm;
-
-  /// No description provided for @filmStockQuickPick.
-  ///
-  /// In zh, this message translates to:
-  /// **'胶卷型号'**
-  String get filmStockQuickPick;
 
   /// No description provided for @collageSectionTemplate.
   ///
@@ -1507,6 +1309,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'拖拽调整顺序'**
   String get collageDragHint;
+
+  /// No description provided for @aboutSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于与更新'**
+  String get aboutSection;
+
+  /// No description provided for @currentVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前版本 v{version}'**
+  String currentVersion(Object version);
+
+  /// No description provided for @checkUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新'**
+  String get checkUpdate;
+
+  /// No description provided for @checkingUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查…'**
+  String get checkingUpdate;
+
+  /// No description provided for @updateAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新版本 v{version}'**
+  String updateAvailable(Object version);
+
+  /// No description provided for @updateDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往下载'**
+  String get updateDownload;
+
+  /// No description provided for @updateUpToDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前已是最新版本'**
+  String get updateUpToDate;
+
+  /// No description provided for @updateCheckFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新失败，可前往 GitHub 查看'**
+  String get updateCheckFailed;
+
+  /// No description provided for @githubStarPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'如果觉得 GearLab 不错，欢迎到 GitHub 点个 Star 支持一下'**
+  String get githubStarPrompt;
+
+  /// No description provided for @openGitHub.
+  ///
+  /// In zh, this message translates to:
+  /// **'访问 GitHub'**
+  String get openGitHub;
 }
 
 class _AppLocalizationsDelegate

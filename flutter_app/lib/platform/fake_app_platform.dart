@@ -40,6 +40,7 @@ class FakeAppPlatform implements AppPlatform {
   final List<int> gallerySaves = <int>[];
   final List<List<String>> sharedFiles = <List<String>>[];
   final List<String> openedFolders = <String>[];
+  final List<String> openedUrls = <String>[];
   final List<bool> windowAppearance = <bool>[];
 
   /// Value returned by [pickExportFolder]; set to simulate a picked folder.
@@ -95,6 +96,12 @@ class FakeAppPlatform implements AppPlatform {
   Future<bool> openFolder(String path) async {
     openedFolders.add(path);
     return openFolderResult;
+  }
+
+  @override
+  Future<bool> openUrl(String url) async {
+    openedUrls.add(url);
+    return true;
   }
 
   @override

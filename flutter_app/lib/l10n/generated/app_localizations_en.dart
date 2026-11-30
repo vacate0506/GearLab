@@ -95,11 +95,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabScreen => 'Screen';
 
   @override
-  String cameraCount(Object count) {
-    return '$count bodies';
-  }
-
-  @override
   String get cameraHint => 'Scroll to browse';
 
   @override
@@ -181,9 +176,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subtitleHint => 'Place · date · a line (optional)';
 
   @override
-  String get subtitleHelper => 'Up to 120 characters.';
-
-  @override
   String get photoRatio => 'Photo ratio';
 
   @override
@@ -249,9 +241,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get outputSize => 'Output size';
 
   @override
-  String get size1080 => 'HD';
-
-  @override
   String get size1440 => '2K';
 
   @override
@@ -261,19 +250,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get size4096 => '4K';
 
   @override
-  String get sizeUnlimitedValue => 'Original';
-
-  @override
-  String get sizeUnlimited => 'Max quality';
-
-  @override
   String get format => 'Format';
-
-  @override
-  String get formatJpg => 'JPG\nSmaller';
-
-  @override
-  String get formatPng => 'PNG\nLossless';
 
   @override
   String get quality => 'JPG quality';
@@ -353,12 +330,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportGallerySaved => 'Saved to the GearLab album.';
 
   @override
-  String get exportFolderLabel => 'Location';
-
-  @override
-  String get dismiss => 'Got it';
-
-  @override
   String get resetConfirmTitle => 'Reset layout?';
 
   @override
@@ -409,9 +380,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get preferences => 'Preferences';
 
   @override
-  String get appearance => 'Appearance';
-
-  @override
   String get done => 'Done';
 
   @override
@@ -450,14 +418,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyExport => 'No photos to export';
 
   @override
-  String savedCount(Object count) {
-    return '$count exported';
-  }
-
-  @override
-  String get savedCountOne => '1 exported';
-
-  @override
   String importedCount(Object count) {
     return '$count imported';
   }
@@ -466,33 +426,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importedCountOne => '1 imported';
 
   @override
-  String get unsupportedFormat => 'Unsupported format';
-
-  @override
-  String get couldNotReadImage => 'Could not read this image';
-
-  @override
-  String get exportFolderNotWritable => 'Export folder is not writable';
-
-  @override
-  String get themeChanged => 'Appearance updated';
-
-  @override
-  String get languageChanged => 'Language changed';
-
-  @override
   String get preferencesNote =>
       'Preferences are saved on this device and restored next launch.';
 
   @override
   String get aboutLocal =>
       'Everything is processed on this device. No network, no upload.';
-
-  @override
-  String get modeCamera => 'Camera';
-
-  @override
-  String get modeWatermark => 'Watermark';
 
   @override
   String get watermarkSectionText => 'Watermark & EXIF';
@@ -513,42 +452,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watermarkTabFrame => 'Frame';
 
   @override
-  String get watermarkBrand => 'Brand mark';
-
-  @override
-  String get watermarkBrandAuto => 'Auto';
-
-  @override
-  String get watermarkBrandNone => 'None';
-
-  @override
-  String get watermarkPrimaryLabel => 'Model / primary line';
-
-  @override
-  String get watermarkPrimaryHint =>
-      'Auto-filled from EXIF; edit or clear to hide';
-
-  @override
-  String get watermarkSecondaryLabel => 'Params / secondary line';
-
-  @override
-  String get watermarkSecondaryHint =>
-      'Auto-filled from EXIF; edit or clear to hide';
-
-  @override
-  String get watermarkAutoReset => 'Auto';
-
-  @override
-  String get watermarkNoLensInExif => 'No lens info found in photo EXIF';
-
-  @override
   String get watermarkUse35mm => '35mm equiv. focal';
-
-  @override
-  String get watermarkInsertLens => 'Use lens';
-
-  @override
-  String get watermarkInsertDate => 'Use date';
 
   @override
   String get watermarkTextScale => 'Text size';
@@ -585,15 +489,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watermarkShadow => 'Shadow';
-
-  @override
-  String watermarkExifDetected(Object summary) {
-    return 'EXIF: $summary';
-  }
-
-  @override
-  String get watermarkExifNone =>
-      'No EXIF found; using fallback model or custom text.';
 
   @override
   String get watermarkFieldModel => 'Camera model';
@@ -653,9 +548,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraCategoryFilm => 'Film';
-
-  @override
-  String get filmStockQuickPick => 'Film stock';
 
   @override
   String get collageSectionTemplate => 'Collage templates';
@@ -762,4 +654,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get collageDragHint => 'Drag to reorder';
+
+  @override
+  String get aboutSection => 'About & Updates';
+
+  @override
+  String currentVersion(Object version) {
+    return 'Version v$version';
+  }
+
+  @override
+  String get checkUpdate => 'Check updates';
+
+  @override
+  String get checkingUpdate => 'Checking…';
+
+  @override
+  String updateAvailable(Object version) {
+    return 'New version v$version available';
+  }
+
+  @override
+  String get updateDownload => 'Download';
+
+  @override
+  String get updateUpToDate => 'You are up to date';
+
+  @override
+  String get updateCheckFailed => 'Update check failed. Visit GitHub releases.';
+
+  @override
+  String get githubStarPrompt =>
+      'If you enjoy GearLab, please support it with a Star on GitHub!';
+
+  @override
+  String get openGitHub => 'Open GitHub';
 }

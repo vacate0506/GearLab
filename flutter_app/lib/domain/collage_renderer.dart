@@ -6,16 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'models.dart';
 import 'poster_renderer.dart' show inkOn, mutedInkOn;
 
-/// Curated film stock quick-pick subtitles for classic film cameras.
-const List<String> kFilmStockPresets = <String>[
-  'Kodak Portra 400',
-  'Kodak Gold 200',
-  'Kodak Ultramax 400',
-  'Fujifilm C200',
-  'Cinestill 800T',
-  'Ilford HP5 Plus 400',
-];
-
 /// Applies tasteful editorial defaults when switching [CollageTemplate].
 void applyCollageTemplateDefaults(
   CollageSettings settings,
