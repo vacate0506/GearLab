@@ -1,4 +1,5 @@
 .idea
+*.iml
 dist
 
 # 本地截图、打包副本、素材加工中间产物（不入库）
@@ -6,5 +7,6 @@ _shots/
 _dist/
 _tmp_cameras/
 
-# 应用导出的作品
+# 应用导出的作品与运行日志
 flutter_app/exports/
+flutter_app/flutter_*.log

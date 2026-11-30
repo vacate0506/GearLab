@@ -53,7 +53,8 @@ void main() {
 
   test('a query that matches nothing returns nothing', () {
     expect(idsFor('zzzz'), isEmpty);
-    expect(idsFor('leica'), isEmpty);
+    expect(idsFor('hasselblad'), isEmpty);
+    expect(idsFor('leica'), contains('leica-m6-film'));
   });
 
   test('results keep catalog order and never duplicate', () {

@@ -26,8 +26,7 @@ android {
         // versionCode is not greater than the installed one, and the v1.0
         // release that is already out there ships with versionCode 1.
         versionCode = flutter.versionCode
-        // Shown in Android's app info; the release is called v1.1.
-        versionName = "1.1"
+        versionName = flutter.versionName
     }
 
     buildTypes {

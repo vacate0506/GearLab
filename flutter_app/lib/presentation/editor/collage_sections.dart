@@ -1,0 +1,512 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../design/components.dart';
+import '../../design/theme.dart';
+import '../../design/tokens.dart';
+import '../../domain/models.dart';
+import '../../l10n/generated/app_localizations.dart';
+import 'color_picker_dialog.dart';
+import 'editor_controller.dart';
+
+const List<Color> kCollageBgPresets = <Color>[
+  Color(0xFFFFFFFF),
+  Color(0xFFFAF7F2),
+  Color(0xFFEAE4D9),
+  Color(0xFF232528),
+  Color(0xFF0E0F11),
+];
+
+class CollageSectionContent extends StatelessWidget {
+  const CollageSectionContent({
+    super.key,
+    required this.index,
+    required this.controller,
+    required this.headerController,
+    required this.headerFocus,
+    this.compact = false,
+  });
+
+  final int index;
+  final GearLabController controller;
+  final TextEditingController headerController;
+  final FocusNode headerFocus;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final EdgeInsets padding = compact
+        ? const EdgeInsets.fromLTRB(GlSpace.md, GlSpace.md, GlSpace.md, GlSpace.md)
+        : const EdgeInsets.fromLTRB(
+            GlSpace.lg,
+            GlSpace.md,
+            GlSpace.lg,
+            GlSpace.md,
+          );
+    switch (index) {
+      case 0:
+        return _CollageTemplateSection(
+          controller: controller,
+          padding: padding,
+        );
+      case 1:
+        return _CollageLayoutSection(
+          controller: controller,
+          padding: padding,
+        );
+      default:
+        return _CollageStyleSection(
+          controller: controller,
+          headerController: headerController,
+          headerFocus: headerFocus,
+          padding: padding,
+        );
+    }
+  }
+}
+
+class _CollageTemplateSection extends StatelessWidget {
+  const _CollageTemplateSection({
+    required this.controller,
+    required this.padding,
+  });
+
+  final GearLabController controller;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final CollageSettings col = controller.currentStyle.collage;
+    return GlSection(
+      title: l10n.collageSectionTemplate,
+      padding: padding,
+      trailing: Text(
+        l10n.collageSelectedCount(controller.collagePhotos.length),
+        style: GlType.caption.copyWith(color: context.gl.ink3),
+      ),
+      child: GridView.count(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisCount: 3,
+        mainAxisSpacing: GlSpace.sm,
+        crossAxisSpacing: GlSpace.sm,
+        childAspectRatio: 1.02,
+        children: CollageTemplate.values.map((CollageTemplate tpl) {
+          final bool selected = col.template == tpl;
+          return _TemplateCard(
+            template: tpl,
+            label: _templateLabel(l10n, tpl),
+            selected: selected,
+            onTap: () => controller.setCollageTemplate(tpl),
+          );
+        }).toList(growable: false),
+      ),
+    );
+  }
+
+  static String _templateLabel(AppLocalizations l10n, CollageTemplate tpl) {
+    return switch (tpl) {
+      CollageTemplate.grid9 => l10n.collageTplGrid9,
+      CollageTemplate.grid9Numbered => l10n.collageTplGrid9Numbered,
+      CollageTemplate.grid4 => l10n.collageTplGrid4,
+      CollageTemplate.grid6 => l10n.collageTplGrid6,
+      CollageTemplate.triptych => l10n.collageTplTriptych,
+      CollageTemplate.longVertical => l10n.collageTplLongV,
+      CollageTemplate.longHorizontal => l10n.collageTplLongH,
+      CollageTemplate.beforeAfterH => l10n.collageTplBeforeAfterH,
+      CollageTemplate.beforeAfterV => l10n.collageTplBeforeAfterV,
+    };
+  }
+}
+
+class _TemplateCard extends StatelessWidget {
+  const _TemplateCard({
+    required this.template,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final CollageTemplate template;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(GlRadius.md),
+      child: AnimatedContainer(
+        duration: GlDuration.fast,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? p.accentSoft : p.raised,
+          borderRadius: BorderRadius.circular(GlRadius.md),
+          border: Border.all(
+            color: selected ? p.accent : p.line,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            SizedBox(
+              width: 34,
+              height: 34,
+              child: CustomPaint(
+                painter: _TemplateGlyphPainter(
+                  template: template,
+                  fg: selected ? p.accent : p.ink2,
+                  bg: p.surface,
+                  border: selected ? p.accent : p.lineStrong,
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: GlType.caption.copyWith(
+                fontSize: 10.5,
+                color: selected ? p.accentText : p.ink2,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TemplateGlyphPainter extends CustomPainter {
+  const _TemplateGlyphPainter({
+    required this.template,
+    required this.fg,
+    required this.bg,
+    required this.border,
+  });
+
+  final CollageTemplate template;
+  final Color fg;
+  final Color bg;
+  final Color border;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final RRect frame = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(4),
+    );
+    canvas.drawRRect(frame, Paint()..color = bg);
+    canvas.drawRRect(
+      frame,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = border,
+    );
+
+    final Paint cellPaint = Paint()..color = fg.withValues(alpha: 0.62);
+    const double pad = 4;
+    const double gap = 2;
+    final double w = size.width - pad * 2;
+    final double h = size.height - pad * 2;
+
+    void drawGrid(int cols, int rows, {double topOffset = 0}) {
+      final double availH = h - topOffset;
+      final double cw = (w - gap * (cols - 1)) / cols;
+      final double ch = (availH - gap * (rows - 1)) / rows;
+      for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                pad + c * (cw + gap),
+                pad + topOffset + r * (ch + gap),
+                cw,
+                ch,
+              ),
+              const Radius.circular(1),
+            ),
+            cellPaint,
+          );
+        }
+      }
+    }
+
+    switch (template) {
+      case CollageTemplate.grid9:
+        drawGrid(3, 3);
+      case CollageTemplate.grid9Numbered:
+        canvas.drawRect(
+          Rect.fromLTWH(pad, pad, w * 0.45, 2),
+          cellPaint,
+        );
+        drawGrid(3, 3, topOffset: 4);
+      case CollageTemplate.grid4:
+        drawGrid(2, 2);
+      case CollageTemplate.grid6:
+        drawGrid(2, 3);
+      case CollageTemplate.triptych:
+        drawGrid(1, 3);
+      case CollageTemplate.longVertical:
+        drawGrid(1, 4);
+      case CollageTemplate.longHorizontal:
+        drawGrid(3, 1);
+      case CollageTemplate.beforeAfterH:
+        drawGrid(2, 1);
+      case CollageTemplate.beforeAfterV:
+        drawGrid(1, 2);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TemplateGlyphPainter oldDelegate) =>
+      oldDelegate.template != template ||
+      oldDelegate.fg != fg ||
+      oldDelegate.bg != bg;
+}
+
+class _CollageLayoutSection extends StatelessWidget {
+  const _CollageLayoutSection({
+    required this.controller,
+    required this.padding,
+  });
+
+  final GearLabController controller;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final CollageSettings col = controller.currentStyle.collage;
+    final bool isLong =
+        col.template == CollageTemplate.longVertical ||
+        col.template == CollageTemplate.longHorizontal;
+
+    return GlSection(
+      title: l10n.collageSectionLayout,
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (!isLong) ...<Widget>[
+            GlField(
+              label: l10n.watermarkAspect,
+              child: Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                children: CollageAspect.values.map((CollageAspect aspect) {
+                  final bool selected = col.aspect == aspect;
+                  return _CollagePill(
+                    label: _aspectLabel(l10n, aspect),
+                    selected: selected,
+                    onTap: () => controller.setCollageAspect(aspect),
+                  );
+                }).toList(growable: false),
+              ),
+            ),
+            const SizedBox(height: GlSpace.md),
+          ],
+          GlSliderRow(
+            label: l10n.collageOuterPadding,
+            value: col.outerPadding,
+            min: 0.0,
+            max: 0.14,
+            divisions: 28,
+            valueLabel: '${(col.outerPadding * 100).round()}%',
+            onChanged: controller.setCollageOuterPadding,
+          ),
+          const SizedBox(height: GlSpace.sm),
+          GlSliderRow(
+            label: l10n.collageSpacing,
+            value: col.spacing,
+            min: 0.0,
+            max: 0.06,
+            divisions: 24,
+            valueLabel: '${(col.spacing * 100).toStringAsFixed(1)}%',
+            onChanged: controller.setCollageSpacing,
+          ),
+          const SizedBox(height: GlSpace.sm),
+          GlSliderRow(
+            label: l10n.collageCornerRadius,
+            value: col.cornerRadius,
+            min: 0.0,
+            max: 0.08,
+            divisions: 16,
+            valueLabel: '${(col.cornerRadius * 100).round()}%',
+            onChanged: controller.setCollageCornerRadius,
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _aspectLabel(AppLocalizations l10n, CollageAspect aspect) {
+    return switch (aspect) {
+      CollageAspect.auto => l10n.collageAspectAuto,
+      CollageAspect.r3x4 => '3:4',
+      CollageAspect.r4x5 => '4:5',
+      CollageAspect.r1x1 => '1:1',
+      CollageAspect.r9x16 => '9:16',
+      CollageAspect.r16x9 => '16:9',
+    };
+  }
+}
+
+class _CollageStyleSection extends StatelessWidget {
+  const _CollageStyleSection({
+    required this.controller,
+    required this.headerController,
+    required this.headerFocus,
+    required this.padding,
+  });
+
+  final GearLabController controller;
+  final TextEditingController headerController;
+  final FocusNode headerFocus;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final CollageSettings col = controller.currentStyle.collage;
+    final bool isBeforeAfter =
+        col.template == CollageTemplate.beforeAfterH ||
+        col.template == CollageTemplate.beforeAfterV;
+
+    return GlSection(
+      title: l10n.collageSectionStyle,
+      padding: padding,
+      trailing: InkWell(
+        onTap: () => _pickColor(context),
+        borderRadius: BorderRadius.circular(GlRadius.sm),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: col.bgColor,
+            borderRadius: BorderRadius.circular(GlRadius.sm),
+            border: Border.all(color: p.lineStrong),
+          ),
+          child: Text(
+            _hex(col.bgColor),
+            style: GlType.numeric.copyWith(color: _labelOn(col.bgColor)),
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: GlColorSwatches(
+                  colors: kCollageBgPresets,
+                  value: col.bgColor,
+                  size: 24,
+                  onChanged: controller.setCollageBgColor,
+                ),
+              ),
+              GlIconButton(
+                icon: Icons.colorize_outlined,
+                tooltip: l10n.backgroundLabel,
+                size: 16,
+                onPressed: () => _pickColor(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: GlSpace.md),
+          GlSwitchRow(
+            label: l10n.collageShowHeader,
+            value: col.showHeader,
+            onChanged: controller.setCollageShowHeader,
+          ),
+          if (col.showHeader) ...<Widget>[
+            const SizedBox(height: 6),
+            GlTextField(
+              controller: headerController,
+              focusNode: headerFocus,
+              hint: l10n.collageHeaderHint,
+              maxLength: 80,
+              onChanged: controller.setCollageHeaderTitle,
+            ),
+          ],
+          const SizedBox(height: GlSpace.sm),
+          if (isBeforeAfter)
+            GlSwitchRow(
+              label: l10n.collageShowBaLabels,
+              value: col.showBeforeAfterLabels,
+              onChanged: controller.setCollageShowBeforeAfterLabels,
+            )
+          else
+            GlSwitchRow(
+              label: l10n.collageShowNumbers,
+              value: col.showNumbers,
+              onChanged: controller.setCollageShowNumbers,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickColor(BuildContext context) async {
+    final Color? picked = await showDialog<Color>(
+      context: context,
+      builder: (BuildContext context) =>
+          GlColorPickerDialog(initial: controller.currentStyle.collage.bgColor),
+    );
+    if (picked != null) controller.setCollageBgColor(picked);
+  }
+
+  static String _hex(Color color) {
+    return '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+  }
+
+  static Color _labelOn(Color background) {
+    return background.computeLuminance() > 0.5
+        ? GlPalette.light.ink
+        : GlPalette.light.raised;
+  }
+}
+
+class _CollagePill extends StatelessWidget {
+  const _CollagePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(GlRadius.pill),
+      child: AnimatedContainer(
+        duration: GlDuration.fast,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? p.accentSoft : p.raised,
+          borderRadius: BorderRadius.circular(GlRadius.pill),
+          border: Border.all(color: selected ? p.accent : p.line),
+        ),
+        child: Text(
+          label,
+          style: GlType.caption.copyWith(
+            color: selected ? p.accent : p.ink2,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app_platform.dart';
@@ -10,6 +12,7 @@ class FakeAppPlatform implements AppPlatform {
     this.usesGallery = false,
     this.supportShare = false,
     this.supportsDrop = false,
+    this.supportsOpenFolder = false,
     this.dataDirectory = '/tmp/gearlab-test',
     this.exportDirectory = '/tmp/gearlab-test/exports',
   });
@@ -28,12 +31,22 @@ class FakeAppPlatform implements AppPlatform {
   @override
   final bool supportsDrop;
 
+  @override
+  final bool supportsOpenFolder;
+
   final String dataDirectory;
   final String exportDirectory;
 
   final List<int> gallerySaves = <int>[];
   final List<List<String>> sharedFiles = <List<String>>[];
+  final List<String> openedFolders = <String>[];
   final List<bool> windowAppearance = <bool>[];
+
+  /// Value returned by [pickExportFolder]; set to simulate a picked folder.
+  String? pickExportFolderResult;
+  String? lastPickInitialDirectory;
+  String? lastPickDialogTitle;
+  bool openFolderResult = true;
 
   @override
   bool get supportsShare => supportShare;
@@ -49,6 +62,16 @@ class FakeAppPlatform implements AppPlatform {
 
   @override
   Future<List<String>> pickImagePaths() async => const <String>[];
+
+  @override
+  Future<String?> pickExportFolder({
+    String? initialDirectory,
+    String? dialogTitle,
+  }) async {
+    lastPickInitialDirectory = initialDirectory;
+    lastPickDialogTitle = dialogTitle;
+    return pickExportFolderResult;
+  }
 
   @override
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}
@@ -69,6 +92,12 @@ class FakeAppPlatform implements AppPlatform {
   }
 
   @override
+  Future<bool> openFolder(String path) async {
+    openedFolders.add(path);
+    return openFolderResult;
+  }
+
+  @override
   Future<void> applyWindowAppearance({required bool dark}) async {
     windowAppearance.add(dark);
   }
@@ -78,4 +107,13 @@ class FakeAppPlatform implements AppPlatform {
     required Brightness brightness,
     required bool edgeToEdge,
   }) async {}
+
+  @override
+  Future<bool> encodeRgbaToJpgFile({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required int quality,
+    required String path,
+  }) async => false;
 }

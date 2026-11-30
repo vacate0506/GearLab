@@ -147,6 +147,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unfavoriteCamera => 'Remove from favorites';
 
   @override
+  String get cameraFinishBlack => 'Black';
+
+  @override
+  String get cameraFinishSilver => 'Silver';
+
+  @override
   String get noCameraMatch => 'No matching body';
 
   @override
@@ -252,6 +258,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get size2160 => 'Ultra';
 
   @override
+  String get size4096 => '4K';
+
+  @override
+  String get sizeUnlimitedValue => 'Original';
+
+  @override
+  String get sizeUnlimited => 'Max quality';
+
+  @override
   String get format => 'Format';
 
   @override
@@ -264,10 +279,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quality => 'JPG quality';
 
   @override
-  String get qualityHint => 'Default 100: highest quality, least compression.';
+  String get qualityHint => 'Default 90: balanced crisp quality and file size.';
 
   @override
   String get saveTo => 'Save to';
+
+  @override
+  String get exportChangeFolder => 'Change';
+
+  @override
+  String get exportPickFolderTitle => 'Choose export folder';
 
   @override
   String get saveToGallery => 'Save to gallery';
@@ -310,6 +331,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exportDoneBodyOne => '1 work exported.';
+
+  @override
+  String get exportOpenFolder => 'Open folder';
+
+  @override
+  String get exportOpenFolderFailed => 'Could not open the folder';
 
   @override
   String get exportShare => 'Share';
@@ -431,6 +458,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get savedCountOne => '1 exported';
 
   @override
+  String importedCount(Object count) {
+    return '$count imported';
+  }
+
+  @override
+  String get importedCountOne => '1 imported';
+
+  @override
   String get unsupportedFormat => 'Unsupported format';
 
   @override
@@ -452,4 +487,279 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aboutLocal =>
       'Everything is processed on this device. No network, no upload.';
+
+  @override
+  String get modeCamera => 'Camera';
+
+  @override
+  String get modeWatermark => 'Watermark';
+
+  @override
+  String get watermarkSectionText => 'Watermark & EXIF';
+
+  @override
+  String get watermarkSectionBackdrop => 'Backdrop & aspect';
+
+  @override
+  String get watermarkSectionFrame => 'Photo frame';
+
+  @override
+  String get watermarkTabText => 'Text';
+
+  @override
+  String get watermarkTabBackdrop => 'Backdrop';
+
+  @override
+  String get watermarkTabFrame => 'Frame';
+
+  @override
+  String get watermarkBrand => 'Brand mark';
+
+  @override
+  String get watermarkBrandAuto => 'Auto';
+
+  @override
+  String get watermarkBrandNone => 'None';
+
+  @override
+  String get watermarkPrimaryLabel => 'Model / primary line';
+
+  @override
+  String get watermarkPrimaryHint =>
+      'Auto-filled from EXIF; edit or clear to hide';
+
+  @override
+  String get watermarkSecondaryLabel => 'Params / secondary line';
+
+  @override
+  String get watermarkSecondaryHint =>
+      'Auto-filled from EXIF; edit or clear to hide';
+
+  @override
+  String get watermarkAutoReset => 'Auto';
+
+  @override
+  String get watermarkNoLensInExif => 'No lens info found in photo EXIF';
+
+  @override
+  String get watermarkUse35mm => '35mm equiv. focal';
+
+  @override
+  String get watermarkInsertLens => 'Use lens';
+
+  @override
+  String get watermarkInsertDate => 'Use date';
+
+  @override
+  String get watermarkTextScale => 'Text size';
+
+  @override
+  String get watermarkBold => 'Bold';
+
+  @override
+  String get watermarkItalic => 'Italic';
+
+  @override
+  String get watermarkBgBlur => 'Blur glass';
+
+  @override
+  String get watermarkBgSolid => 'Solid border';
+
+  @override
+  String get watermarkBlurAmount => 'Blur amount';
+
+  @override
+  String get watermarkAspect => 'Canvas aspect';
+
+  @override
+  String get watermarkAspectOriginal => 'Original';
+
+  @override
+  String get watermarkAspectLandscape => 'Landscape';
+
+  @override
+  String get watermarkPhotoWidth => 'Photo width';
+
+  @override
+  String get watermarkRadius => 'Corners';
+
+  @override
+  String get watermarkShadow => 'Shadow';
+
+  @override
+  String watermarkExifDetected(Object summary) {
+    return 'EXIF: $summary';
+  }
+
+  @override
+  String get watermarkExifNone =>
+      'No EXIF found; using fallback model or custom text.';
+
+  @override
+  String get watermarkFieldModel => 'Camera model';
+
+  @override
+  String get watermarkFieldParams => 'Exposure';
+
+  @override
+  String get watermarkFieldLens => 'Lens';
+
+  @override
+  String get watermarkFieldDate => 'Date';
+
+  @override
+  String get watermarkFieldCustom => 'Custom text';
+
+  @override
+  String get watermarkCustomHint =>
+      'Signature, location, or note (syncs across photos)';
+
+  @override
+  String get watermarkMoveUp => 'Move up';
+
+  @override
+  String get watermarkMoveDown => 'Move down';
+
+  @override
+  String get watermarkEditCustom => 'Edit custom text';
+
+  @override
+  String get watermarkFieldEmpty => 'Not in EXIF';
+
+  @override
+  String get watermarkTextColor => 'Text color';
+
+  @override
+  String get watermarkTextColorAuto => 'Auto';
+
+  @override
+  String get watermarkTextColorNote =>
+      'Auto adapts to backdrop luminance, or pick a custom color.';
+
+  @override
+  String get stageFooterWatermark => 'Watermark';
+
+  @override
+  String get modeCameraShort => 'Camera';
+
+  @override
+  String get modeWatermarkShort => 'Mark';
+
+  @override
+  String get modeCollage => 'Collage';
+
+  @override
+  String get cameraCategoryDigital => 'Digital';
+
+  @override
+  String get cameraCategoryFilm => 'Film';
+
+  @override
+  String get filmStockQuickPick => 'Film stock';
+
+  @override
+  String get collageSectionTemplate => 'Collage templates';
+
+  @override
+  String get collageSectionLayout => 'Aspect & spacing';
+
+  @override
+  String get collageSectionStyle => 'Backdrop & header';
+
+  @override
+  String get collageTabTemplate => 'Templates';
+
+  @override
+  String get collageTabLayout => 'Layout';
+
+  @override
+  String get collageTabStyle => 'Header';
+
+  @override
+  String get collageTplGrid9 => '3×3 Grid';
+
+  @override
+  String get collageTplGrid9Numbered => 'Numbered 9';
+
+  @override
+  String get collageTplGrid4 => '2×2 Grid';
+
+  @override
+  String get collageTplGrid6 => '2×3 Grid';
+
+  @override
+  String get collageTplTriptych => 'Triptych';
+
+  @override
+  String get collageTplLongV => 'Vertical strip';
+
+  @override
+  String get collageTplLongH => 'Horizontal strip';
+
+  @override
+  String get collageTplBeforeAfterH => 'Side by side';
+
+  @override
+  String get collageTplBeforeAfterV => 'Top / Bottom';
+
+  @override
+  String get collageAspectAuto => 'Auto';
+
+  @override
+  String get collageOuterPadding => 'Margin';
+
+  @override
+  String get collageSpacing => 'Spacing';
+
+  @override
+  String get collageCornerRadius => 'Corners';
+
+  @override
+  String get collageShowHeader => 'Header title';
+
+  @override
+  String get collageHeaderHint => 'e.g. Some moments...';
+
+  @override
+  String get collageShowNumbers => 'Show numbers (01-09)';
+
+  @override
+  String get collageShowBaLabels => 'Show Before / After badges';
+
+  @override
+  String collageSelectedCount(Object count) {
+    return '$count in collage';
+  }
+
+  @override
+  String get collageExport => 'Export collage';
+
+  @override
+  String get stageFooterCollage => 'Collage';
+
+  @override
+  String get dockPhotos => 'Photos';
+
+  @override
+  String get dockCollapse => 'Done';
+
+  @override
+  String get cancelExport => 'Stop export';
+
+  @override
+  String get cancellingExport => 'Stopping…';
+
+  @override
+  String get exportCancelled => 'Export stopped';
+
+  @override
+  String exportCancelledBody(Object count) {
+    return 'Export stopped after $count images.';
+  }
+
+  @override
+  String get exportCancelledNone => 'Export stopped before any file was saved.';
+
+  @override
+  String get collageDragHint => 'Drag to reorder';
 }

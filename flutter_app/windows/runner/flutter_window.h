@@ -6,6 +6,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
 
+#include <atomic>
 #include <memory>
 
 #include "win32_window.h"
@@ -34,6 +35,13 @@ class FlutterWindow : public Win32Window {
   // Sends dropped file paths to the Dart side.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       drag_drop_channel_;
+
+  // Native child view handle subclassed to guard WM_GETOBJECT.
+  HWND flutter_view_hwnd_ = nullptr;
+
+  // Shared liveness token for detached background WIC encode threads.
+  std::shared_ptr<std::atomic<bool>> alive_ =
+      std::make_shared<std::atomic<bool>>(true);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

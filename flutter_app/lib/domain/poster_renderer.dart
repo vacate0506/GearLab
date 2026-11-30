@@ -161,62 +161,64 @@ void paintPoster(
     );
   }
 
-  final Rect screen = Rect.fromLTWH(
-    artRect.left + template.screen.left * artW,
-    artRect.top + template.screen.top * artH,
-    template.screen.width * artW,
-    template.screen.height * artH,
-  );
-  final RRect screenRRect = RRect.fromRectAndRadius(
-    screen,
-    Radius.circular(artW * 0.006),
-  );
-  canvas.drawRRect(screenRRect, Paint()..color = _black);
-  canvas.save();
-  canvas.clipRRect(screenRRect);
-  if (photo != null) {
-    // Most cameras get a border so the photo never runs into the bezel. A few
-    // models keep their original edge-to-edge screen fill.
-    final double inset =
-        math.min(screen.width, screen.height) * template.screenInset;
-    final Rect photoArea = inset <= 0
-        ? screen
-        : Rect.fromLTRB(
-            screen.left + inset,
-            screen.top + inset,
-            screen.right - inset,
-            screen.bottom - inset,
-          );
-    canvas.save();
-    canvas.clipRect(photoArea);
-    _drawScreenPhoto(canvas, photo, photoArea, style.screenFit);
-    canvas.restore();
-  } else {
-    canvas.drawRect(
+  if (template.hasScreen) {
+    final Rect screen = Rect.fromLTWH(
+      artRect.left + template.screen.left * artW,
+      artRect.top + template.screen.top * artH,
+      template.screen.width * artW,
+      template.screen.height * artH,
+    );
+    final RRect screenRRect = RRect.fromRectAndRadius(
       screen,
-      Paint()
+      Radius.circular(artW * 0.006),
+    );
+    canvas.drawRRect(screenRRect, Paint()..color = _black);
+    canvas.save();
+    canvas.clipRRect(screenRRect);
+    if (photo != null) {
+      // Most cameras get a border so the photo never runs into the bezel. A few
+      // models keep their original edge-to-edge screen fill.
+      final double inset =
+          math.min(screen.width, screen.height) * template.screenInset;
+      final Rect photoArea = inset <= 0
+          ? screen
+          : Rect.fromLTRB(
+              screen.left + inset,
+              screen.top + inset,
+              screen.right - inset,
+              screen.bottom - inset,
+            );
+      canvas.save();
+      canvas.clipRect(photoArea);
+      _drawScreenPhoto(canvas, photo, photoArea, style.screenFit);
+      canvas.restore();
+    } else {
+      canvas.drawRect(
+        screen,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            screen.topLeft,
+            screen.bottomRight,
+            <Color>[const Color(0xFF1F2124), const Color(0xFF0C0D0E)],
+          ),
+      );
+    }
+    if (style.screenGlare) {
+      final Paint glare = Paint()
         ..shader = ui.Gradient.linear(
           screen.topLeft,
           screen.bottomRight,
-          <Color>[const Color(0xFF1F2124), const Color(0xFF0C0D0E)],
-        ),
-    );
+          <Color>[
+            _white.withValues(alpha: 0.20),
+            _white.withValues(alpha: 0.015),
+            _white.withValues(alpha: 0.08),
+          ],
+          <double>[0.0, 0.52, 1.0],
+        );
+      canvas.drawRect(screen, glare);
+    }
+    canvas.restore();
   }
-  if (style.screenGlare) {
-    final Paint glare = Paint()
-      ..shader = ui.Gradient.linear(
-        screen.topLeft,
-        screen.bottomRight,
-        <Color>[
-          _white.withValues(alpha: 0.20),
-          _white.withValues(alpha: 0.015),
-          _white.withValues(alpha: 0.08),
-        ],
-        <double>[0.0, 0.52, 1.0],
-      );
-    canvas.drawRect(screen, glare);
-  }
-  canvas.restore();
 
   if (style.showTitle) {
     final double titleY = artRect.bottom + gap;
@@ -291,12 +293,14 @@ Future<ui.Image> renderPoster({
   final Canvas canvas = Canvas(recorder);
   paintPoster(canvas, plan, style, template, camera, photo);
   final ui.Picture picture = recorder.endRecording();
-  final ui.Image image = await picture.toImage(
-    plan.width.round(),
-    plan.height.round(),
-  );
-  picture.dispose();
-  return image;
+  try {
+    return await picture.toImage(
+      plan.width.round(),
+      plan.height.round(),
+    );
+  } finally {
+    picture.dispose();
+  }
 }
 
 class PosterPainter extends CustomPainter {

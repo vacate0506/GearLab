@@ -356,6 +356,18 @@ abstract class AppLocalizations {
   /// **'取消收藏'**
   String get unfavoriteCamera;
 
+  /// No description provided for @cameraFinishBlack.
+  ///
+  /// In zh, this message translates to:
+  /// **'黑'**
+  String get cameraFinishBlack;
+
+  /// No description provided for @cameraFinishSilver.
+  ///
+  /// In zh, this message translates to:
+  /// **'银'**
+  String get cameraFinishSilver;
+
   /// No description provided for @noCameraMatch.
   ///
   /// In zh, this message translates to:
@@ -554,6 +566,24 @@ abstract class AppLocalizations {
   /// **'超清'**
   String get size2160;
 
+  /// No description provided for @size4096.
+  ///
+  /// In zh, this message translates to:
+  /// **'4K'**
+  String get size4096;
+
+  /// No description provided for @sizeUnlimitedValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'不限制'**
+  String get sizeUnlimitedValue;
+
+  /// No description provided for @sizeUnlimited.
+  ///
+  /// In zh, this message translates to:
+  /// **'原图画质'**
+  String get sizeUnlimited;
+
   /// No description provided for @format.
   ///
   /// In zh, this message translates to:
@@ -581,7 +611,7 @@ abstract class AppLocalizations {
   /// No description provided for @qualityHint.
   ///
   /// In zh, this message translates to:
-  /// **'默认 100：最高质量、最低压缩。'**
+  /// **'默认 90：兼顾高画质与文件体积。'**
   String get qualityHint;
 
   /// No description provided for @saveTo.
@@ -589,6 +619,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'保存到'**
   String get saveTo;
+
+  /// No description provided for @exportChangeFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改'**
+  String get exportChangeFolder;
+
+  /// No description provided for @exportPickFolderTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择导出文件夹'**
+  String get exportPickFolderTitle;
 
   /// No description provided for @saveToGallery.
   ///
@@ -661,6 +703,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已生成 1 张作品。'**
   String get exportDoneBodyOne;
+
+  /// No description provided for @exportOpenFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开文件夹'**
+  String get exportOpenFolder;
+
+  /// No description provided for @exportOpenFolderFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开文件夹失败，请手动前往该目录'**
+  String get exportOpenFolderFailed;
 
   /// No description provided for @exportShare.
   ///
@@ -872,6 +926,18 @@ abstract class AppLocalizations {
   /// **'1 张已导出'**
   String get savedCountOne;
 
+  /// No description provided for @importedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 张已导入'**
+  String importedCount(Object count);
+
+  /// No description provided for @importedCountOne.
+  ///
+  /// In zh, this message translates to:
+  /// **'1 张已导入'**
+  String get importedCountOne;
+
   /// No description provided for @unsupportedFormat.
   ///
   /// In zh, this message translates to:
@@ -913,6 +979,534 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'全部处理都在本机完成，不联网、不上传。'**
   String get aboutLocal;
+
+  /// No description provided for @modeCamera.
+  ///
+  /// In zh, this message translates to:
+  /// **'机身排版'**
+  String get modeCamera;
+
+  /// No description provided for @modeWatermark.
+  ///
+  /// In zh, this message translates to:
+  /// **'照片水印'**
+  String get modeWatermark;
+
+  /// No description provided for @watermarkSectionText.
+  ///
+  /// In zh, this message translates to:
+  /// **'水印文字与 EXIF'**
+  String get watermarkSectionText;
+
+  /// No description provided for @watermarkSectionBackdrop.
+  ///
+  /// In zh, this message translates to:
+  /// **'背景与画幅'**
+  String get watermarkSectionBackdrop;
+
+  /// No description provided for @watermarkSectionFrame.
+  ///
+  /// In zh, this message translates to:
+  /// **'照片框样式'**
+  String get watermarkSectionFrame;
+
+  /// No description provided for @watermarkTabText.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字'**
+  String get watermarkTabText;
+
+  /// No description provided for @watermarkTabBackdrop.
+  ///
+  /// In zh, this message translates to:
+  /// **'背景'**
+  String get watermarkTabBackdrop;
+
+  /// No description provided for @watermarkTabFrame.
+  ///
+  /// In zh, this message translates to:
+  /// **'样式'**
+  String get watermarkTabFrame;
+
+  /// No description provided for @watermarkBrand.
+  ///
+  /// In zh, this message translates to:
+  /// **'品牌标识'**
+  String get watermarkBrand;
+
+  /// No description provided for @watermarkBrandAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动识别'**
+  String get watermarkBrandAuto;
+
+  /// No description provided for @watermarkBrandNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'无'**
+  String get watermarkBrandNone;
+
+  /// No description provided for @watermarkPrimaryLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'机型 / 主文字'**
+  String get watermarkPrimaryLabel;
+
+  /// No description provided for @watermarkPrimaryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动识别机型，可直接修改或留空隐藏'**
+  String get watermarkPrimaryHint;
+
+  /// No description provided for @watermarkSecondaryLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'参数 / 副文字'**
+  String get watermarkSecondaryLabel;
+
+  /// No description provided for @watermarkSecondaryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动识别拍摄参数，可直接修改或留空隐藏'**
+  String get watermarkSecondaryHint;
+
+  /// No description provided for @watermarkAutoReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复自动'**
+  String get watermarkAutoReset;
+
+  /// No description provided for @watermarkNoLensInExif.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前照片 EXIF 未包含镜头信息'**
+  String get watermarkNoLensInExif;
+
+  /// No description provided for @watermarkUse35mm.
+  ///
+  /// In zh, this message translates to:
+  /// **'等效 35mm 焦距'**
+  String get watermarkUse35mm;
+
+  /// No description provided for @watermarkInsertLens.
+  ///
+  /// In zh, this message translates to:
+  /// **'填入镜头'**
+  String get watermarkInsertLens;
+
+  /// No description provided for @watermarkInsertDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'填入日期'**
+  String get watermarkInsertDate;
+
+  /// No description provided for @watermarkTextScale.
+  ///
+  /// In zh, this message translates to:
+  /// **'字号大小'**
+  String get watermarkTextScale;
+
+  /// No description provided for @watermarkBold.
+  ///
+  /// In zh, this message translates to:
+  /// **'加粗'**
+  String get watermarkBold;
+
+  /// No description provided for @watermarkItalic.
+  ///
+  /// In zh, this message translates to:
+  /// **'斜体'**
+  String get watermarkItalic;
+
+  /// No description provided for @watermarkBgBlur.
+  ///
+  /// In zh, this message translates to:
+  /// **'毛玻璃模糊'**
+  String get watermarkBgBlur;
+
+  /// No description provided for @watermarkBgSolid.
+  ///
+  /// In zh, this message translates to:
+  /// **'纯色印框'**
+  String get watermarkBgSolid;
+
+  /// No description provided for @watermarkBlurAmount.
+  ///
+  /// In zh, this message translates to:
+  /// **'模糊强度'**
+  String get watermarkBlurAmount;
+
+  /// No description provided for @watermarkAspect.
+  ///
+  /// In zh, this message translates to:
+  /// **'画幅比例'**
+  String get watermarkAspect;
+
+  /// No description provided for @watermarkAspectOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'原图'**
+  String get watermarkAspectOriginal;
+
+  /// No description provided for @watermarkAspectLandscape.
+  ///
+  /// In zh, this message translates to:
+  /// **'竖转横'**
+  String get watermarkAspectLandscape;
+
+  /// No description provided for @watermarkPhotoWidth.
+  ///
+  /// In zh, this message translates to:
+  /// **'主图占比'**
+  String get watermarkPhotoWidth;
+
+  /// No description provided for @watermarkRadius.
+  ///
+  /// In zh, this message translates to:
+  /// **'圆角'**
+  String get watermarkRadius;
+
+  /// No description provided for @watermarkShadow.
+  ///
+  /// In zh, this message translates to:
+  /// **'阴影'**
+  String get watermarkShadow;
+
+  /// No description provided for @watermarkExifDetected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已识别 EXIF：{summary}'**
+  String watermarkExifDetected(Object summary);
+
+  /// No description provided for @watermarkExifNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未检测到 EXIF，将使用默认机型或自定义文字。'**
+  String get watermarkExifNone;
+
+  /// No description provided for @watermarkFieldModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'机型'**
+  String get watermarkFieldModel;
+
+  /// No description provided for @watermarkFieldParams.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍摄参数'**
+  String get watermarkFieldParams;
+
+  /// No description provided for @watermarkFieldLens.
+  ///
+  /// In zh, this message translates to:
+  /// **'镜头'**
+  String get watermarkFieldLens;
+
+  /// No description provided for @watermarkFieldDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍摄日期'**
+  String get watermarkFieldDate;
+
+  /// No description provided for @watermarkFieldCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义文字'**
+  String get watermarkFieldCustom;
+
+  /// No description provided for @watermarkCustomHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入签名、地点或一句话（支持同步全部）'**
+  String get watermarkCustomHint;
+
+  /// No description provided for @watermarkMoveUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上移'**
+  String get watermarkMoveUp;
+
+  /// No description provided for @watermarkMoveDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'下移'**
+  String get watermarkMoveDown;
+
+  /// No description provided for @watermarkEditCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑自定义文字'**
+  String get watermarkEditCustom;
+
+  /// No description provided for @watermarkFieldEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'未识别到 EXIF'**
+  String get watermarkFieldEmpty;
+
+  /// No description provided for @watermarkTextColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体颜色'**
+  String get watermarkTextColor;
+
+  /// No description provided for @watermarkTextColorAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get watermarkTextColorAuto;
+
+  /// No description provided for @watermarkTextColorNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动随背景明暗反色，或点选色板/色号自定义字体颜色。'**
+  String get watermarkTextColorNote;
+
+  /// No description provided for @stageFooterWatermark.
+  ///
+  /// In zh, this message translates to:
+  /// **'印框水印'**
+  String get stageFooterWatermark;
+
+  /// No description provided for @modeCameraShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'机身'**
+  String get modeCameraShort;
+
+  /// No description provided for @modeWatermarkShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'水印'**
+  String get modeWatermarkShort;
+
+  /// No description provided for @modeCollage.
+  ///
+  /// In zh, this message translates to:
+  /// **'拼图'**
+  String get modeCollage;
+
+  /// No description provided for @cameraCategoryDigital.
+  ///
+  /// In zh, this message translates to:
+  /// **'数码相机'**
+  String get cameraCategoryDigital;
+
+  /// No description provided for @cameraCategoryFilm.
+  ///
+  /// In zh, this message translates to:
+  /// **'胶片相机'**
+  String get cameraCategoryFilm;
+
+  /// No description provided for @filmStockQuickPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'胶卷型号'**
+  String get filmStockQuickPick;
+
+  /// No description provided for @collageSectionTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'拼图模板'**
+  String get collageSectionTemplate;
+
+  /// No description provided for @collageSectionLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'画幅与间距'**
+  String get collageSectionLayout;
+
+  /// No description provided for @collageSectionStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'背景与标题'**
+  String get collageSectionStyle;
+
+  /// No description provided for @collageTabTemplate.
+  ///
+  /// In zh, this message translates to:
+  /// **'模板'**
+  String get collageTabTemplate;
+
+  /// No description provided for @collageTabLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'布局'**
+  String get collageTabLayout;
+
+  /// No description provided for @collageTabStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'标题'**
+  String get collageTabStyle;
+
+  /// No description provided for @collageTplGrid9.
+  ///
+  /// In zh, this message translates to:
+  /// **'九宫格'**
+  String get collageTplGrid9;
+
+  /// No description provided for @collageTplGrid9Numbered.
+  ///
+  /// In zh, this message translates to:
+  /// **'编号九宫格'**
+  String get collageTplGrid9Numbered;
+
+  /// No description provided for @collageTplGrid4.
+  ///
+  /// In zh, this message translates to:
+  /// **'四宫格'**
+  String get collageTplGrid4;
+
+  /// No description provided for @collageTplGrid6.
+  ///
+  /// In zh, this message translates to:
+  /// **'六宫格'**
+  String get collageTplGrid6;
+
+  /// No description provided for @collageTplTriptych.
+  ///
+  /// In zh, this message translates to:
+  /// **'电影三联'**
+  String get collageTplTriptych;
+
+  /// No description provided for @collageTplLongV.
+  ///
+  /// In zh, this message translates to:
+  /// **'竖拼长图'**
+  String get collageTplLongV;
+
+  /// No description provided for @collageTplLongH.
+  ///
+  /// In zh, this message translates to:
+  /// **'横拼长图'**
+  String get collageTplLongH;
+
+  /// No description provided for @collageTplBeforeAfterH.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右对比'**
+  String get collageTplBeforeAfterH;
+
+  /// No description provided for @collageTplBeforeAfterV.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下对比'**
+  String get collageTplBeforeAfterV;
+
+  /// No description provided for @collageAspectAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自适应'**
+  String get collageAspectAuto;
+
+  /// No description provided for @collageOuterPadding.
+  ///
+  /// In zh, this message translates to:
+  /// **'外边距'**
+  String get collageOuterPadding;
+
+  /// No description provided for @collageSpacing.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片间距'**
+  String get collageSpacing;
+
+  /// No description provided for @collageCornerRadius.
+  ///
+  /// In zh, this message translates to:
+  /// **'圆角'**
+  String get collageCornerRadius;
+
+  /// No description provided for @collageShowHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'顶部标题'**
+  String get collageShowHeader;
+
+  /// No description provided for @collageHeaderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：Some moments / 这一刻的想法...'**
+  String get collageHeaderHint;
+
+  /// No description provided for @collageShowNumbers.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示序号 (01-09)'**
+  String get collageShowNumbers;
+
+  /// No description provided for @collageShowBaLabels.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示 Before / After 标识'**
+  String get collageShowBaLabels;
+
+  /// No description provided for @collageSelectedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {count} 张拼图'**
+  String collageSelectedCount(Object count);
+
+  /// No description provided for @collageExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出拼图'**
+  String get collageExport;
+
+  /// No description provided for @stageFooterCollage.
+  ///
+  /// In zh, this message translates to:
+  /// **'多图拼图'**
+  String get stageFooterCollage;
+
+  /// No description provided for @dockPhotos.
+  ///
+  /// In zh, this message translates to:
+  /// **'照片'**
+  String get dockPhotos;
+
+  /// No description provided for @dockCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get dockCollapse;
+
+  /// No description provided for @cancelExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'中断导出'**
+  String get cancelExport;
+
+  /// No description provided for @cancellingExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在中断…'**
+  String get cancellingExport;
+
+  /// No description provided for @exportCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已中断导出'**
+  String get exportCancelled;
+
+  /// No description provided for @exportCancelledBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'已中断导出，已完成 {count} 张。'**
+  String exportCancelledBody(Object count);
+
+  /// No description provided for @exportCancelledNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已中断导出，未生成文件。'**
+  String get exportCancelledNone;
+
+  /// No description provided for @collageDragHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖拽调整顺序'**
+  String get collageDragHint;
 }
 
 class _AppLocalizationsDelegate

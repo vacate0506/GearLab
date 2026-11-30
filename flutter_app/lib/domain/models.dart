@@ -1,11 +1,48 @@
 import 'dart:ui' as ui;
 import 'dart:ui' show Color, Rect;
 
+import 'exif_metadata.dart';
+
+enum ComposeMode { camera, watermark, collage }
+
+enum CameraCategory { digital, film }
+
 enum ScreenFitMode { fill, fit }
 
-enum ExportFormat { jpg, png }
+enum ExportFormat { jpg }
 
 enum ExportScope { current, selected, all }
+
+enum CameraFinish { black, silver }
+
+enum CollageTemplate {
+  grid9,
+  grid9Numbered,
+  grid4,
+  grid6,
+  triptych,
+  longVertical,
+  longHorizontal,
+  beforeAfterH,
+  beforeAfterV,
+}
+
+enum CollageAspect { auto, r3x4, r4x5, r1x1, r9x16, r16x9 }
+
+enum WatermarkBgStyle { blur, solid }
+
+enum WatermarkAspect {
+  original,
+  landscape,
+  r9x16,
+  r16x9,
+  r4x3,
+  r3x2,
+  r1x1,
+  r4x5,
+}
+
+enum WatermarkField { model, params, lens, date, custom }
 
 class CameraTemplate {
   const CameraTemplate({
@@ -17,6 +54,8 @@ class CameraTemplate {
     required this.aspect,
     required this.screen,
     this.screenInset = 0.06,
+    this.finish,
+    this.category = CameraCategory.digital,
   });
 
   final String id;
@@ -32,10 +71,199 @@ class CameraTemplate {
   /// Fraction of the screen's short side kept as a border around the photo.
   /// Zero restores the original edge-to-edge screen fill.
   final double screenInset;
+
+  /// Optional finish label shown when a body ships in multiple colourways
+  /// (e.g. black vs silver α7C II / S9).
+  final CameraFinish? finish;
+
+  /// Digital back-view camera (photo rendered inside LCD) vs front-view film
+  /// camera (no screen cutout, pure camera body paired with the photo).
+  final CameraCategory category;
+
+  bool get isFilm => category == CameraCategory.film;
+  bool get hasScreen => !isFilm && !screen.isEmpty;
+}
+
+class WatermarkSettings {
+  WatermarkSettings({
+    this.bgStyle = WatermarkBgStyle.blur,
+    this.bgColor = const Color(0xFFFFFFFF),
+    this.bgBlur = 0.85,
+    this.aspect = WatermarkAspect.original,
+    this.photoWidthRatio = 0.90,
+    this.showRadius = true,
+    this.cornerRadius = 2.1,
+    this.showShadow = true,
+    this.shadowBlur = 6.0,
+    List<WatermarkField>? fieldOrder,
+    Set<WatermarkField>? enabledFields,
+    this.customText = '',
+    this.textColor,
+    this.use35mmFocal = true,
+    this.textScale = 1.0,
+    this.bold = true,
+    this.italic = false,
+  }) : fieldOrder = _normalizeFieldOrder(fieldOrder),
+       enabledFields = enabledFields == null
+           ? <WatermarkField>{WatermarkField.model, WatermarkField.params}
+           : Set<WatermarkField>.from(enabledFields);
+
+  static const List<WatermarkField> defaultFieldOrder = <WatermarkField>[
+    WatermarkField.model,
+    WatermarkField.params,
+    WatermarkField.lens,
+    WatermarkField.date,
+    WatermarkField.custom,
+  ];
+
+  static List<WatermarkField> _normalizeFieldOrder(List<WatermarkField>? raw) {
+    final List<WatermarkField> result = <WatermarkField>[];
+    if (raw != null) {
+      for (final WatermarkField f in raw) {
+        if (!result.contains(f)) result.add(f);
+      }
+    }
+    for (final WatermarkField f in defaultFieldOrder) {
+      if (!result.contains(f)) result.add(f);
+    }
+    return result;
+  }
+
+  WatermarkBgStyle bgStyle;
+  Color bgColor;
+  double bgBlur;
+  WatermarkAspect aspect;
+  double photoWidthRatio;
+  bool showRadius;
+  double cornerRadius;
+  bool showShadow;
+  double shadowBlur;
+  List<WatermarkField> fieldOrder;
+  Set<WatermarkField> enabledFields;
+  String customText;
+
+  /// Null = automatic contrast against the backdrop; non-null = explicit color.
+  Color? textColor;
+  bool use35mmFocal;
+  double textScale;
+  bool bold;
+  bool italic;
+
+  WatermarkSettings clone() => WatermarkSettings(
+    bgStyle: bgStyle,
+    bgColor: bgColor,
+    bgBlur: bgBlur,
+    aspect: aspect,
+    photoWidthRatio: photoWidthRatio,
+    showRadius: showRadius,
+    cornerRadius: cornerRadius,
+    showShadow: showShadow,
+    shadowBlur: shadowBlur,
+    fieldOrder: List<WatermarkField>.from(fieldOrder),
+    enabledFields: Set<WatermarkField>.from(enabledFields),
+    customText: customText,
+    textColor: textColor,
+    use35mmFocal: use35mmFocal,
+    textScale: textScale,
+    bold: bold,
+    italic: italic,
+  );
+
+  void copyFrom(WatermarkSettings other) {
+    bgStyle = other.bgStyle;
+    bgColor = other.bgColor;
+    bgBlur = other.bgBlur;
+    aspect = other.aspect;
+    photoWidthRatio = other.photoWidthRatio;
+    showRadius = other.showRadius;
+    cornerRadius = other.cornerRadius;
+    showShadow = other.showShadow;
+    shadowBlur = other.shadowBlur;
+    fieldOrder = _normalizeFieldOrder(other.fieldOrder);
+    enabledFields = Set<WatermarkField>.from(other.enabledFields);
+    customText = other.customText;
+    textColor = other.textColor;
+    use35mmFocal = other.use35mmFocal;
+    textScale = other.textScale;
+    bold = other.bold;
+    italic = other.italic;
+  }
+
+  void clamp() {
+    bgBlur = bgBlur.clamp(0.20, 1.00).toDouble();
+    photoWidthRatio = photoWidthRatio.clamp(0.72, 0.96).toDouble();
+    cornerRadius = cornerRadius.clamp(0.0, 5.0).toDouble();
+    shadowBlur = shadowBlur.clamp(0.0, 10.0).toDouble();
+    textScale = textScale.clamp(0.70, 1.40).toDouble();
+    fieldOrder = _normalizeFieldOrder(fieldOrder);
+    if (customText.length > 120) {
+      customText = customText.substring(0, 120);
+    }
+  }
+}
+
+class CollageSettings {
+  CollageSettings({
+    this.template = CollageTemplate.grid9,
+    this.aspect = CollageAspect.r1x1,
+    this.bgColor = const Color(0xFFFFFFFF),
+    this.outerPadding = 0.045,
+    this.spacing = 0.016,
+    this.cornerRadius = 0.0,
+    this.showHeader = false,
+    this.headerTitle = '',
+    this.showNumbers = false,
+    this.showBeforeAfterLabels = false,
+  });
+
+  CollageTemplate template;
+  CollageAspect aspect;
+  Color bgColor;
+  double outerPadding;
+  double spacing;
+  double cornerRadius;
+  bool showHeader;
+  String headerTitle;
+  bool showNumbers;
+  bool showBeforeAfterLabels;
+
+  CollageSettings clone() => CollageSettings(
+    template: template,
+    aspect: aspect,
+    bgColor: bgColor,
+    outerPadding: outerPadding,
+    spacing: spacing,
+    cornerRadius: cornerRadius,
+    showHeader: showHeader,
+    headerTitle: headerTitle,
+    showNumbers: showNumbers,
+    showBeforeAfterLabels: showBeforeAfterLabels,
+  );
+
+  void copyFrom(CollageSettings other) {
+    template = other.template;
+    aspect = other.aspect;
+    bgColor = other.bgColor;
+    outerPadding = other.outerPadding;
+    spacing = other.spacing;
+    cornerRadius = other.cornerRadius;
+    showHeader = other.showHeader;
+    headerTitle = other.headerTitle;
+    showNumbers = other.showNumbers;
+    showBeforeAfterLabels = other.showBeforeAfterLabels;
+  }
+
+  void clamp() {
+    outerPadding = outerPadding.clamp(0.0, 0.14).toDouble();
+    spacing = spacing.clamp(0.0, 0.06).toDouble();
+    cornerRadius = cornerRadius.clamp(0.0, 0.08).toDouble();
+    if (headerTitle.length > 80) headerTitle = headerTitle.substring(0, 80);
+  }
 }
 
 class StyleSettings {
   StyleSettings({
+    this.mode = ComposeMode.camera,
     this.cameraId = 'ricoh-gr4',
     this.cameraScale = 0.50,
     this.showTitle = true,
@@ -44,8 +272,12 @@ class StyleSettings {
     this.screenFit = ScreenFitMode.fill,
     this.screenGlare = false,
     this.topColor = const Color(0xFFFFFFFF),
-  });
+    WatermarkSettings? watermark,
+    CollageSettings? collage,
+  }) : watermark = watermark ?? WatermarkSettings(),
+       collage = collage ?? CollageSettings();
 
+  ComposeMode mode;
   String cameraId;
   double cameraScale;
   bool showTitle;
@@ -54,8 +286,11 @@ class StyleSettings {
   ScreenFitMode screenFit;
   bool screenGlare;
   Color topColor;
+  WatermarkSettings watermark;
+  CollageSettings collage;
 
   StyleSettings clone() => StyleSettings(
+    mode: mode,
     cameraId: cameraId,
     cameraScale: cameraScale,
     showTitle: showTitle,
@@ -64,9 +299,12 @@ class StyleSettings {
     screenFit: screenFit,
     screenGlare: screenGlare,
     topColor: topColor,
+    watermark: watermark.clone(),
+    collage: collage.clone(),
   );
 
   void copyFrom(StyleSettings other) {
+    mode = other.mode;
     cameraId = other.cameraId;
     cameraScale = other.cameraScale;
     showTitle = other.showTitle;
@@ -75,12 +313,16 @@ class StyleSettings {
     screenFit = other.screenFit;
     screenGlare = other.screenGlare;
     topColor = other.topColor;
+    watermark.copyFrom(other.watermark);
+    collage.copyFrom(other.collage);
   }
 
   void clamp() {
     cameraScale = cameraScale.clamp(0.34, 0.72);
     if (title.length > 80) title = title.substring(0, 80);
     if (subtitle.length > 120) subtitle = subtitle.substring(0, 120);
+    watermark.clamp();
+    collage.clamp();
   }
 
   String resolvedTitle(CameraTemplate template) {
@@ -95,12 +337,14 @@ class PhotoItem {
     required this.name,
     required this.image,
     required this.style,
+    this.exif = PhotoExif.empty,
   });
 
   final String path;
   final String name;
   final ui.Image image;
   StyleSettings style;
+  PhotoExif exif;
   bool exportSelected = true;
   bool managed = false;
 
@@ -116,7 +360,7 @@ class ExportOptions {
     this.scope = ExportScope.current,
     this.width = 2160,
     this.format = ExportFormat.jpg,
-    this.quality = 100,
+    this.quality = 90,
     this.folder = '',
   });
 
@@ -166,6 +410,7 @@ class ExportResult {
     this.errors = const [],
     this.gallerySaved = 0,
     this.notice,
+    this.cancelled = false,
   });
 
   final List<String> files;
@@ -173,6 +418,7 @@ class ExportResult {
   final List<String> errors;
   final int gallerySaved;
   final String? notice;
+  final bool cancelled;
 
-  bool get success => files.isNotEmpty && errors.isEmpty;
+  bool get success => !cancelled && files.isNotEmpty && errors.isEmpty;
 }

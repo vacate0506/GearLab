@@ -338,8 +338,8 @@ abstract final class GlSize {
   static const double inspectorLarge = 368;
   static const double inspectorMedium = 320;
   static const double mediumStrip = 118;
-  static const double cameraCard = 74;
-  static const double cameraStrip = 104;
+  static const double cameraCard = 108;
+  static const double cameraStrip = 110;
   static const double libraryRow = 64;
   static const double photoStripCard = 64;
   static const double posterMin = 220;

@@ -13,6 +13,10 @@ import 'app_platform.dart';
 /// Android implementation. Export files are staged in the app cache and then
 /// copied into the system gallery album `GearLab`.
 class AndroidAppPlatform implements AppPlatform {
+  static const MethodChannel _platformChannel = MethodChannel(
+    'gearlab/platform',
+  );
+
   @override
   bool get isAndroid => true;
 
@@ -27,6 +31,9 @@ class AndroidAppPlatform implements AppPlatform {
 
   @override
   bool get supportsDrop => false;
+
+  @override
+  bool get supportsOpenFolder => false;
 
   @override
   Future<String> appDataDirectory() async {
@@ -82,12 +89,20 @@ class AndroidAppPlatform implements AppPlatform {
   }
 
   @override
+  Future<String?> pickExportFolder({
+    String? initialDirectory,
+    String? dialogTitle,
+  }) async => null;
+
+  @override
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}
 
   @override
   Future<int> saveToGallery(String path) async {
     try {
-      await Gal.putImage(path, album: 'GearLab');
+      await Gal.putImage(path, album: 'GearLab').timeout(
+        const Duration(seconds: 20),
+      );
       return 1;
     } catch (_) {
       return 0;
@@ -109,6 +124,9 @@ class AndroidAppPlatform implements AppPlatform {
       ),
     );
   }
+
+  @override
+  Future<bool> openFolder(String path) async => false;
 
   @override
   Future<void> applyWindowAppearance({required bool dark}) async {}
@@ -139,5 +157,41 @@ class AndroidAppPlatform implements AppPlatform {
         systemNavigationBarContrastEnforced: false,
       ),
     );
+  }
+
+  @override
+  Future<bool> encodeRgbaToJpgFile({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required int quality,
+    required String path,
+  }) async {
+    final File rawFile = File('$path.rgba.tmp');
+    try {
+      await rawFile.parent.create(recursive: true);
+      await rawFile.writeAsBytes(rgba, flush: false);
+      final bool? ok = await _platformChannel
+          .invokeMethod<bool>(
+            'encodeJpgFromRawFile',
+            <String, Object>{
+              'rawPath': rawFile.path,
+              'width': width,
+              'height': height,
+              'quality': quality,
+              'path': path,
+            },
+          )
+          .timeout(const Duration(seconds: 30), onTimeout: () => false);
+      return ok == true;
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        if (await rawFile.exists()) await rawFile.delete();
+      } catch (_) {
+        // Best-effort temp cleanup.
+      }
+    }
   }
 }

@@ -67,21 +67,31 @@ class _GearLabAppState extends State<GearLabApp> with WidgetsBindingObserver {
 
     _applyChrome(brightness: brightness, touch: touch);
 
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'GearLab',
-      theme: theme,
-      darkTheme: theme,
-      themeMode: ThemeMode.system,
-      locale: locale,
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-        AppLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      onGenerateTitle: (BuildContext context) =>
-          AppLocalizations.of(context).appTitle,
-      home: EditorPage(controller: widget.controller),
+    // Work around a Flutter 3.50 Windows engine crash in
+    // AccessibilityBridge::CommitUpdates (flutter_windows.dll+0x3cf16) where
+    // reparented/recycled child semantics nodes (during multi-photo import,
+    // collage switching, or dialog transitions) dereference a null parent.
+    // Excluding semantics on Windows keeps the root node childless so the
+    // crashing engine loop is never entered, without affecting rendering,
+    // keyboard/IME input, mouse interaction, or tooltips.
+    return ExcludeSemantics(
+      excluding: widget.controller.platform.isWindows,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'GearLab',
+        theme: theme,
+        darkTheme: theme,
+        themeMode: ThemeMode.system,
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        onGenerateTitle: (BuildContext context) =>
+            AppLocalizations.of(context).appTitle,
+        home: EditorPage(controller: widget.controller),
+      ),
     );
   }
 
