@@ -389,6 +389,8 @@ void paintCollage({
   required CollagePlan plan,
   required CollageSettings settings,
   required List<ui.Image> photos,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) {
   final Rect bounds = Offset.zero & plan.size;
   canvas.save();
@@ -412,6 +414,8 @@ void paintCollage({
           fontWeight: FontWeight.w500,
           letterSpacing: fontSize * 0.03,
           height: 1.2,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -446,7 +450,13 @@ void paintCollage({
       canvas.drawRect(cell.rect, Paint()..color = muted.withValues(alpha: 0.14));
     }
     if (cell.badgeLabel != null) {
-      _paintBadge(canvas, cell.rect, cell.badgeLabel!);
+      _paintBadge(
+        canvas,
+        cell.rect,
+        cell.badgeLabel!,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      );
     }
     canvas.restore();
 
@@ -461,6 +471,8 @@ void paintCollage({
             fontWeight: FontWeight.w500,
             letterSpacing: numSize * 0.08,
             fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -476,7 +488,13 @@ void paintCollage({
   canvas.restore();
 }
 
-void _paintBadge(Canvas canvas, Rect rect, String label) {
+void _paintBadge(
+  Canvas canvas,
+  Rect rect,
+  String label, {
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
   final double fontSize = (math.min(rect.width, rect.height) * 0.068).clamp(
     6.5,
     46.0,
@@ -489,6 +507,8 @@ void _paintBadge(Canvas canvas, Rect rect, String label) {
         fontSize: fontSize,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
       ),
     ),
     textDirection: TextDirection.ltr,
@@ -526,6 +546,8 @@ Future<ui.Image> renderCollage({
   required CollagePlan plan,
   required CollageSettings settings,
   required List<ui.Image> photos,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) async {
   final ui.PictureRecorder recorder = ui.PictureRecorder();
   final Canvas canvas = Canvas(recorder, Offset.zero & plan.size);
@@ -534,6 +556,8 @@ Future<ui.Image> renderCollage({
     plan: plan,
     settings: settings,
     photos: photos,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
   );
   final ui.Picture picture = recorder.endRecording();
   try {

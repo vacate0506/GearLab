@@ -46,8 +46,10 @@ void paintPoster(
   StyleSettings style,
   CameraTemplate template,
   ui.Image? camera,
-  ui.Image? photo,
-) {
+  ui.Image? photo, {
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
   final double w = plan.width;
   final double band = plan.band;
   final Color background = style.topColor;
@@ -71,6 +73,8 @@ void paintPoster(
         height: 1.05,
         fontWeight: FontWeight.w700,
         letterSpacing: -w * 0.00035,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
       ),
     ),
     maxLines: 1,
@@ -87,6 +91,8 @@ void paintPoster(
         height: 1.0,
         fontWeight: FontWeight.w500,
         letterSpacing: w * 0.0025,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
       ),
     ),
     maxLines: 1,
@@ -288,10 +294,21 @@ Future<ui.Image> renderPoster({
   required CameraTemplate template,
   required ui.Image? camera,
   required ui.Image? photo,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) async {
   final ui.PictureRecorder recorder = ui.PictureRecorder();
   final Canvas canvas = Canvas(recorder);
-  paintPoster(canvas, plan, style, template, camera, photo);
+  paintPoster(
+    canvas,
+    plan,
+    style,
+    template,
+    camera,
+    photo,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+  );
   final ui.Picture picture = recorder.endRecording();
   try {
     return await picture.toImage(
