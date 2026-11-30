@@ -251,6 +251,8 @@ void paintWatermark({
   required CameraTemplate fallbackTemplate,
   required ui.Image? photo,
   ui.Image? preblurredBackdrop,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) {
   final Rect bounds = Offset.zero & plan.size;
   canvas.save();
@@ -385,6 +387,8 @@ void paintWatermark({
           italic: settings.italic,
           letterSpacing: isFirst ? primarySize * 0.015 : secondarySize * 0.045,
           maxWidth: maxTextWidth,
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
         ),
       );
     }
@@ -417,6 +421,8 @@ TextPainter _buildLinePainter({
   required bool italic,
   required double letterSpacing,
   required double maxWidth,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) {
   final TextPainter painter = TextPainter(
     text: TextSpan(
@@ -429,6 +435,8 @@ TextPainter _buildLinePainter({
         letterSpacing: letterSpacing,
         height: 1.24,
         fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
       ),
     ),
     textDirection: TextDirection.ltr,
@@ -493,6 +501,8 @@ Future<ui.Image> renderWatermark({
   required PhotoExif exif,
   required CameraTemplate fallbackTemplate,
   required ui.Image photo,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
 }) async {
   ui.Image? blurredBackdrop;
   if (settings.bgStyle == WatermarkBgStyle.blur) {
@@ -513,6 +523,8 @@ Future<ui.Image> renderWatermark({
       fallbackTemplate: fallbackTemplate,
       photo: photo,
       preblurredBackdrop: blurredBackdrop,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
     );
     final ui.Picture picture = recorder.endRecording();
     try {
