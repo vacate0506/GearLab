@@ -2273,6 +2273,7 @@ class _PosterStageState extends State<_PosterStage> {
               child: ValueListenableBuilder<int>(
                 valueListenable: CameraCatalog.revision,
                 builder: (BuildContext context, int _, Widget? child) {
+                  final TextStyle defaultText = DefaultTextStyle.of(context).style;
                   return CustomPaint(
                     painter: switch (mode) {
                       ComposeMode.watermark => WatermarkPainter(
@@ -2280,10 +2281,14 @@ class _PosterStageState extends State<_PosterStage> {
                         exif: photo.exif,
                         fallbackTemplate: widget.controller.template,
                         photo: photo.image,
+                        fontFamily: defaultText.fontFamily,
+                        fontFamilyFallback: defaultText.fontFamilyFallback,
                       ),
                       ComposeMode.collage => CollagePainter(
                         settings: style.collage,
                         photos: collageImages,
+                        fontFamily: defaultText.fontFamily,
+                        fontFamilyFallback: defaultText.fontFamilyFallback,
                       ),
                       ComposeMode.camera => PosterPainter(
                         style: style,
@@ -2291,6 +2296,8 @@ class _PosterStageState extends State<_PosterStage> {
                         photo: photo.image,
                         camera: CameraCatalog
                             .images[widget.controller.template.id],
+                        fontFamily: defaultText.fontFamily,
+                        fontFamilyFallback: defaultText.fontFamilyFallback,
                       ),
                     },
                   );

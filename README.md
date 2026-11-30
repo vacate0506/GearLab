@@ -16,6 +16,30 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows** �
 
 ---
 
+## 软件界面预览
+
+### Windows 桌面端（三栏工作台）
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/examples/ui-windows-camera.jpg" alt="Windows 机身模式界面" /><br /><sub><b>机身模式</b>（横图 + Nikon Z5II）</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-windows-watermark.jpg" alt="Windows 水印模式界面" /><br /><sub><b>水印模式</b>（毛玻璃模糊 + EXIF 字段排序）</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-windows-collage.jpg" alt="Windows 拼图模式界面" /><br /><sub><b>拼图模式</b>（九宫格 + 左侧拖拽调序）</sub></td>
+  </tr>
+</table>
+
+### Android 移动端（全屏舞台 + 底部抽屉）
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/examples/ui-android-camera.jpg" alt="Android 机身模式界面" /><br /><sub><b>机身模式</b>（横图 + Leica M6 胶片）</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-android-watermark.jpg" alt="Android 水印模式界面" /><br /><sub><b>水印模式</b>（竖图毛玻璃 + 背景抽屉）</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-android-collage.jpg" alt="Android 拼图模式界面" /><br /><sub><b>拼图模式</b>（九宫格 + 底部横滑拖拽条）</sub></td>
+  </tr>
+</table>
+
+---
+
 ## 作品示例
 
 ### 1. 机身排版（数码背部 + 胶片正面）
@@ -129,7 +153,7 @@ flutter build apk --release
 GearLab/
   flutter_app/          Flutter 双端源码、48 款相机模板（40 数码 + 8 胶片）、水印/拼图与测试
   scripts/              一键打包脚本 (package.ps1)
-  docs/examples/        示例作品图与 48 款机身阵容图
+  docs/examples/        双端界面截图、示例作品图与 48 款机身阵容图
   dist/                 构建产物（Windows ZIP、Android APK、SHA256SUMS.txt）
   README.md
   LICENSES.md

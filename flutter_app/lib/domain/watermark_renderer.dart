@@ -557,12 +557,16 @@ class WatermarkPainter extends CustomPainter {
     required this.exif,
     required this.fallbackTemplate,
     required this.photo,
+    this.fontFamily,
+    this.fontFamilyFallback,
   });
 
   final WatermarkSettings settings;
   final PhotoExif exif;
   final CameraTemplate fallbackTemplate;
   final ui.Image? photo;
+  final String? fontFamily;
+  final List<String>? fontFamilyFallback;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -587,6 +591,8 @@ class WatermarkPainter extends CustomPainter {
       exif: exif,
       fallbackTemplate: fallbackTemplate,
       photo: photo,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
     );
   }
 

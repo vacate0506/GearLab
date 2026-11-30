@@ -571,10 +571,17 @@ Future<ui.Image> renderCollage({
 }
 
 class CollagePainter extends CustomPainter {
-  CollagePainter({required this.settings, required this.photos});
+  CollagePainter({
+    required this.settings,
+    required this.photos,
+    this.fontFamily,
+    this.fontFamilyFallback,
+  });
 
   final CollageSettings settings;
   final List<ui.Image> photos;
+  final String? fontFamily;
+  final List<String>? fontFamilyFallback;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -591,6 +598,8 @@ class CollagePainter extends CustomPainter {
       plan: plan,
       settings: settings,
       photos: photos,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
     );
   }
 

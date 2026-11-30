@@ -326,18 +326,31 @@ class PosterPainter extends CustomPainter {
     required this.template,
     required this.photo,
     required this.camera,
+    this.fontFamily,
+    this.fontFamilyFallback,
   });
 
   final StyleSettings style;
   final CameraTemplate template;
   final ui.Image? photo;
   final ui.Image? camera;
+  final String? fontFamily;
+  final List<String>? fontFamilyFallback;
 
   @override
   void paint(Canvas canvas, Size size) {
     final double aspect = photo == null ? 1.5 : photo!.width / photo!.height;
     final PosterPlan plan = PosterPlan.forWidth(size.width, aspect);
-    paintPoster(canvas, plan, style, template, camera, photo);
+    paintPoster(
+      canvas,
+      plan,
+      style,
+      template,
+      camera,
+      photo,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
   }
 
   @override
