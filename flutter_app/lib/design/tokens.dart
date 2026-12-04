@@ -68,60 +68,60 @@ class GlPalette extends ThemeExtension<GlPalette> {
 
   static const GlPalette light = GlPalette(
     brightness: Brightness.light,
-    canvas: Color(0xFFEAE5D8),
-    surface: Color(0xFFF2EEE4),
-    raised: Color(0xFFFBF8F0),
-    sunken: Color(0xFFE5DED0),
-    line: Color(0xFFD6CFC0),
-    lineSoft: Color(0xFFE2DBCC),
-    lineStrong: Color(0xFF8B8476),
-    ink: Color(0xFF171411),
-    ink2: Color(0xFF4F4A42),
-    ink3: Color(0xFF6F695E),
-    accent: Color(0xFFE24A10),
-    accentHover: Color(0xFFD0420C),
-    accentPressed: Color(0xFFB93B0A),
-    accentSoft: Color(0xFFF9E1D4),
-    accentText: Color(0xFFB9400F),
-    onAccent: Color(0xFF190B04),
-    focus: Color(0xFFB9400F),
-    stage: Color(0xFFE4DED0),
+    canvas: Color(0xFFEFECE6),
+    surface: Color(0xFFF6F4EF),
+    raised: Color(0xFFFCFBF8),
+    sunken: Color(0xFFEAE6DD),
+    line: Color(0xFFDDD8CE),
+    lineSoft: Color(0xFFE7E3DA),
+    lineStrong: Color(0xFF837E73),
+    ink: Color(0xFF171513),
+    ink2: Color(0xFF4E4A43),
+    ink3: Color(0xFF6B665D),
+    accent: Color(0xFFC93E0A),
+    accentHover: Color(0xFFB53608),
+    accentPressed: Color(0xFF9E2E06),
+    accentSoft: Color(0xFFF7E7DF),
+    accentText: Color(0xFFA83308),
+    onAccent: Color(0xFFFFFFFF),
+    focus: Color(0xFFB53608),
+    stage: Color(0xFFEBE7DF),
     danger: Color(0xFFB3261E),
     dangerInk: Color(0xFFFFFFFF),
     success: Color(0xFF1F7A5A),
     warning: Color(0xFF9A6210),
-    brand: Color(0xFFFF5A1F),
+    brand: Color(0xFFD94A14),
     scrim: Color(0x990B0907),
-    shadow: Color(0x2E120D08),
+    shadow: Color(0x1F120D08),
   );
 
   static const GlPalette dark = GlPalette(
     brightness: Brightness.dark,
-    canvas: Color(0xFF0B0C0D),
-    surface: Color(0xFF101214),
-    raised: Color(0xFF191C1F),
-    sunken: Color(0xFF070808),
-    line: Color(0xFF282C30),
-    lineSoft: Color(0xFF1E2226),
-    lineStrong: Color(0xFF737A83),
-    ink: Color(0xFFF4F1EA),
-    ink2: Color(0xFFCFCBC2),
-    ink3: Color(0xFF9EA29B),
-    accent: Color(0xFFFF6A3D),
-    accentHover: Color(0xFFFF815A),
-    accentPressed: Color(0xFFE8551F),
-    accentSoft: Color(0xFF3A211A),
-    accentText: Color(0xFFFF9A78),
-    onAccent: Color(0xFF1A0A04),
-    focus: Color(0xFFFFB59C),
-    stage: Color(0xFF060707),
+    canvas: Color(0xFF0E0E10),
+    surface: Color(0xFF141416),
+    raised: Color(0xFF1C1C1F),
+    sunken: Color(0xFF0A0A0C),
+    line: Color(0xFF28282C),
+    lineSoft: Color(0xFF1F1F23),
+    lineStrong: Color(0xFF76767D),
+    ink: Color(0xFFF2F0EC),
+    ink2: Color(0xFFC7C5C0),
+    ink3: Color(0xFF999792),
+    accent: Color(0xFFF06438),
+    accentHover: Color(0xFFFF784E),
+    accentPressed: Color(0xFFDC5228),
+    accentSoft: Color(0xFF2E1D18),
+    accentText: Color(0xFFFF9470),
+    onAccent: Color(0xFF140A06),
+    focus: Color(0xFFFFAA8C),
+    stage: Color(0xFF09090B),
     danger: Color(0xFFE9A29A),
     dangerInk: Color(0xFF1A0A04),
     success: Color(0xFF7BC8A4),
     warning: Color(0xFFE7BE78),
-    brand: Color(0xFFFF6A3D),
+    brand: Color(0xFFF06438),
     scrim: Color(0xB3000000),
-    shadow: Color(0x80000000),
+    shadow: Color(0x66000000),
   );
 
   @override
@@ -226,34 +226,31 @@ abstract final class GlType {
   static const TextStyle display = TextStyle(
     fontSize: 28,
     height: 1.22,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.3,
   );
   static const TextStyle title = TextStyle(
     fontSize: 22,
     height: 1.28,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     letterSpacing: -0.2,
   );
   static const TextStyle heading = TextStyle(
     fontSize: 17,
     height: 1.41,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.1,
   );
   /// Pane titles are the only level above the section rhythm on the editor
-  /// screen; they need more weight than [section] to structure three columns.
+  /// screen; they use size and crisp medium-semibold weight to structure panes.
   static const TextStyle paneTitle = TextStyle(
-    fontSize: 15,
-    height: 1.33,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.1,
+    fontSize: 14,
+    height: 1.35,
+    fontWeight: FontWeight.w600,
   );
   static const TextStyle section = TextStyle(
     fontSize: 13,
     height: 1.38,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.2,
   );
   static const TextStyle body = TextStyle(fontSize: 13, height: 1.54);
   static const TextStyle bodyStrong = TextStyle(
@@ -271,30 +268,30 @@ abstract final class GlType {
     fontSize: 10,
     height: 1.4,
     fontWeight: FontWeight.w500,
-    letterSpacing: 0.4,
+    letterSpacing: 0.2,
   );
   static const TextStyle button = TextStyle(
     fontSize: 13,
     height: 1.38,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w500,
   );
   static const TextStyle numeric = TextStyle(
     fontSize: 12,
     height: 1.33,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w500,
     fontFeatures: <FontFeature>[tabular],
   );
   static const TextStyle numericLarge = TextStyle(
     fontSize: 15,
     height: 1.3,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     fontFeatures: <FontFeature>[tabular],
   );
   static const TextStyle wordmark = TextStyle(
     fontSize: 15,
     height: 1.3,
-    fontWeight: FontWeight.w700,
-    letterSpacing: 2.4,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 1.8,
   );
 }
 
@@ -311,18 +308,22 @@ abstract final class GlSpace {
 }
 
 abstract final class GlRadius {
-  static const double xs = 2;
-  static const double sm = 4;
-  static const double md = 6;
-  static const double lg = 8;
-  static const double xl = 12;
+  static const double xs = 4;
+  static const double sm = 6;
+  static const double md = 8;
+  static const double lg = 12;
+  static const double xl = 16;
   static const double pill = 999;
 }
 
 abstract final class GlDuration {
-  static const Duration fast = Duration(milliseconds: 120);
+  static const Duration fast = Duration(milliseconds: 140);
   static const Duration normal = Duration(milliseconds: 180);
   static const Duration slow = Duration(milliseconds: 240);
+}
+
+abstract final class GlCurve {
+  static const Curve standard = Cubic(0.22, 1, 0.36, 1);
 }
 
 abstract final class GlSize {

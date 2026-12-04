@@ -19,11 +19,11 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # Version format: <major>.<minor>.<patch>+<buildNumber>.
 # - Windows uses the semantic version (build-name) for file/product version.
 # - Android uses build-name as versionName and build-number as versionCode.
-#   Always increment buildNumber monotonically (e.g. +3 -> +4) on each release
+#   Always increment buildNumber monotonically (e.g. +4 -> +5) on each release
 #   so Android allows in-place upgrades over previously installed builds.
 # - scripts/package.ps1 reads this line as the single source of truth and
 #   injects APP_VERSION via --dart-define during release builds.
-version: 1.1.3+3
+version: 1.1.4+4
 
 environment:
   sdk: ^3.14.0

@@ -47,11 +47,13 @@ class CollageSectionContent extends StatelessWidget {
         return _CollageTemplateSection(
           controller: controller,
           padding: padding,
+          showHeader: !compact,
         );
       case 1:
         return _CollageLayoutSection(
           controller: controller,
           padding: padding,
+          showHeader: !compact,
         );
       default:
         return _CollageStyleSection(
@@ -59,6 +61,7 @@ class CollageSectionContent extends StatelessWidget {
           headerController: headerController,
           headerFocus: headerFocus,
           padding: padding,
+          showHeader: !compact,
         );
     }
   }
@@ -68,10 +71,12 @@ class _CollageTemplateSection extends StatelessWidget {
   const _CollageTemplateSection({
     required this.controller,
     required this.padding,
+    required this.showHeader,
   });
 
   final GearLabController controller;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +85,7 @@ class _CollageTemplateSection extends StatelessWidget {
     return GlSection(
       title: l10n.collageSectionTemplate,
       padding: padding,
+      showHeader: showHeader,
       trailing: Text(
         l10n.collageSelectedCount(controller.collagePhotos.length),
         style: GlType.caption.copyWith(color: context.gl.ink3),
@@ -140,6 +146,7 @@ class _TemplateCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(GlRadius.md),
       child: AnimatedContainer(
         duration: GlDuration.fast,
+        curve: GlCurve.standard,
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         decoration: BoxDecoration(
           color: selected ? p.accentSoft : p.raised,
@@ -275,10 +282,12 @@ class _CollageLayoutSection extends StatelessWidget {
   const _CollageLayoutSection({
     required this.controller,
     required this.padding,
+    required this.showHeader,
   });
 
   final GearLabController controller;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -291,6 +300,7 @@ class _CollageLayoutSection extends StatelessWidget {
     return GlSection(
       title: l10n.collageSectionLayout,
       padding: padding,
+      showHeader: showHeader,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -364,12 +374,14 @@ class _CollageStyleSection extends StatelessWidget {
     required this.headerController,
     required this.headerFocus,
     required this.padding,
+    required this.showHeader,
   });
 
   final GearLabController controller;
   final TextEditingController headerController;
   final FocusNode headerFocus;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -383,6 +395,7 @@ class _CollageStyleSection extends StatelessWidget {
     return GlSection(
       title: l10n.collageSectionStyle,
       padding: padding,
+      showHeader: showHeader,
       trailing: InkWell(
         onTap: () => _pickColor(context),
         borderRadius: BorderRadius.circular(GlRadius.sm),
@@ -490,20 +503,21 @@ class _CollagePill extends StatelessWidget {
     final GlPalette p = context.gl;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(GlRadius.pill),
+      borderRadius: BorderRadius.circular(GlRadius.sm),
       child: AnimatedContainer(
         duration: GlDuration.fast,
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        curve: GlCurve.standard,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: selected ? p.accentSoft : p.raised,
-          borderRadius: BorderRadius.circular(GlRadius.pill),
-          border: Border.all(color: selected ? p.accent : p.line),
+          color: selected ? p.ink : p.raised,
+          borderRadius: BorderRadius.circular(GlRadius.sm),
+          border: Border.all(color: selected ? p.ink : p.line),
         ),
         child: Text(
           label,
           style: GlType.caption.copyWith(
-            color: selected ? p.accent : p.ink2,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? p.surface : p.ink2,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),

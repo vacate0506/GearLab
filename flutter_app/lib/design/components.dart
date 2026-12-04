@@ -47,7 +47,10 @@ class GlButton extends StatelessWidget {
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
-        if (icon != null || busy) ...<Widget>[iconWidget, const SizedBox(width: 6)],
+        if (icon != null || busy) ...<Widget>[
+          iconWidget,
+          const SizedBox(width: GlSpace.sm),
+        ],
         Flexible(
           child: Text(
             label,
@@ -194,8 +197,6 @@ class GlPaneHeader extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          Container(width: 4, height: 4, color: p.accent),
-          const SizedBox(width: 6),
           Text(title, style: GlType.paneTitle.copyWith(color: p.ink)),
           if (subtitle != null) ...<Widget>[
             const SizedBox(width: 8),
@@ -231,6 +232,7 @@ class GlSection extends StatelessWidget {
     this.trailing,
     this.subtitle,
     this.padding,
+    this.showHeader = true,
   });
 
   final String title;
@@ -238,6 +240,7 @@ class GlSection extends StatelessWidget {
   final Widget? trailing;
   final Widget child;
   final EdgeInsetsGeometry? padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -247,33 +250,43 @@ class GlSection extends StatelessWidget {
       padding:
           padding ??
           EdgeInsets.fromLTRB(d.panePadding, GlSpace.lg, d.panePadding, GlSpace.lg),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: p.line)),
-      ),
+      decoration: showHeader
+          ? BoxDecoration(
+              border: Border(top: BorderSide(color: p.lineSoft)),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(width: 2, height: 12, color: p.ink2),
-              const SizedBox(width: 7),
-              Text(title, style: GlType.section.copyWith(color: p.ink)),
-              if (subtitle != null) ...<Widget>[
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    subtitle!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GlType.caption.copyWith(color: p.ink3),
+          if (showHeader) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Text(title, style: GlType.section.copyWith(color: p.ink)),
+                if (subtitle != null) ...<Widget>[
+                  const SizedBox(width: GlSpace.sm),
+                  Flexible(
+                    child: Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GlType.caption.copyWith(color: p.ink3),
+                    ),
                   ),
-                ),
+                ],
+                const Spacer(),
+                ?trailing,
               ],
-              const Spacer(),
-              ?trailing,
-            ],
-          ),
-          const SizedBox(height: GlSpace.md),
+            ),
+            const SizedBox(height: GlSpace.md),
+          ] else if (trailing != null) ...<Widget>[
+            Row(
+              children: <Widget>[
+                const Spacer(),
+                trailing!,
+              ],
+            ),
+            const SizedBox(height: GlSpace.sm),
+          ],
           child,
         ],
       ),
@@ -309,11 +322,11 @@ class GlField extends StatelessWidget {
               ?trailing,
             ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: GlSpace.xs),
         ],
         child,
         if (supporting != null) ...<Widget>[
-          const SizedBox(height: 5),
+          const SizedBox(height: GlSpace.xs),
           Text(supporting!, style: GlType.caption.copyWith(color: p.ink3)),
         ],
       ],
@@ -412,14 +425,15 @@ class GlSegmentedControl<T> extends StatelessWidget {
           borderRadius: BorderRadius.circular(GlRadius.sm),
           child: AnimatedContainer(
             duration: GlDuration.fast,
+            curve: GlCurve.standard,
             width: expand ? double.infinity : null,
-            height: 30,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: GlSpace.sm),
             decoration: BoxDecoration(
               color: selected ? p.raised : Colors.transparent,
               borderRadius: BorderRadius.circular(GlRadius.sm),
               border: Border.all(
-                color: selected ? p.lineStrong : Colors.transparent,
+                color: selected ? p.line : Colors.transparent,
               ),
             ),
             child: Row(
@@ -459,7 +473,7 @@ class GlSegmentedControl<T> extends StatelessWidget {
     );
     return Container(
       height: 32,
-      padding: const EdgeInsets.all(1),
+      padding: const EdgeInsets.all(GlSpace.xxs),
       decoration: BoxDecoration(
         color: p.sunken,
         borderRadius: BorderRadius.circular(GlRadius.md),
@@ -554,25 +568,39 @@ class GlSliderRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (label.isNotEmpty)
+          Row(
+            children: <Widget>[
+              Text(label, style: GlType.label.copyWith(color: p.ink2)),
+              const Spacer(),
+              Text(
+                valueLabel ?? value.toStringAsFixed(2),
+                style: GlType.numeric.copyWith(color: p.ink),
+              ),
+            ],
+          ),
         Row(
           children: <Widget>[
-            Text(label, style: GlType.label.copyWith(color: p.ink2)),
-            const Spacer(),
-            Text(
-              valueLabel ?? value.toStringAsFixed(2),
-              style: GlType.numeric.copyWith(color: p.ink),
+            Expanded(
+              child: SizedBox(
+                height: 28,
+                child: Slider(
+                  value: value.clamp(min, max),
+                  min: min,
+                  max: max,
+                  divisions: divisions,
+                  onChanged: onChanged,
+                ),
+              ),
             ),
+            if (label.isEmpty) ...<Widget>[
+              const SizedBox(width: GlSpace.sm),
+              Text(
+                valueLabel ?? value.toStringAsFixed(2),
+                style: GlType.numeric.copyWith(color: p.ink2),
+              ),
+            ],
           ],
-        ),
-        SizedBox(
-          height: 26,
-          child: Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            divisions: divisions,
-            onChanged: onChanged,
-          ),
         ),
         if (supporting != null)
           Text(supporting!, style: GlType.caption.copyWith(color: p.ink3)),
@@ -813,6 +841,7 @@ class _GlCameraCardState extends State<GlCameraCard> {
             onTap: widget.onTap,
             child: AnimatedContainer(
               duration: GlDuration.fast,
+              curve: GlCurve.standard,
               width: widget.width,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(

@@ -518,8 +518,9 @@ class _StageArrowState extends State<_StageArrow> {
               onTap: widget.onPressed,
               child: AnimatedContainer(
                 duration: GlDuration.fast,
-                width: 34,
-                height: 34,
+                curve: GlCurve.standard,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
                   color: p.raised,
                   shape: BoxShape.circle,

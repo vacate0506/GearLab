@@ -311,21 +311,21 @@ class _AndroidBottomSheet extends StatelessWidget {
                     borderRadius: BorderRadius.circular(GlRadius.sm),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
+                        horizontal: GlSpace.sm,
+                        vertical: GlSpace.xs,
                       ),
                       decoration: BoxDecoration(
-                        color: controller.syncAll ? p.accentSoft : p.raised,
+                        color: controller.syncAll ? p.ink : p.raised,
                         borderRadius: BorderRadius.circular(GlRadius.sm),
                         border: Border.all(
-                          color: controller.syncAll ? p.accent : p.line,
+                          color: controller.syncAll ? p.ink : p.line,
                         ),
                       ),
                       child: Text(
                         l10n.syncAll,
                         style: GlType.caption.copyWith(
-                          color: controller.syncAll ? p.accentText : p.ink3,
-                          fontWeight: FontWeight.w600,
+                          color: controller.syncAll ? p.surface : p.ink3,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),

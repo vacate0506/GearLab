@@ -685,7 +685,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get githubStarPrompt =>
-      'If you enjoy GearLab, please support it with a Star on GitHub!';
+      'If you enjoy GearLab, consider starring it on GitHub';
 
   @override
   String get openGitHub => 'Open GitHub';

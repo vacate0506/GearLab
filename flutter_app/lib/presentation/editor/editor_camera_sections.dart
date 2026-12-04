@@ -38,6 +38,7 @@ class _SectionContent extends StatelessWidget {
         return _CameraSection(
           controller: controller,
           padding: padding,
+          showHeader: !compact,
         );
       case 1:
         return _TextSection(
@@ -47,22 +48,40 @@ class _SectionContent extends StatelessWidget {
           titleFocus: titleFocus,
           subtitleFocus: subtitleFocus,
           padding: padding,
+          showHeader: !compact,
         );
       case 2:
-        return _LayoutSection(controller: controller, padding: padding);
+        return _LayoutSection(
+          controller: controller,
+          padding: padding,
+          showHeader: !compact,
+        );
       case 3:
-        return _BackgroundSection(controller: controller, padding: padding);
+        return _BackgroundSection(
+          controller: controller,
+          padding: padding,
+          showHeader: !compact,
+        );
       default:
-        return _ScreenSection(controller: controller, padding: padding);
+        return _ScreenSection(
+          controller: controller,
+          padding: padding,
+          showHeader: !compact,
+        );
     }
   }
 }
 
 class _CameraSection extends StatelessWidget {
-  const _CameraSection({required this.controller, required this.padding});
+  const _CameraSection({
+    required this.controller,
+    required this.padding,
+    required this.showHeader,
+  });
 
   final GearLabController controller;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +89,7 @@ class _CameraSection extends StatelessWidget {
     return GlSection(
       title: l10n.sectionCamera,
       padding: padding,
+      showHeader: showHeader,
       trailing: TextButton(
         onPressed: () => showCameraPanel(context, controller),
         style: TextButton.styleFrom(
@@ -392,6 +412,7 @@ class _TextSection extends StatelessWidget {
     required this.titleFocus,
     required this.subtitleFocus,
     required this.padding,
+    required this.showHeader,
   });
 
   final GearLabController controller;
@@ -400,6 +421,7 @@ class _TextSection extends StatelessWidget {
   final FocusNode titleFocus;
   final FocusNode subtitleFocus;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -409,6 +431,7 @@ class _TextSection extends StatelessWidget {
     return GlSection(
       title: l10n.sectionText,
       padding: padding,
+      showHeader: showHeader,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -461,10 +484,15 @@ class _TextSection extends StatelessWidget {
 }
 
 class _LayoutSection extends StatelessWidget {
-  const _LayoutSection({required this.controller, required this.padding});
+  const _LayoutSection({
+    required this.controller,
+    required this.padding,
+    required this.showHeader,
+  });
 
   final GearLabController controller;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -473,6 +501,7 @@ class _LayoutSection extends StatelessWidget {
     return GlSection(
       title: l10n.sectionLayout,
       padding: padding,
+      showHeader: showHeader,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -496,10 +525,15 @@ class _LayoutSection extends StatelessWidget {
 }
 
 class _BackgroundSection extends StatelessWidget {
-  const _BackgroundSection({required this.controller, required this.padding});
+  const _BackgroundSection({
+    required this.controller,
+    required this.padding,
+    required this.showHeader,
+  });
 
   final GearLabController controller;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -509,6 +543,7 @@ class _BackgroundSection extends StatelessWidget {
     return GlSection(
       title: l10n.sectionBackground,
       padding: padding,
+      showHeader: showHeader,
       trailing: InkWell(
         onTap: () => _pickColor(context),
         borderRadius: BorderRadius.circular(GlRadius.sm),
@@ -582,10 +617,15 @@ class _BackgroundSection extends StatelessWidget {
 }
 
 class _ScreenSection extends StatelessWidget {
-  const _ScreenSection({required this.controller, required this.padding});
+  const _ScreenSection({
+    required this.controller,
+    required this.padding,
+    required this.showHeader,
+  });
 
   final GearLabController controller;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -594,6 +634,7 @@ class _ScreenSection extends StatelessWidget {
     return GlSection(
       title: l10n.sectionScreen,
       padding: padding,
+      showHeader: showHeader,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[

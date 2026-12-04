@@ -124,7 +124,7 @@ abstract final class GlTheme {
         Size(0, density.controlHeight),
       ),
       padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
-        EdgeInsets.symmetric(horizontal: 14),
+        EdgeInsets.symmetric(horizontal: GlSpace.lg),
       ),
       textStyle: WidgetStatePropertyAll<TextStyle>(GlType.button),
       shape: WidgetStatePropertyAll<OutlinedBorder>(
@@ -154,15 +154,19 @@ abstract final class GlTheme {
         Set<WidgetState> states,
       ) {
         final Color color = states.contains(WidgetState.disabled)
-            ? p.line
-            : (states.contains(WidgetState.focused) ? p.focus : p.lineStrong);
+            ? p.lineSoft
+            : (states.contains(WidgetState.focused)
+                  ? p.focus
+                  : (states.contains(WidgetState.hovered)
+                        ? p.lineStrong
+                        : p.line));
         return BorderSide(color: color, width: 1);
       }),
       minimumSize: WidgetStatePropertyAll<Size>(
         Size(0, density.controlHeight),
       ),
       padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
-        EdgeInsets.symmetric(horizontal: 14),
+        EdgeInsets.symmetric(horizontal: GlSpace.lg),
       ),
       textStyle: WidgetStatePropertyAll<TextStyle>(GlType.button),
       shape: WidgetStatePropertyAll<OutlinedBorder>(
@@ -291,19 +295,23 @@ abstract final class GlTheme {
         thumbColor: WidgetStateProperty.resolveWith<Color?>((
           Set<WidgetState> states,
         ) {
-          return states.contains(WidgetState.selected) ? p.raised : p.ink2;
+          if (states.contains(WidgetState.disabled)) return p.ink3;
+          return states.contains(WidgetState.selected) ? p.surface : p.raised;
         }),
         trackColor: WidgetStateProperty.resolveWith<Color?>((
           Set<WidgetState> states,
         ) {
           if (states.contains(WidgetState.disabled)) return p.sunken;
-          return states.contains(WidgetState.selected) ? p.accent : p.lineStrong;
+          return states.contains(WidgetState.selected) ? p.ink : p.line;
         }),
-        trackOutlineColor: const WidgetStatePropertyAll<Color>(
-          Colors.transparent,
-        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith<Color?>((
+          Set<WidgetState> states,
+        ) {
+          if (states.contains(WidgetState.selected)) return Colors.transparent;
+          return p.lineStrong.withValues(alpha: 0.45);
+        }),
         overlayColor: WidgetStatePropertyAll<Color>(
-          p.accent.withValues(alpha: 0.10),
+          p.ink.withValues(alpha: 0.08),
         ),
       ),
       dividerTheme: DividerThemeData(color: p.line, thickness: 1, space: 1),

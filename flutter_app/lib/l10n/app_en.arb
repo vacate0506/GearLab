@@ -210,7 +210,7 @@
   "updateDownload": "Download",
   "updateUpToDate": "You are up to date",
   "updateCheckFailed": "Update check failed. Visit GitHub releases.",
-  "githubStarPrompt": "If you enjoy GearLab, please support it with a Star on GitHub!",
+  "githubStarPrompt": "If you enjoy GearLab, consider starring it on GitHub",
   "openGitHub": "Open GitHub",
   "watermarkEditField": "Edit text",
   "watermarkResetExif": "Restore EXIF",

@@ -43,16 +43,19 @@ class WatermarkSectionContent extends StatelessWidget {
           customController: customController,
           customFocus: customFocus,
           padding: padding,
+          showHeader: !compact,
         );
       case 1:
         return _WatermarkBackdropSection(
           controller: controller,
           padding: padding,
+          showHeader: !compact,
         );
       default:
         return _WatermarkFrameSection(
           controller: controller,
           padding: padding,
+          showHeader: !compact,
         );
     }
   }
@@ -64,12 +67,14 @@ class _WatermarkTextSection extends StatefulWidget {
     required this.customController,
     required this.customFocus,
     required this.padding,
+    required this.showHeader,
   });
 
   final GearLabController controller;
   final TextEditingController customController;
   final FocusNode customFocus;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   State<_WatermarkTextSection> createState() => _WatermarkTextSectionState();
@@ -201,6 +206,7 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
     return GlSection(
       title: l10n.watermarkSectionText,
       padding: widget.padding,
+      showHeader: widget.showHeader,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -449,13 +455,16 @@ class _WatermarkFieldRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     return Container(
-      padding: const EdgeInsets.fromLTRB(9, 6, 6, 6),
+      padding: const EdgeInsets.fromLTRB(
+        GlSpace.md,
+        GlSpace.sm,
+        GlSpace.sm,
+        GlSpace.sm,
+      ),
       decoration: BoxDecoration(
         color: enabled ? p.raised : p.sunken,
         borderRadius: BorderRadius.circular(GlRadius.sm),
-        border: Border.all(
-          color: enabled ? p.accent.withValues(alpha: 0.35) : p.line,
-        ),
+        border: Border.all(color: enabled ? p.line : p.lineSoft),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -465,7 +474,7 @@ class _WatermarkFieldRow extends StatelessWidget {
               Expanded(
                 child: InkWell(
                   onTap: editable ? onToggleEdit : null,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(GlRadius.xs),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -479,48 +488,37 @@ class _WatermarkFieldRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: GlType.label.copyWith(
                                 color: enabled ? p.ink : p.ink3,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ),
                           if (rank > 0) ...<Widget>[
-                            const SizedBox(width: 5),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 0.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: p.accentSoft,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                '#$rank',
-                                style: GlType.micro.copyWith(
-                                  color: p.accentText,
-                                  fontSize: 10,
-                                  height: 1.2,
-                                ),
+                            const SizedBox(width: GlSpace.xs),
+                            Text(
+                              '#$rank',
+                              style: GlType.numeric.copyWith(
+                                color: p.ink3,
+                                fontSize: 11,
                               ),
                             ),
                           ],
                           if (editedBadge != null) ...<Widget>[
-                            const SizedBox(width: 4),
+                            const SizedBox(width: GlSpace.xs),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 0.5,
+                                horizontal: 5,
+                                vertical: 1,
                               ),
                               decoration: BoxDecoration(
                                 color: p.sunken,
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(color: p.lineStrong),
+                                borderRadius: BorderRadius.circular(GlRadius.xs),
+                                border: Border.all(color: p.line),
                               ),
                               child: Text(
                                 editedBadge!,
                                 style: GlType.micro.copyWith(
                                   color: p.ink2,
-                                  fontSize: 9.5,
+                                  fontSize: 10,
                                   height: 1.2,
                                 ),
                               ),
@@ -733,10 +731,12 @@ class _WatermarkBackdropSection extends StatelessWidget {
   const _WatermarkBackdropSection({
     required this.controller,
     required this.padding,
+    required this.showHeader,
   });
 
   final GearLabController controller;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -748,6 +748,7 @@ class _WatermarkBackdropSection extends StatelessWidget {
     return GlSection(
       title: l10n.watermarkSectionBackdrop,
       padding: padding,
+      showHeader: showHeader,
       trailing: isSolid
           ? InkWell(
               onTap: () => _pickColor(context),
@@ -824,8 +825,8 @@ class _WatermarkBackdropSection extends StatelessWidget {
           GlField(
             label: l10n.watermarkAspect,
             child: Wrap(
-              spacing: 5,
-              runSpacing: 5,
+              spacing: GlSpace.xs,
+              runSpacing: GlSpace.xs,
               children: WatermarkAspect.values.map((WatermarkAspect aspect) {
                 return _OptionPill(
                   label: _aspectLabel(l10n, aspect),
@@ -868,10 +869,12 @@ class _WatermarkFrameSection extends StatelessWidget {
   const _WatermarkFrameSection({
     required this.controller,
     required this.padding,
+    required this.showHeader,
   });
 
   final GearLabController controller;
   final EdgeInsets padding;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -881,6 +884,7 @@ class _WatermarkFrameSection extends StatelessWidget {
     return GlSection(
       title: l10n.watermarkSectionFrame,
       padding: padding,
+      showHeader: showHeader,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -951,22 +955,23 @@ class _OptionPill extends StatelessWidget {
     final GlPalette p = context.gl;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(GlRadius.pill),
+      borderRadius: BorderRadius.circular(GlRadius.sm),
       child: AnimatedContainer(
         duration: GlDuration.fast,
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        curve: GlCurve.standard,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: selected ? p.accentSoft : p.raised,
-          borderRadius: BorderRadius.circular(GlRadius.pill),
+          color: selected ? p.ink : p.raised,
+          borderRadius: BorderRadius.circular(GlRadius.sm),
           border: Border.all(
-            color: selected ? p.accent : p.line,
+            color: selected ? p.ink : p.line,
           ),
         ),
         child: Text(
           label,
           style: GlType.caption.copyWith(
-            color: selected ? p.accent : p.ink2,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? p.surface : p.ink2,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
@@ -992,16 +997,17 @@ class _TogglePill extends StatelessWidget {
     final GlPalette p = context.gl;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(GlRadius.md),
+      borderRadius: BorderRadius.circular(GlRadius.sm),
       child: AnimatedContainer(
         duration: GlDuration.fast,
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        curve: GlCurve.standard,
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: GlSpace.sm),
         decoration: BoxDecoration(
-          color: selected ? p.accentSoft : p.sunken,
-          borderRadius: BorderRadius.circular(GlRadius.md),
+          color: selected ? p.raised : p.sunken,
+          borderRadius: BorderRadius.circular(GlRadius.sm),
           border: Border.all(
-            color: selected ? p.accent : p.line,
+            color: selected ? p.ink : p.line,
           ),
         ),
         child: Row(
@@ -1009,14 +1015,14 @@ class _TogglePill extends StatelessWidget {
           children: <Widget>[
             Icon(
               icon,
-              size: 14,
-              color: selected ? p.accent : p.ink3,
+              size: 15,
+              color: selected ? p.ink : p.ink3,
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: GlSpace.xs),
             Text(
               label,
               style: GlType.label.copyWith(
-                color: selected ? p.accent : p.ink2,
+                color: selected ? p.ink : p.ink2,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               ),
             ),

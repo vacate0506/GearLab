@@ -18,7 +18,7 @@ void main() {
   });
 
   group('kAppVersion alignment', () {
-    test('matches flutter_app/pubspec.yaml version', () {
+    test('matches flutter_app/pubspec.yaml and Windows Runner.rc version', () {
       final File pubspec = File('pubspec.yaml');
       expect(pubspec.existsSync(), isTrue);
       final RegExpMatch? match = RegExp(
@@ -27,6 +27,15 @@ void main() {
       ).firstMatch(pubspec.readAsStringSync());
       expect(match, isNotNull);
       expect(kAppVersion, match!.group(1));
+
+      final File runnerRc = File('windows/runner/Runner.rc');
+      if (runnerRc.existsSync()) {
+        final RegExpMatch? rcMatch = RegExp(
+          r'#define\s+VERSION_AS_STRING\s+"([^"]+)"',
+        ).firstMatch(runnerRc.readAsStringSync());
+        expect(rcMatch, isNotNull);
+        expect(rcMatch!.group(1), kAppVersion);
+      }
     });
   });
 
