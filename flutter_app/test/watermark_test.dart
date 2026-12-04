@@ -506,7 +506,10 @@ void main() {
         expect(find.text('编号九宫格'), findsOneWidget);
         expect(find.text('黑底九宫格'), findsNothing);
         expect(find.text('左右对比'), findsOneWidget);
-        expect(find.text('导出拼图'), findsOneWidget);
+        expect(
+          find.text('导出拼图'),
+          vp.touch ? findsOneWidget : findsNWidgets(2),
+        );
 
         // Switch back to camera mode and test film camera category + hidden screen section
         await tester.tap(find.text('机身'));
@@ -988,6 +991,104 @@ void main() {
       } finally {
         photoA.dispose();
         photoB.dispose();
+      }
+    });
+
+    test('split-bar watermark resolves left/right slots and renders cleanly', () async {
+      final Uint8List jpg = _buildJpegWithExif(
+        width: 300,
+        height: 200,
+        make: 'NIKON CORPORATION',
+        model: 'NIKON Z 5_2',
+        lensModel: 'NIKKOR Z 35mm f/1.8 S',
+      );
+      final ui.Image photo = await _decodeUiImage(jpg);
+      try {
+        final PhotoExif exif = extractPhotoExif(jpg);
+        final CameraTemplate tpl = CameraCatalog.find('ricoh-gr4');
+        final WatermarkSettings wm = WatermarkSettings(
+          layout: WatermarkLayout.splitBar,
+          font: WatermarkFont.serif,
+          bgStyle: WatermarkBgStyle.solid,
+          bgColor: const Color(0xFFFFFFFF),
+          enabledFields: <WatermarkField>{
+            WatermarkField.model,
+            WatermarkField.params,
+            WatermarkField.lens,
+            WatermarkField.date,
+          },
+        );
+
+        final WatermarkSplitContent split = resolveWatermarkSplitContent(
+          settings: wm,
+          exif: exif,
+          fallbackTemplate: tpl,
+        );
+        expect(split.leftPrimary, 'Nikon ℤ 5 II');
+        expect(split.leftSecondary, '2026.11.30 15:37');
+        expect(split.rightPrimary, contains('35mm'));
+        expect(split.rightSecondary, 'NIKKOR Z 35mm f/1.8 S');
+
+        // Render split bar across each bundled font.
+        for (final WatermarkFont font in WatermarkFont.values) {
+          wm.font = font;
+          final int lineCount = resolveWatermarkEffectiveLineCount(
+            settings: wm,
+            exif: exif,
+            fallbackTemplate: tpl,
+          );
+          expect(lineCount, 2);
+          final WatermarkPlan plan = WatermarkPlan.compute(
+            outputWidth: 720,
+            photoAspect: photo.width / photo.height,
+            settings: wm,
+            lineCount: lineCount,
+          );
+          final ui.Image rendered = await renderWatermark(
+            plan: plan,
+            settings: wm,
+            exif: exif,
+            fallbackTemplate: tpl,
+            photo: photo,
+          );
+          try {
+            expect(rendered.width, 720);
+            expect(rendered.height, plan.canvasHeight.round());
+          } finally {
+            rendered.dispose();
+          }
+        }
+      } finally {
+        photo.dispose();
+      }
+    });
+
+    test('setWatermarkLayout(splitBar) and font selection persist cleanly', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_split_');
+      try {
+        final FakeAppPlatform fake = FakeAppPlatform(
+          isWindows: true,
+          dataDirectory: '${tmp.path}/data',
+          exportDirectory: '${tmp.path}/exports',
+        );
+        final GearLabController ctrl = GearLabController(fake);
+        await ctrl.initialize();
+        expect(ctrl.currentStyle.watermark.layout, WatermarkLayout.centered);
+
+        ctrl.setWatermarkLayout(WatermarkLayout.splitBar);
+        expect(ctrl.currentStyle.watermark.layout, WatermarkLayout.splitBar);
+
+        ctrl.setWatermarkFont(WatermarkFont.serif);
+        await ctrl.persistNow();
+        ctrl.dispose();
+
+        final GearLabController restored = GearLabController(fake);
+        await restored.initialize();
+        expect(restored.currentStyle.watermark.layout, WatermarkLayout.splitBar);
+        expect(restored.currentStyle.watermark.font, WatermarkFont.serif);
+        restored.dispose();
+      } finally {
+        tmp.deleteSync(recursive: true);
       }
     });
   });

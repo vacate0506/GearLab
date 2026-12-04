@@ -254,11 +254,16 @@ class ExportService {
           exif: job.photo.exif,
           fallbackTemplate: cameraTemplate,
         );
+        final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
+          settings: job.style.watermark,
+          exif: job.photo.exif,
+          fallbackTemplate: cameraTemplate,
+        );
         final WatermarkPlan probe = WatermarkPlan.compute(
           outputWidth: requestedWidth.toDouble(),
           photoAspect: sourceAspect,
           settings: job.style.watermark,
-          lineCount: lines.length,
+          lineCount: effectiveLineCount,
         );
         final double longest = math.max(probe.canvasWidth, probe.canvasHeight);
         final double safeWidth = longest > maxEdge
@@ -268,7 +273,7 @@ class ExportService {
           outputWidth: safeWidth,
           photoAspect: sourceAspect,
           settings: job.style.watermark,
-          lineCount: lines.length,
+          lineCount: effectiveLineCount,
         );
         rendered = await renderWatermark(
           plan: plan,
@@ -286,6 +291,7 @@ class ExportService {
           math.min(maxEdge, maxWidthForHeight),
         );
         final PosterPlan plan = PosterPlan.forWidth(targetWidth, sourceAspect);
+        CameraCatalog.pin(cameraTemplate.id);
         final ui.Image? cameraImage =
             CameraCatalog.images[cameraTemplate.id] ??
             await CameraCatalog.loadOne(cameraTemplate.id);
@@ -416,6 +422,15 @@ class ExportService {
     bool cancelled = false;
 
     final CollageSettings colSettings = settings.clone();
+    if (colSettings.template.isSlice) {
+      return _exportSocialSlice(
+        photo: items.first,
+        settings: colSettings,
+        options: options,
+        isCancelled: isCancelled,
+        onProgress: onProgress,
+      );
+    }
     final int requestedWidth = options.width > 0 ? options.width : 2160;
     final int jpgQuality = options.quality.clamp(60, 100);
     final double maxEdge = platform.isAndroid
@@ -483,10 +498,14 @@ class ExportService {
         settings: colSettings,
       );
 
+      final List<ui.Offset> cellAlignments = items
+          .map((PhotoItem item) => colSettings.cropAlignFor(item.path))
+          .toList(growable: false);
       ui.Image? rendered = await renderCollage(
         plan: plan,
         settings: colSettings,
         photos: images,
+        cellAlignments: cellAlignments,
       ).timeout(const Duration(seconds: 25));
       final int outW = rendered.width;
       final int outH = rendered.height;
@@ -580,6 +599,192 @@ class ExportService {
     }
 
     onProgress(ExportProgress(done: cancelled ? 0 : 1, total: 1));
+    return ExportResult(
+      files: files,
+      folder: platform.usesGallery ? 'GearLab' : folder.path,
+      errors: errors,
+      gallerySaved: gallerySaved,
+      notice: notice,
+      cancelled: cancelled,
+    );
+  }
+
+  Future<ExportResult> _exportSocialSlice({
+    required PhotoItem photo,
+    required CollageSettings settings,
+    required ExportOptions options,
+    required bool Function() isCancelled,
+    required ValueChanged<ExportProgress> onProgress,
+  }) async {
+    String activeFolder = options.folder;
+    String? notice;
+    Directory folder = Directory(activeFolder);
+    try {
+      await folder.create(recursive: true);
+    } catch (e) {
+      return ExportResult(
+        files: const <String>[],
+        folder: activeFolder,
+        errors: <String>['create folder: $e'],
+      );
+    }
+
+    final int cols = settings.template.sliceCols;
+    final int rows = settings.template.sliceRows;
+    final int totalTiles = cols * rows;
+    final int requestedWidth = options.width > 0 ? options.width : 2160;
+    final int jpgQuality = options.quality.clamp(60, 100);
+    final int tileWidth = math
+        .max(640, (requestedWidth * 1.5 / cols).round())
+        .clamp(640, platform.isAndroid ? 1440 : 1800);
+    final int maxSourceEdge = platform.isAndroid ? 4096 : 6400;
+
+    final List<String> files = <String>[];
+    final List<String> errors = <String>[];
+    int gallerySaved = 0;
+    bool cancelled = false;
+
+    final ({ui.Image image, bool owned}) source =
+        (tileWidth * cols > photo.image.width)
+        ? await _loadExportSource(photo, maxEdge: maxSourceEdge)
+        : (image: photo.image, owned: false);
+    final ui.Offset cropAlign = settings.cropAlignFor(photo.path);
+    final String baseName = safeFilePart(p.basenameWithoutExtension(photo.name));
+    final String templateTag = settings.template.name;
+
+    try {
+      for (int i = 0; i < totalTiles; i++) {
+        if (isCancelled()) {
+          cancelled = true;
+          break;
+        }
+        final String tileNum = (i + 1).toString().padLeft(2, '0');
+        onProgress(
+          ExportProgress(
+            done: i,
+            total: totalTiles,
+            currentFile: '${photo.name} #$tileNum',
+          ),
+        );
+
+        try {
+          ui.Image? tileImg;
+          final Uint8List rgba;
+          final int outW;
+          final int outH;
+          try {
+            tileImg = await renderSliceTile(
+              photo: source.image,
+              settings: settings,
+              cropAlign: cropAlign,
+              tileIndex: i,
+              tileWidth: tileWidth,
+            ).timeout(const Duration(seconds: 25));
+            outW = tileImg.width;
+            outH = tileImg.height;
+            if (isCancelled()) throw const _ExportCancelledException();
+            final ByteData? data = await tileImg
+                .toByteData(format: ui.ImageByteFormat.rawRgba)
+                .timeout(const Duration(seconds: 25));
+            if (data == null) throw StateError('Pixel read failed');
+            rgba = data.buffer.asUint8List(
+              data.offsetInBytes,
+              data.lengthInBytes,
+            );
+          } finally {
+            tileImg?.dispose();
+          }
+
+          if (isCancelled()) throw const _ExportCancelledException();
+
+          final String stem = '${baseName}_${templateTag}_$tileNum';
+          File targetFor(String folderPath) => File(
+            p.join(
+              folderPath,
+              uniqueExportFileName(
+                stem: stem,
+                extension: 'jpg',
+                exists: (String name) =>
+                    File(p.join(folderPath, name)).existsSync(),
+              ),
+            ),
+          );
+          File target = targetFor(activeFolder);
+          final bool nativeOk = await platform.encodeRgbaToJpgFile(
+            rgba: rgba,
+            width: outW,
+            height: outH,
+            quality: jpgQuality,
+            path: target.path,
+          );
+          if (isCancelled()) {
+            try {
+              if (await target.exists()) await target.delete();
+            } catch (_) {}
+            throw const _ExportCancelledException();
+          }
+          if (!nativeOk) {
+            final Uint8List bytes = await compute(
+              _encodeJpeg,
+              _JpegJob(
+                TransferableTypedData.fromList(<Uint8List>[rgba]),
+                outW,
+                outH,
+                jpgQuality,
+              ),
+            );
+            if (isCancelled()) throw const _ExportCancelledException();
+            try {
+              await target.writeAsBytes(bytes, flush: true);
+            } catch (e) {
+              if (platform.usesGallery) rethrow;
+              final String fallback = await platform.defaultExportFolder();
+              if (fallback == activeFolder) rethrow;
+              notice ??= fallback;
+              activeFolder = fallback;
+              folder = Directory(activeFolder);
+              await folder.create(recursive: true);
+              target = targetFor(activeFolder);
+              await target.writeAsBytes(bytes, flush: true);
+            }
+          }
+          files.add(target.path);
+          if (platform.usesGallery) {
+            final int saved = await platform.saveToGallery(target.path);
+            gallerySaved += saved;
+            if (saved == 0) errors.add('slice #$tileNum: gallery save failed');
+          }
+          onProgress(
+            ExportProgress(
+              done: i + 1,
+              total: totalTiles,
+              currentFile: '${photo.name} #$tileNum',
+            ),
+          );
+        } on _ExportCancelledException {
+          cancelled = true;
+          break;
+        } catch (error) {
+          errors.add('slice #$tileNum: $error');
+        }
+        if (i + 1 < totalTiles) {
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+        }
+      }
+    } on _ExportCancelledException {
+      cancelled = true;
+    } catch (error) {
+      errors.add('slice: $error');
+    } finally {
+      if (source.owned) source.image.dispose();
+    }
+
+    onProgress(
+      ExportProgress(
+        done: cancelled ? files.length : totalTiles,
+        total: totalTiles,
+      ),
+    );
     return ExportResult(
       files: files,
       folder: platform.usesGallery ? 'GearLab' : folder.path,

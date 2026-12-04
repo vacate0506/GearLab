@@ -697,4 +697,76 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get watermarkExifEdited => '已编辑';
+
+  @override
+  String get watermarkLayoutCentered => '居中排版';
+
+  @override
+  String get watermarkLayoutSplit => '左右分栏';
+
+  @override
+  String get watermarkSplitHint => '左侧显示机型与日期，右侧显示拍摄参数与镜头';
+
+  @override
+  String get watermarkSlotLeft => '左';
+
+  @override
+  String get watermarkSlotRight => '右';
+
+  @override
+  String get watermarkFont => '精选字体';
+
+  @override
+  String get watermarkFontSystem => '系统';
+
+  @override
+  String get watermarkFontSans => '无衬线';
+
+  @override
+  String get watermarkFontSerif => '衬线';
+
+  @override
+  String get watermarkFontMono => '等宽';
+
+  @override
+  String get collageSectionSlice => '单图社交切图';
+
+  @override
+  String get collageTplSlice9 => '九宫格切图';
+
+  @override
+  String get collageTplSlice3 => '三联横切';
+
+  @override
+  String get collageTplSlice4 => '四宫格切图';
+
+  @override
+  String collageSliceCount(Object count) {
+    return '导出 $count 张切图';
+  }
+
+  @override
+  String collageSliceBadge(Object count) {
+    return '$count 张切图';
+  }
+
+  @override
+  String collageSliceNote(Object count) {
+    return '使用当前选中照片无缝切分为 $count 张独立图片';
+  }
+
+  @override
+  String get collagePanHint => '画布内拖动单格可微调构图，双击复位';
+
+  @override
+  String get collageResetCrop => '复位构图';
+
+  @override
+  String get collageBeforeHint => '左侧/上方（默认 Before）';
+
+  @override
+  String get collageAfterHint => '右侧/下方（默认 After）';
+
+  @override
+  String get stageFooterSlice => '社交切图';
 }

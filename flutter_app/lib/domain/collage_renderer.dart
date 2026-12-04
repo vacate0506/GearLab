@@ -81,6 +81,30 @@ void applyCollageTemplateDefaults(
       settings.showHeader = false;
       settings.showNumbers = false;
       settings.showBeforeAfterLabels = false;
+    case CollageTemplate.sliceGrid9:
+      settings.bgColor = const Color(0xFFFFFFFF);
+      settings.aspect = CollageAspect.r1x1;
+      settings.outerPadding = 0.0;
+      settings.spacing = 0.0;
+      settings.cornerRadius = 0.0;
+      settings.showHeader = false;
+      settings.showNumbers = false;
+    case CollageTemplate.sliceStrip3:
+      settings.bgColor = const Color(0xFFFFFFFF);
+      settings.aspect = CollageAspect.auto;
+      settings.outerPadding = 0.0;
+      settings.spacing = 0.0;
+      settings.cornerRadius = 0.0;
+      settings.showHeader = false;
+      settings.showNumbers = false;
+    case CollageTemplate.sliceGrid4:
+      settings.bgColor = const Color(0xFFFFFFFF);
+      settings.aspect = CollageAspect.r1x1;
+      settings.outerPadding = 0.0;
+      settings.spacing = 0.0;
+      settings.cornerRadius = 0.0;
+      settings.showHeader = false;
+      settings.showNumbers = false;
   }
 }
 
@@ -156,6 +180,14 @@ class CollagePlan {
         gap: gap,
         headerH: headerH,
         headerGap: headerGap,
+        settings: settings,
+      );
+    }
+
+    if (settings.template.isSlice) {
+      return _computeSlice(
+        w: w,
+        photoAspect: safeAspects.first,
         settings: settings,
       );
     }
@@ -239,7 +271,13 @@ class CollagePlan {
       final double y = contentTop + r * (cellH + numberH + gap + rowExtraGap);
       String? badge;
       if (showBa) {
-        badge = i == 0 ? 'Before' : 'After';
+        final String beforeText = settings.beforeLabel.trim().isEmpty
+            ? 'Before'
+            : settings.beforeLabel.trim();
+        final String afterText = settings.afterLabel.trim().isEmpty
+            ? 'After'
+            : settings.afterLabel.trim();
+        badge = i == 0 ? beforeText : afterText;
       }
       cells.add(
         CollageCell(
@@ -361,6 +399,49 @@ class CollagePlan {
     );
   }
 
+  static CollagePlan _computeSlice({
+    required double w,
+    required double photoAspect,
+    required CollageSettings settings,
+  }) {
+    final int cols = settings.template.sliceCols;
+    final int rows = settings.template.sliceRows;
+    final double targetAspect = switch (settings.aspect) {
+      CollageAspect.auto =>
+        settings.template == CollageTemplate.sliceStrip3
+            ? photoAspect.clamp(1.15, 3.0).toDouble()
+            : 1.0,
+      CollageAspect.r3x4 => 3.0 / 4.0,
+      CollageAspect.r4x5 => 4.0 / 5.0,
+      CollageAspect.r1x1 => 1.0,
+      CollageAspect.r9x16 => 9.0 / 16.0,
+      CollageAspect.r16x9 => 16.0 / 9.0,
+    };
+    final double h = math.max(16.0, (w / targetAspect).roundToDouble());
+    final double cellW = w / cols;
+    final double cellH = h / rows;
+    final List<CollageCell> cells = <CollageCell>[];
+    for (int i = 0; i < cols * rows; i++) {
+      final int r = i ~/ cols;
+      final int c = i % cols;
+      cells.add(
+        CollageCell(
+          photoIndex: 0,
+          rect: Rect.fromLTWH(c * cellW, r * cellH, cellW, cellH),
+          numberLabel: (i + 1).toString().padLeft(2, '0'),
+        ),
+      );
+    }
+    return CollagePlan(
+      canvasWidth: w,
+      canvasHeight: h,
+      cells: cells,
+      headerRect: null,
+      cornerRadius: math.min(cellW, cellH) * settings.cornerRadius,
+      numberHeight: 0.0,
+    );
+  }
+
   static double _resolveAspect(
     CollageAspect aspect, {
     required CollageTemplate template,
@@ -383,12 +464,15 @@ class CollagePlan {
   }
 }
 
-/// Paints a collage frame onto [canvas]. Shared by live preview and export.
+/// Paints a collage frame (or social-slice preview with optical cut guides)
+/// onto [canvas]. Shared by live preview and export.
 void paintCollage({
   required Canvas canvas,
   required CollagePlan plan,
   required CollageSettings settings,
   required List<ui.Image> photos,
+  List<Offset>? cellAlignments,
+  int? activeCellIndex,
   String? fontFamily,
   List<String>? fontFamilyFallback,
 }) {
@@ -396,6 +480,23 @@ void paintCollage({
   canvas.save();
   canvas.clipRect(bounds);
   canvas.drawRect(bounds, Paint()..color = settings.bgColor);
+
+  if (settings.template.isSlice) {
+    _paintSlicePreview(
+      canvas: canvas,
+      plan: plan,
+      settings: settings,
+      photo: photos.isNotEmpty ? photos.first : null,
+      align: cellAlignments != null && cellAlignments.isNotEmpty
+          ? cellAlignments.first
+          : Offset.zero,
+      activeHighlight: activeCellIndex != null,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
+    canvas.restore();
+    return;
+  }
 
   final Color ink = inkOn(settings.bgColor);
   final Color muted = mutedInkOn(settings.bgColor);
@@ -422,12 +523,18 @@ void paintCollage({
       maxLines: 1,
       ellipsis: '…',
     )..layout(maxWidth: plan.headerRect!.width);
-    final double y =
-        plan.headerRect!.top + (plan.headerRect!.height - titlePainter.height) * 0.5;
-    titlePainter.paint(canvas, Offset(plan.headerRect!.left, y));
+    try {
+      final double y =
+          plan.headerRect!.top +
+          (plan.headerRect!.height - titlePainter.height) * 0.5;
+      titlePainter.paint(canvas, Offset(plan.headerRect!.left, y));
+    } finally {
+      titlePainter.dispose();
+    }
   }
 
-  for (final CollageCell cell in plan.cells) {
+  for (int i = 0; i < plan.cells.length; i++) {
+    final CollageCell cell = plan.cells[i];
     final RRect rrect = RRect.fromRectAndRadius(
       cell.rect,
       Radius.circular(plan.cornerRadius),
@@ -436,9 +543,14 @@ void paintCollage({
     canvas.clipRRect(rrect);
     if (cell.photoIndex >= 0 && cell.photoIndex < photos.length) {
       final ui.Image photo = photos[cell.photoIndex];
-      final Rect src = _coverSrc(
+      final Offset align =
+          cellAlignments != null && cell.photoIndex < cellAlignments.length
+          ? cellAlignments[cell.photoIndex]
+          : Offset.zero;
+      final Rect src = computeCoverSourceRect(
         Size(photo.width.toDouble(), photo.height.toDouble()),
         cell.rect.size,
+        align: align,
       );
       canvas.drawImageRect(
         photo,
@@ -460,6 +572,23 @@ void paintCollage({
     }
     canvas.restore();
 
+    if (activeCellIndex == i) {
+      canvas.drawRRect(
+        rrect.deflate(1.0),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..color = const Color(0xE6FFFFFF),
+      );
+      canvas.drawRRect(
+        rrect.deflate(2.5),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0
+          ..color = const Color(0x80000000),
+      );
+    }
+
     if (cell.numberLabel != null && plan.numberHeight > 0) {
       final double numSize = (plan.numberHeight * 0.56).clamp(5.0, 48.0);
       final TextPainter numPainter = TextPainter(
@@ -478,14 +607,122 @@ void paintCollage({
         textDirection: TextDirection.ltr,
         maxLines: 1,
       )..layout(maxWidth: cell.rect.width);
-      final double nx = cell.rect.left + (cell.rect.width - numPainter.width) * 0.5;
-      final double ny =
-          cell.rect.bottom + (plan.numberHeight - numPainter.height) * 0.55;
-      numPainter.paint(canvas, Offset(nx, ny));
+      try {
+        final double nx =
+            cell.rect.left + (cell.rect.width - numPainter.width) * 0.5;
+        final double ny =
+            cell.rect.bottom + (plan.numberHeight - numPainter.height) * 0.55;
+        numPainter.paint(canvas, Offset(nx, ny));
+      } finally {
+        numPainter.dispose();
+      }
     }
   }
 
   canvas.restore();
+}
+
+void _paintSlicePreview({
+  required Canvas canvas,
+  required CollagePlan plan,
+  required CollageSettings settings,
+  required ui.Image? photo,
+  required Offset align,
+  required bool activeHighlight,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
+  final Rect bounds = Offset.zero & plan.size;
+  if (photo != null) {
+    final Rect src = computeCoverSourceRect(
+      Size(photo.width.toDouble(), photo.height.toDouble()),
+      plan.size,
+      align: align,
+    );
+    canvas.drawImageRect(
+      photo,
+      src,
+      bounds,
+      Paint()..filterQuality = FilterQuality.high,
+    );
+  } else {
+    canvas.drawRect(bounds, Paint()..color = const Color(0xFF202226));
+  }
+
+  // Crisp dual-contrast optical slice guide lines (preview only; exported tiles
+  // are individually cropped without guide lines).
+  final int cols = settings.template.sliceCols;
+  final int rows = settings.template.sliceRows;
+  final double cellW = plan.canvasWidth / cols;
+  final double cellH = plan.canvasHeight / rows;
+  final Paint shadowLine = Paint()
+    ..color = const Color(0x66000000)
+    ..strokeWidth = 2.4;
+  final Paint whiteLine = Paint()
+    ..color = const Color(0xE6FFFFFF)
+    ..strokeWidth = 1.2;
+
+  for (int c = 1; c < cols; c++) {
+    final double x = c * cellW;
+    canvas.drawLine(Offset(x, 0), Offset(x, plan.canvasHeight), shadowLine);
+    canvas.drawLine(Offset(x, 0), Offset(x, plan.canvasHeight), whiteLine);
+  }
+  for (int r = 1; r < rows; r++) {
+    final double y = r * cellH;
+    canvas.drawLine(Offset(0, y), Offset(plan.canvasWidth, y), shadowLine);
+    canvas.drawLine(Offset(0, y), Offset(plan.canvasWidth, y), whiteLine);
+  }
+
+  // Subtle tile order badges (01..09 / 01..03 / 01..04)
+  for (final CollageCell cell in plan.cells) {
+    final String? label = cell.numberLabel;
+    if (label == null) continue;
+    final double fontSize = (math.min(cell.rect.width, cell.rect.height) * 0.13)
+        .clamp(9.0, 22.0);
+    final TextPainter tp = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          color: const Color(0xFFFFFFFF),
+          fontSize: fontSize,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          fontFamily: fontFamily,
+          fontFamilyFallback: fontFamilyFallback,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    try {
+      final double padH = fontSize * 0.45;
+      final double padV = fontSize * 0.22;
+      final double inset = math.max(5.0, fontSize * 0.45);
+      final Rect pill = Rect.fromLTWH(
+        cell.rect.left + inset,
+        cell.rect.top + inset,
+        tp.width + padH * 2,
+        tp.height + padV * 2,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(pill, Radius.circular(fontSize * 0.3)),
+        Paint()..color = const Color(0x7A000000),
+      );
+      tp.paint(canvas, Offset(pill.left + padH, pill.top + padV));
+    } finally {
+      tp.dispose();
+    }
+  }
+
+  if (activeHighlight) {
+    canvas.drawRect(
+      bounds.deflate(1.0),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..color = const Color(0xE6FFFFFF),
+    );
+  }
 }
 
 void _paintBadge(
@@ -514,31 +751,132 @@ void _paintBadge(
     textDirection: TextDirection.ltr,
     maxLines: 1,
   )..layout();
-  final double padH = fontSize * 0.55;
-  final double padV = fontSize * 0.28;
-  final double margin = math.max(4.0, fontSize * 0.7);
-  final Rect pill = Rect.fromLTWH(
-    rect.left + margin,
-    rect.bottom - margin - tp.height - padV * 2,
-    tp.width + padH * 2,
-    tp.height + padV * 2,
-  );
-  canvas.drawRRect(
-    RRect.fromRectAndRadius(pill, Radius.circular(fontSize * 0.35)),
-    Paint()..color = const Color(0x8A000000),
-  );
-  tp.paint(canvas, Offset(pill.left + padH, pill.top + padV));
+  try {
+    final double padH = fontSize * 0.55;
+    final double padV = fontSize * 0.28;
+    final double margin = math.max(4.0, fontSize * 0.7);
+    final Rect pill = Rect.fromLTWH(
+      rect.left + margin,
+      rect.bottom - margin - tp.height - padV * 2,
+      tp.width + padH * 2,
+      tp.height + padV * 2,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(pill, Radius.circular(fontSize * 0.35)),
+      Paint()..color = const Color(0x8A000000),
+    );
+    tp.paint(canvas, Offset(pill.left + padH, pill.top + padV));
+  } finally {
+    tp.dispose();
+  }
 }
 
-Rect _coverSrc(Size src, Size dst) {
+/// Computes the source crop rectangle inside [src] that covers [dst], shifted
+/// by normalized focus [align] (`-1..1` on each axis, `Offset.zero` centered).
+Rect computeCoverSourceRect(
+  Size src,
+  Size dst, {
+  Offset align = Offset.zero,
+}) {
   final double srcAspect = src.width / math.max(1.0, src.height);
   final double dstAspect = dst.width / math.max(1.0, dst.height);
+  final double tx = (align.dx.clamp(-1.0, 1.0) + 1.0) * 0.5;
+  final double ty = (align.dy.clamp(-1.0, 1.0) + 1.0) * 0.5;
   if (srcAspect > dstAspect) {
     final double w = src.height * dstAspect;
-    return Rect.fromLTWH((src.width - w) * 0.5, 0, w, src.height);
+    return Rect.fromLTWH((src.width - w) * tx, 0, w, src.height);
   }
   final double h = src.width / dstAspect;
-  return Rect.fromLTWH(0, (src.height - h) * 0.5, src.width, h);
+  return Rect.fromLTWH(0, (src.height - h) * ty, src.width, h);
+}
+
+/// Converts a screen-space pointer drag [dragDelta] inside a cell of [cellSize]
+/// displaying [photoSize] into an updated normalized crop alignment in `[-1, 1]`.
+Offset panCropAlignment({
+  required Offset current,
+  required Offset dragDelta,
+  required Size photoSize,
+  required Size cellSize,
+}) {
+  if (photoSize.width <= 0 ||
+      photoSize.height <= 0 ||
+      cellSize.width <= 0 ||
+      cellSize.height <= 0) {
+    return current;
+  }
+  final double scale = math.max(
+    cellSize.width / photoSize.width,
+    cellSize.height / photoSize.height,
+  );
+  final double slackX = photoSize.width * scale - cellSize.width;
+  final double slackY = photoSize.height * scale - cellSize.height;
+  final double nextX = slackX > 0.5
+      ? (current.dx - dragDelta.dx * 2.0 / slackX).clamp(-1.0, 1.0).toDouble()
+      : 0.0;
+  final double nextY = slackY > 0.5
+      ? (current.dy - dragDelta.dy * 2.0 / slackY).clamp(-1.0, 1.0).toDouble()
+      : 0.0;
+  return Offset(nextX, nextY);
+}
+
+/// Renders one individual seamless tile (`0 <= tileIndex < cols * rows`) for
+/// social-slicing templates (`sliceGrid9`, `sliceStrip3`, `sliceGrid4`).
+Future<ui.Image> renderSliceTile({
+  required ui.Image photo,
+  required CollageSettings settings,
+  required Offset cropAlign,
+  required int tileIndex,
+  required int tileWidth,
+}) async {
+  final int cols = settings.template.sliceCols;
+  final int rows = settings.template.sliceRows;
+  final double photoAspect = photo.width / math.max(1, photo.height);
+  final CollagePlan plan = CollagePlan.compute(
+    outputWidth: (tileWidth * cols).toDouble(),
+    photoAspects: <double>[photoAspect],
+    settings: settings,
+  );
+  final int outW = math.max(16, tileWidth);
+  final double cellAspect = (plan.canvasWidth / cols) /
+      math.max(1.0, plan.canvasHeight / rows);
+  final int outH = math.max(16, (outW / cellAspect).round());
+
+  final Rect totalSrc = computeCoverSourceRect(
+    Size(photo.width.toDouble(), photo.height.toDouble()),
+    plan.size,
+    align: cropAlign,
+  );
+  final int row = tileIndex ~/ cols;
+  final int col = tileIndex % cols;
+  final double srcTileW = totalSrc.width / cols;
+  final double srcTileH = totalSrc.height / rows;
+  final Rect tileSrc = Rect.fromLTWH(
+    totalSrc.left + col * srcTileW,
+    totalSrc.top + row * srcTileH,
+    srcTileW,
+    srcTileH,
+  );
+  final Rect dst = Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble());
+
+  final ui.PictureRecorder recorder = ui.PictureRecorder();
+  final Canvas canvas = Canvas(recorder, dst);
+  if (settings.cornerRadius > 0.001) {
+    canvas.drawRect(dst, Paint()..color = settings.bgColor);
+    final double r = math.min(outW, outH) * settings.cornerRadius;
+    canvas.clipRRect(RRect.fromRectAndRadius(dst, Radius.circular(r)));
+  }
+  canvas.drawImageRect(
+    photo,
+    tileSrc,
+    dst,
+    Paint()..filterQuality = FilterQuality.high,
+  );
+  final ui.Picture picture = recorder.endRecording();
+  try {
+    return await picture.toImage(outW, outH);
+  } finally {
+    picture.dispose();
+  }
 }
 
 /// Off-screen export entry point for collage mode.
@@ -546,6 +884,7 @@ Future<ui.Image> renderCollage({
   required CollagePlan plan,
   required CollageSettings settings,
   required List<ui.Image> photos,
+  List<Offset>? cellAlignments,
   String? fontFamily,
   List<String>? fontFamilyFallback,
 }) async {
@@ -556,6 +895,7 @@ Future<ui.Image> renderCollage({
     plan: plan,
     settings: settings,
     photos: photos,
+    cellAlignments: cellAlignments,
     fontFamily: fontFamily,
     fontFamilyFallback: fontFamilyFallback,
   );
@@ -574,10 +914,15 @@ class CollagePainter extends CustomPainter {
   CollagePainter({
     required CollageSettings settings,
     required List<ui.Image> photos,
+    List<Offset>? cellAlignments,
+    this.activeCellIndex,
     this.fontFamily,
     this.fontFamilyFallback,
   }) : settings = settings.clone(),
        photos = List<ui.Image>.unmodifiable(photos),
+       cellAlignments = cellAlignments == null
+           ? const <Offset>[]
+           : List<Offset>.unmodifiable(cellAlignments),
        _signature = Object.hashAll(<Object?>[
          settings.template,
          settings.aspect,
@@ -589,6 +934,10 @@ class CollagePainter extends CustomPainter {
          settings.headerTitle,
          settings.showNumbers,
          settings.showBeforeAfterLabels,
+         settings.beforeLabel,
+         settings.afterLabel,
+         activeCellIndex,
+         cellAlignments == null ? null : Object.hashAll(cellAlignments),
          Object.hashAll(photos.map(identityHashCode)),
          fontFamily,
          fontFamilyFallback == null ? null : Object.hashAll(fontFamilyFallback),
@@ -596,6 +945,8 @@ class CollagePainter extends CustomPainter {
 
   final CollageSettings settings;
   final List<ui.Image> photos;
+  final List<Offset> cellAlignments;
+  final int? activeCellIndex;
   final String? fontFamily;
   final List<String>? fontFamilyFallback;
   final int _signature;
@@ -615,6 +966,8 @@ class CollagePainter extends CustomPainter {
       plan: plan,
       settings: settings,
       photos: photos,
+      cellAlignments: cellAlignments,
+      activeCellIndex: activeCellIndex,
       fontFamily: fontFamily,
       fontFamilyFallback: fontFamilyFallback,
     );
@@ -623,11 +976,15 @@ class CollagePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CollagePainter oldDelegate) {
     if (oldDelegate._signature != _signature ||
-        oldDelegate.photos.length != photos.length) {
+        oldDelegate.photos.length != photos.length ||
+        oldDelegate.cellAlignments.length != cellAlignments.length) {
       return true;
     }
     for (int i = 0; i < photos.length; i++) {
       if (!identical(oldDelegate.photos[i], photos[i])) return true;
+    }
+    for (int i = 0; i < cellAlignments.length; i++) {
+      if (oldDelegate.cellAlignments[i] != cellAlignments[i]) return true;
     }
     return false;
   }

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'dart:ui' show Color, Rect;
+import 'dart:ui' show Color, Offset, Rect;
 
 import 'exif_metadata.dart';
 
@@ -26,11 +26,47 @@ enum CollageTemplate {
   longHorizontal,
   beforeAfterH,
   beforeAfterV,
+  sliceGrid9,
+  sliceStrip3,
+  sliceGrid4,
+}
+
+extension CollageTemplateInfo on CollageTemplate {
+  bool get isSlice =>
+      this == CollageTemplate.sliceGrid9 ||
+      this == CollageTemplate.sliceStrip3 ||
+      this == CollageTemplate.sliceGrid4;
+
+  bool get isLongStrip =>
+      this == CollageTemplate.longVertical ||
+      this == CollageTemplate.longHorizontal;
+
+  bool get supportsCellPan => !isLongStrip;
+
+  int get sliceCols => switch (this) {
+    CollageTemplate.sliceGrid9 => 3,
+    CollageTemplate.sliceStrip3 => 3,
+    CollageTemplate.sliceGrid4 => 2,
+    _ => 1,
+  };
+
+  int get sliceRows => switch (this) {
+    CollageTemplate.sliceGrid9 => 3,
+    CollageTemplate.sliceStrip3 => 1,
+    CollageTemplate.sliceGrid4 => 2,
+    _ => 1,
+  };
+
+  int get sliceCount => sliceCols * sliceRows;
 }
 
 enum CollageAspect { auto, r3x4, r4x5, r1x1, r9x16, r16x9 }
 
 enum WatermarkBgStyle { blur, solid }
+
+enum WatermarkLayout { centered, splitBar }
+
+enum WatermarkFont { system, sans, serif, mono }
 
 enum WatermarkAspect {
   original,
@@ -87,6 +123,8 @@ class CameraTemplate {
 
 class WatermarkSettings {
   WatermarkSettings({
+    this.layout = WatermarkLayout.centered,
+    this.font = WatermarkFont.system,
     this.bgStyle = WatermarkBgStyle.blur,
     this.bgColor = const Color(0xFFFFFFFF),
     this.bgBlur = 0.85,
@@ -130,6 +168,8 @@ class WatermarkSettings {
     return result;
   }
 
+  WatermarkLayout layout;
+  WatermarkFont font;
   WatermarkBgStyle bgStyle;
   Color bgColor;
   double bgBlur;
@@ -151,6 +191,8 @@ class WatermarkSettings {
   bool italic;
 
   WatermarkSettings clone() => WatermarkSettings(
+    layout: layout,
+    font: font,
     bgStyle: bgStyle,
     bgColor: bgColor,
     bgBlur: bgBlur,
@@ -171,6 +213,8 @@ class WatermarkSettings {
   );
 
   void copyFrom(WatermarkSettings other) {
+    layout = other.layout;
+    font = other.font;
     bgStyle = other.bgStyle;
     bgColor = other.bgColor;
     bgBlur = other.bgBlur;
@@ -215,7 +259,12 @@ class CollageSettings {
     this.headerTitle = '',
     this.showNumbers = false,
     this.showBeforeAfterLabels = false,
-  });
+    this.beforeLabel = 'Before',
+    this.afterLabel = 'After',
+    Map<String, Offset>? cellCropAlign,
+  }) : cellCropAlign = cellCropAlign == null
+           ? <String, Offset>{}
+           : Map<String, Offset>.from(cellCropAlign);
 
   CollageTemplate template;
   CollageAspect aspect;
@@ -227,6 +276,18 @@ class CollageSettings {
   String headerTitle;
   bool showNumbers;
   bool showBeforeAfterLabels;
+  String beforeLabel;
+  String afterLabel;
+
+  /// Normalized per-photo crop focus offset in `[-1.0, 1.0]` keyed by photo path.
+  /// `Offset.zero` is center; `-1` aligns to top/left; `+1` aligns to bottom/right.
+  Map<String, Offset> cellCropAlign;
+
+  Offset cropAlignFor(String key) => cellCropAlign[key] ?? Offset.zero;
+
+  bool get hasCustomCropAlign => cellCropAlign.values.any(
+    (Offset o) => o.dx.abs() > 0.001 || o.dy.abs() > 0.001,
+  );
 
   CollageSettings clone() => CollageSettings(
     template: template,
@@ -239,6 +300,9 @@ class CollageSettings {
     headerTitle: headerTitle,
     showNumbers: showNumbers,
     showBeforeAfterLabels: showBeforeAfterLabels,
+    beforeLabel: beforeLabel,
+    afterLabel: afterLabel,
+    cellCropAlign: Map<String, Offset>.from(cellCropAlign),
   );
 
   void copyFrom(CollageSettings other) {
@@ -252,6 +316,9 @@ class CollageSettings {
     headerTitle = other.headerTitle;
     showNumbers = other.showNumbers;
     showBeforeAfterLabels = other.showBeforeAfterLabels;
+    beforeLabel = other.beforeLabel;
+    afterLabel = other.afterLabel;
+    cellCropAlign = Map<String, Offset>.from(other.cellCropAlign);
   }
 
   void clamp() {
@@ -259,6 +326,21 @@ class CollageSettings {
     spacing = spacing.clamp(0.0, 0.06).toDouble();
     cornerRadius = cornerRadius.clamp(0.0, 0.08).toDouble();
     if (headerTitle.length > 80) headerTitle = headerTitle.substring(0, 80);
+    if (beforeLabel.length > 24) beforeLabel = beforeLabel.substring(0, 24);
+    if (afterLabel.length > 24) afterLabel = afterLabel.substring(0, 24);
+    final Map<String, Offset> sanitized = <String, Offset>{};
+    for (final MapEntry<String, Offset> entry in cellCropAlign.entries) {
+      final double dx = entry.value.dx.isFinite
+          ? entry.value.dx.clamp(-1.0, 1.0).toDouble()
+          : 0.0;
+      final double dy = entry.value.dy.isFinite
+          ? entry.value.dy.clamp(-1.0, 1.0).toDouble()
+          : 0.0;
+      if (dx.abs() > 0.001 || dy.abs() > 0.001) {
+        sanitized[entry.key] = Offset(dx, dy);
+      }
+    }
+    cellCropAlign = sanitized;
   }
 }
 

@@ -113,6 +113,15 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
     };
   }
 
+  String _fontLabel(AppLocalizations l10n, WatermarkFont font) {
+    return switch (font) {
+      WatermarkFont.system => l10n.watermarkFontSystem,
+      WatermarkFont.sans => l10n.watermarkFontSans,
+      WatermarkFont.serif => l10n.watermarkFontSerif,
+      WatermarkFont.mono => l10n.watermarkFontMono,
+    };
+  }
+
   Future<void> _pickTextColor(BuildContext context, Color initial) async {
     final Color? picked = await showDialog<Color>(
       context: context,
@@ -200,6 +209,7 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
     final Color effectiveInk = effectiveWatermarkInk(wm);
     final bool isAutoColor = wm.textColor == null;
     final String hexCode = _hex(effectiveInk);
+    final bool isSplit = wm.layout == WatermarkLayout.splitBar;
 
     int activeRank = 0;
 
@@ -210,6 +220,28 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          GlSegmentedControl<WatermarkLayout>(
+            value: wm.layout,
+            onChanged: controller.setWatermarkLayout,
+            options: <GlSegmentedOption<WatermarkLayout>>[
+              GlSegmentedOption<WatermarkLayout>(
+                value: WatermarkLayout.centered,
+                label: l10n.watermarkLayoutCentered,
+              ),
+              GlSegmentedOption<WatermarkLayout>(
+                value: WatermarkLayout.splitBar,
+                label: l10n.watermarkLayoutSplit,
+              ),
+            ],
+          ),
+          if (isSplit) ...<Widget>[
+            const SizedBox(height: GlSpace.xs),
+            Text(
+              l10n.watermarkSplitHint,
+              style: GlType.caption.copyWith(color: p.ink3),
+            ),
+          ],
+          const SizedBox(height: GlSpace.md),
           for (int i = 0; i < wm.fieldOrder.length; i++) ...<Widget>[
             Builder(
               builder: (BuildContext context) {
@@ -232,13 +264,24 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
                     : (isCustom
                           ? l10n.watermarkCustomHint
                           : l10n.watermarkFieldEmpty);
+                final String? slotLabel = isSplit && enabled
+                    ? switch (field) {
+                        WatermarkField.model ||
+                        WatermarkField.date ||
+                        WatermarkField.custom => l10n.watermarkSlotLeft,
+                        WatermarkField.params ||
+                        WatermarkField.lens => l10n.watermarkSlotRight,
+                      }
+                    : null;
                 return _WatermarkFieldRow(
                   label: _fieldLabel(l10n, field),
                   previewText: previewText,
                   hasValue: rawValue.isNotEmpty,
                   enabled: enabled,
-                  rank: rank,
+                  rank: isSplit ? 0 : rank,
+                  slotBadge: slotLabel,
                   editedBadge: isOverridden ? l10n.watermarkExifEdited : null,
+                  showReorder: !isSplit,
                   canMoveUp: i > 0,
                   canMoveDown: i < wm.fieldOrder.length - 1,
                   moveUpTooltip: l10n.watermarkMoveUp,
@@ -299,6 +342,28 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
             ),
             if (i < wm.fieldOrder.length - 1) const SizedBox(height: 6),
           ],
+          const SizedBox(height: GlSpace.md),
+          Divider(height: 1, color: p.lineSoft),
+          const SizedBox(height: GlSpace.md),
+          GlField(
+            label: l10n.watermarkFont,
+            child: Row(
+              children: <Widget>[
+                for (int i = 0; i < WatermarkFont.values.length; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: GlSpace.xs),
+                  Expanded(
+                    child: _FontPill(
+                      font: WatermarkFont.values[i],
+                      label: _fontLabel(l10n, WatermarkFont.values[i]),
+                      selected: wm.font == WatermarkFont.values[i],
+                      onTap: () =>
+                          controller.setWatermarkFont(WatermarkFont.values[i]),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
           const SizedBox(height: GlSpace.md),
           GlSwitchRow(
             label: l10n.watermarkUse35mm,
@@ -417,7 +482,9 @@ class _WatermarkFieldRow extends StatelessWidget {
     required this.hasValue,
     required this.enabled,
     required this.rank,
+    this.slotBadge,
     this.editedBadge,
+    this.showReorder = true,
     required this.canMoveUp,
     required this.canMoveDown,
     required this.moveUpTooltip,
@@ -437,7 +504,9 @@ class _WatermarkFieldRow extends StatelessWidget {
   final bool hasValue;
   final bool enabled;
   final int rank;
+  final String? slotBadge;
   final String? editedBadge;
+  final bool showReorder;
   final bool canMoveUp;
   final bool canMoveDown;
   final String moveUpTooltip;
@@ -502,6 +571,28 @@ class _WatermarkFieldRow extends StatelessWidget {
                               ),
                             ),
                           ],
+                          if (slotBadge != null) ...<Widget>[
+                            const SizedBox(width: GlSpace.xs),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.sunken,
+                                borderRadius: BorderRadius.circular(GlRadius.xs),
+                                border: Border.all(color: p.line),
+                              ),
+                              child: Text(
+                                slotBadge!,
+                                style: GlType.micro.copyWith(
+                                  color: p.ink2,
+                                  fontSize: 10,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                          ],
                           if (editedBadge != null) ...<Widget>[
                             const SizedBox(width: GlSpace.xs),
                             Container(
@@ -549,16 +640,18 @@ class _WatermarkFieldRow extends StatelessWidget {
                   active: editing,
                   onPressed: onToggleEdit,
                 ),
-              _MiniIconButton(
-                icon: Icons.arrow_upward,
-                tooltip: moveUpTooltip,
-                onPressed: canMoveUp ? onMoveUp : null,
-              ),
-              _MiniIconButton(
-                icon: Icons.arrow_downward,
-                tooltip: moveDownTooltip,
-                onPressed: canMoveDown ? onMoveDown : null,
-              ),
+              if (showReorder) ...<Widget>[
+                _MiniIconButton(
+                  icon: Icons.arrow_upward,
+                  tooltip: moveUpTooltip,
+                  onPressed: canMoveUp ? onMoveUp : null,
+                ),
+                _MiniIconButton(
+                  icon: Icons.arrow_downward,
+                  tooltip: moveDownTooltip,
+                  onPressed: canMoveDown ? onMoveDown : null,
+                ),
+              ],
               const SizedBox(width: 2),
               SizedBox(
                 height: 24,
@@ -1041,4 +1134,50 @@ Color _labelOn(Color background) {
   return background.computeLuminance() > 0.5
       ? GlPalette.light.ink
       : GlPalette.light.raised;
+}
+
+class _FontPill extends StatelessWidget {
+  const _FontPill({
+    required this.font,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final WatermarkFont font;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    final String? family = resolveWatermarkFontFamily(font);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(GlRadius.sm),
+      child: AnimatedContainer(
+        duration: GlDuration.fast,
+        curve: GlCurve.standard,
+        height: 30,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: GlSpace.xs),
+        decoration: BoxDecoration(
+          color: selected ? p.ink : p.raised,
+          borderRadius: BorderRadius.circular(GlRadius.sm),
+          border: Border.all(color: selected ? p.ink : p.line),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: GlType.caption.copyWith(
+            fontFamily: family,
+            color: selected ? p.surface : p.ink2,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -2,10 +2,19 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-/// Appends one diagnostic line to `%TEMP%\gearlab.log`. Never throws.
+const int _maxLogBytes = 512 * 1024;
+
+/// Appends one diagnostic line to `%TEMP%\gearlab.log`, rotating the file once
+/// it exceeds 512 KB so long-lived desktop installs never accumulate unbounded
+/// temp logs. Never throws.
 void gearlabLog(String message) {
   try {
     final File log = File(p.join(Directory.systemTemp.path, 'gearlab.log'));
+    if (log.existsSync() && log.lengthSync() > _maxLogBytes) {
+      final File rotated = File('${log.path}.1');
+      if (rotated.existsSync()) rotated.deleteSync();
+      log.renameSync(rotated.path);
+    }
     log.writeAsStringSync(
       '${DateTime.now().toIso8601String()} $message\n',
       mode: FileMode.append,

@@ -64,180 +64,197 @@ void paintPoster(
   final double subtitleSize = math.max(5, w * 0.0118);
   final double gap = w * 0.012;
 
-  final TextPainter titlePainter = TextPainter(
-    text: TextSpan(
-      text: title,
-      style: TextStyle(
-        color: ink,
-        fontSize: titleSize,
-        height: 1.05,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -w * 0.00035,
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-      ),
-    ),
-    maxLines: 1,
-    ellipsis: '…',
-    textDirection: TextDirection.ltr,
-  )..layout(maxWidth: w * 0.92);
+  final TextPainter? titlePainter = style.showTitle
+      ? (TextPainter(
+          text: TextSpan(
+            text: title,
+            style: TextStyle(
+              color: ink,
+              fontSize: titleSize,
+              height: 1.05,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -w * 0.00035,
+              fontFamily: fontFamily,
+              fontFamilyFallback: fontFamilyFallback,
+            ),
+          ),
+          maxLines: 1,
+          ellipsis: '…',
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: w * 0.92))
+      : null;
 
-  final TextPainter subtitlePainter = TextPainter(
-    text: TextSpan(
-      text: subtitle,
-      style: TextStyle(
-        color: mutedInkOn(background),
-        fontSize: subtitleSize,
-        height: 1.0,
-        fontWeight: FontWeight.w500,
-        letterSpacing: w * 0.0025,
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-      ),
-    ),
-    maxLines: 1,
-    ellipsis: '…',
-    textDirection: TextDirection.ltr,
-  )..layout(maxWidth: w * 0.9);
+  final TextPainter? subtitlePainter = (style.showTitle && subtitle.isNotEmpty)
+      ? (TextPainter(
+          text: TextSpan(
+            text: subtitle,
+            style: TextStyle(
+              color: mutedInkOn(background),
+              fontSize: subtitleSize,
+              height: 1.0,
+              fontWeight: FontWeight.w500,
+              letterSpacing: w * 0.0025,
+              fontFamily: fontFamily,
+              fontFamilyFallback: fontFamilyFallback,
+            ),
+          ),
+          maxLines: 1,
+          ellipsis: '…',
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: w * 0.9))
+      : null;
 
-  final double titleBlock = style.showTitle
-      ? titlePainter.height +
-            (subtitle.isEmpty ? 0 : gap * 0.55 + subtitlePainter.height)
-      : 0;
-  final double topPadding = margin;
-  final double titleReserve = style.showTitle ? titleBlock + gap * 1.2 : 0;
-  final double maxArtH = math.max(
-    w * 0.12,
-    band - topPadding * 2 - titleReserve,
-  );
-  double artW = w * style.cameraScale.clamp(0.34, 0.72);
-  double artH = artW / math.max(0.1, template.aspect);
-  if (artH > maxArtH) {
-    artH = maxArtH;
-    artW = artH * template.aspect;
-  }
-
-  final double contentH = artH + titleReserve;
-  final double startY =
-      topPadding + math.max(0, (band - topPadding * 2 - contentH) / 2);
-  final Rect artRect = Rect.fromLTWH((w - artW) / 2, startY, artW, artH);
-
-  // Soft studio shadow under the cutout.
-  final Rect shadowRect = Rect.fromCenter(
-    center: Offset(w / 2, artRect.bottom - artH * 0.035),
-    width: artW * 0.72,
-    height: math.max(2, artH * 0.085),
-  );
-  canvas.drawOval(
-    shadowRect,
-    Paint()
-      ..color = _black.withValues(alpha: 0.22)
-      ..maskFilter = MaskFilter.blur(
-        BlurStyle.normal,
-        math.max(1, artW * 0.018),
-      ),
-  );
-
-  if (camera != null) {
-    canvas.drawImageRect(
-      camera,
-      Rect.fromLTWH(0, 0, camera.width.toDouble(), camera.height.toDouble()),
-      artRect,
-      Paint()..filterQuality = FilterQuality.high,
+  try {
+    final double titleBlock = titlePainter != null
+        ? titlePainter.height +
+              (subtitlePainter == null
+                  ? 0
+                  : gap * 0.55 + subtitlePainter.height)
+        : 0;
+    final double topPadding = margin;
+    final double titleReserve = titlePainter != null
+        ? titleBlock + gap * 1.2
+        : 0;
+    final double maxArtH = math.max(
+      w * 0.12,
+      band - topPadding * 2 - titleReserve,
     );
-  } else {
-    final RRect fallback = RRect.fromRectAndRadius(
-      artRect,
-      Radius.circular(artW * 0.02),
-    );
-    canvas.drawRRect(fallback, Paint()..color = const Color(0xFF24262A));
-    final TextPainter fallbackText = TextPainter(
-      text: TextSpan(
-        text: template.displayName,
-        style: TextStyle(color: _white70, fontSize: artW * 0.045),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    fallbackText.paint(
-      canvas,
-      Offset(
-        artRect.center.dx - fallbackText.width / 2,
-        artRect.center.dy - fallbackText.height / 2,
-      ),
-    );
-  }
+    double artW = w * style.cameraScale.clamp(0.34, 0.72);
+    double artH = artW / math.max(0.1, template.aspect);
+    if (artH > maxArtH) {
+      artH = maxArtH;
+      artW = artH * template.aspect;
+    }
 
-  if (template.hasScreen) {
-    final Rect screen = Rect.fromLTWH(
-      artRect.left + template.screen.left * artW,
-      artRect.top + template.screen.top * artH,
-      template.screen.width * artW,
-      template.screen.height * artH,
+    final double contentH = artH + titleReserve;
+    final double startY =
+        topPadding + math.max(0, (band - topPadding * 2 - contentH) / 2);
+    final Rect artRect = Rect.fromLTWH((w - artW) / 2, startY, artW, artH);
+
+    // Soft studio shadow under the cutout.
+    final Rect shadowRect = Rect.fromCenter(
+      center: Offset(w / 2, artRect.bottom - artH * 0.035),
+      width: artW * 0.72,
+      height: math.max(2, artH * 0.085),
     );
-    final RRect screenRRect = RRect.fromRectAndRadius(
-      screen,
-      Radius.circular(artW * 0.006),
+    canvas.drawOval(
+      shadowRect,
+      Paint()
+        ..color = _black.withValues(alpha: 0.22)
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          math.max(1, artW * 0.018),
+        ),
     );
-    canvas.drawRRect(screenRRect, Paint()..color = _black);
-    canvas.save();
-    canvas.clipRRect(screenRRect);
-    if (photo != null) {
-      // Most cameras get a border so the photo never runs into the bezel. A few
-      // models keep their original edge-to-edge screen fill.
-      final double inset =
-          math.min(screen.width, screen.height) * template.screenInset;
-      final Rect photoArea = inset <= 0
-          ? screen
-          : Rect.fromLTRB(
-              screen.left + inset,
-              screen.top + inset,
-              screen.right - inset,
-              screen.bottom - inset,
-            );
-      canvas.save();
-      canvas.clipRect(photoArea);
-      _drawScreenPhoto(canvas, photo, photoArea, style.screenFit);
-      canvas.restore();
+
+    if (camera != null) {
+      canvas.drawImageRect(
+        camera,
+        Rect.fromLTWH(0, 0, camera.width.toDouble(), camera.height.toDouble()),
+        artRect,
+        Paint()..filterQuality = FilterQuality.high,
+      );
     } else {
-      canvas.drawRect(
+      final RRect fallback = RRect.fromRectAndRadius(
+        artRect,
+        Radius.circular(artW * 0.02),
+      );
+      canvas.drawRRect(fallback, Paint()..color = const Color(0xFF24262A));
+      final TextPainter fallbackText = TextPainter(
+        text: TextSpan(
+          text: template.displayName,
+          style: TextStyle(color: _white70, fontSize: artW * 0.045),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      try {
+        fallbackText.paint(
+          canvas,
+          Offset(
+            artRect.center.dx - fallbackText.width / 2,
+            artRect.center.dy - fallbackText.height / 2,
+          ),
+        );
+      } finally {
+        fallbackText.dispose();
+      }
+    }
+
+    if (template.hasScreen) {
+      final Rect screen = Rect.fromLTWH(
+        artRect.left + template.screen.left * artW,
+        artRect.top + template.screen.top * artH,
+        template.screen.width * artW,
+        template.screen.height * artH,
+      );
+      final RRect screenRRect = RRect.fromRectAndRadius(
         screen,
-        Paint()
+        Radius.circular(artW * 0.006),
+      );
+      canvas.drawRRect(screenRRect, Paint()..color = _black);
+      canvas.save();
+      canvas.clipRRect(screenRRect);
+      if (photo != null) {
+        // Most cameras get a border so the photo never runs into the bezel. A few
+        // models keep their original edge-to-edge screen fill.
+        final double inset =
+            math.min(screen.width, screen.height) * template.screenInset;
+        final Rect photoArea = inset <= 0
+            ? screen
+            : Rect.fromLTRB(
+                screen.left + inset,
+                screen.top + inset,
+                screen.right - inset,
+                screen.bottom - inset,
+              );
+        canvas.save();
+        canvas.clipRect(photoArea);
+        _drawScreenPhoto(canvas, photo, photoArea, style.screenFit);
+        canvas.restore();
+      } else {
+        canvas.drawRect(
+          screen,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              screen.topLeft,
+              screen.bottomRight,
+              <Color>[const Color(0xFF1F2124), const Color(0xFF0C0D0E)],
+            ),
+        );
+      }
+      if (style.screenGlare) {
+        final Paint glare = Paint()
           ..shader = ui.Gradient.linear(
             screen.topLeft,
             screen.bottomRight,
-            <Color>[const Color(0xFF1F2124), const Color(0xFF0C0D0E)],
-          ),
-      );
+            <Color>[
+              _white.withValues(alpha: 0.20),
+              _white.withValues(alpha: 0.015),
+              _white.withValues(alpha: 0.08),
+            ],
+            <double>[0.0, 0.52, 1.0],
+          );
+        canvas.drawRect(screen, glare);
+      }
+      canvas.restore();
     }
-    if (style.screenGlare) {
-      final Paint glare = Paint()
-        ..shader = ui.Gradient.linear(
-          screen.topLeft,
-          screen.bottomRight,
-          <Color>[
-            _white.withValues(alpha: 0.20),
-            _white.withValues(alpha: 0.015),
-            _white.withValues(alpha: 0.08),
-          ],
-          <double>[0.0, 0.52, 1.0],
-        );
-      canvas.drawRect(screen, glare);
-    }
-    canvas.restore();
-  }
 
-  if (style.showTitle) {
-    final double titleY = artRect.bottom + gap;
-    titlePainter.paint(canvas, Offset((w - titlePainter.width) / 2, titleY));
-    if (subtitle.isNotEmpty) {
-      subtitlePainter.paint(
-        canvas,
-        Offset(
-          (w - subtitlePainter.width) / 2,
-          titleY + titlePainter.height + gap * 0.55,
-        ),
-      );
+    if (titlePainter != null) {
+      final double titleY = artRect.bottom + gap;
+      titlePainter.paint(canvas, Offset((w - titlePainter.width) / 2, titleY));
+      if (subtitlePainter != null) {
+        subtitlePainter.paint(
+          canvas,
+          Offset(
+            (w - subtitlePainter.width) / 2,
+            titleY + titlePainter.height + gap * 0.55,
+          ),
+        );
+      }
     }
+  } finally {
+    titlePainter?.dispose();
+    subtitlePainter?.dispose();
   }
 
   if (photo != null) {

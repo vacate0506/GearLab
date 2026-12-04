@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/components.dart';
@@ -90,9 +88,6 @@ class _CameraPanelState extends State<CameraPanel> {
   @override
   void initState() {
     super.initState();
-    if (CameraCatalog.images.length < CameraCatalog.all.length) {
-      unawaited(CameraCatalog.loadRemaining(batchSize: 4));
-    }
     if (!widget.autofocusSearch) return;
     // Land in the search box so a query can be typed straight away.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -280,7 +275,6 @@ class _CameraPanelState extends State<CameraPanel> {
       animation: Listenable.merge(<Listenable>[
         widget.controller.recentCameras,
         widget.controller.favoriteCameras,
-        CameraCatalog.revision,
       ]),
       builder: (BuildContext context, Widget? child) {
         final List<String> recent = widget.controller.recentCameras.value;
@@ -577,7 +571,6 @@ class _CameraPanelState extends State<CameraPanel> {
         animation: Listenable.merge(<Listenable>[
           widget.controller.recentCameras,
           widget.controller.favoriteCameras,
-          CameraCatalog.revision,
         ]),
         builder: (BuildContext context, Widget? child) {
           final List<String> recent = widget.controller.recentCameras.value;
@@ -1000,7 +993,7 @@ class _PanelCardState extends State<_PanelCard> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GlCameraCard(
-        image: CameraCatalog.images[widget.template.id],
+        assetPath: widget.template.asset,
         brand: widget.template.brand,
         model: widget.template.model,
         selected: widget.selected,

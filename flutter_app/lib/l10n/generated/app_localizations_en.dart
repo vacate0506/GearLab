@@ -710,4 +710,78 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watermarkExifEdited => 'Edited';
+
+  @override
+  String get watermarkLayoutCentered => 'Centered';
+
+  @override
+  String get watermarkLayoutSplit => 'Split bar';
+
+  @override
+  String get watermarkSplitHint =>
+      'Left: model & date · Right: exposure & lens';
+
+  @override
+  String get watermarkSlotLeft => 'L';
+
+  @override
+  String get watermarkSlotRight => 'R';
+
+  @override
+  String get watermarkFont => 'Typography';
+
+  @override
+  String get watermarkFontSystem => 'System';
+
+  @override
+  String get watermarkFontSans => 'Sans';
+
+  @override
+  String get watermarkFontSerif => 'Serif';
+
+  @override
+  String get watermarkFontMono => 'Mono';
+
+  @override
+  String get collageSectionSlice => 'Social slice';
+
+  @override
+  String get collageTplSlice9 => '3×3 Slice';
+
+  @override
+  String get collageTplSlice3 => '1×3 Strip';
+
+  @override
+  String get collageTplSlice4 => '2×2 Slice';
+
+  @override
+  String collageSliceCount(Object count) {
+    return 'Export $count tiles';
+  }
+
+  @override
+  String collageSliceBadge(Object count) {
+    return '$count tiles';
+  }
+
+  @override
+  String collageSliceNote(Object count) {
+    return 'Slices the active photo seamlessly into $count separate files';
+  }
+
+  @override
+  String get collagePanHint =>
+      'Drag any cell to adjust crop focus · double-tap to reset';
+
+  @override
+  String get collageResetCrop => 'Reset crop';
+
+  @override
+  String get collageBeforeHint => 'Before label';
+
+  @override
+  String get collageAfterHint => 'After label';
+
+  @override
+  String get stageFooterSlice => 'Social slice';
 }

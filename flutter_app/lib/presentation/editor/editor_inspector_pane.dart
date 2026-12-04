@@ -228,6 +228,10 @@ class _DesktopActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     if (controller.currentStyle.mode == ComposeMode.collage) {
+      final CollageTemplate tpl = controller.currentStyle.collage.template;
+      final String label = tpl.isSlice
+          ? l10n.collageSliceCount(tpl.sliceCount)
+          : l10n.collageExport;
       return GlActionBar(
         padding: const EdgeInsets.fromLTRB(
           GlSpace.lg,
@@ -238,8 +242,10 @@ class _DesktopActionBar extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: GlButton(
-              label: l10n.collageExport,
-              icon: Icons.download_outlined,
+              label: label,
+              icon: tpl.isSlice
+                  ? Icons.grid_on_outlined
+                  : Icons.download_outlined,
               variant: GlButtonVariant.primary,
               onPressed: controller.photos.isEmpty
                   ? null

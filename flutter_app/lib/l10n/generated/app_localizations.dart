@@ -1411,6 +1411,138 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已编辑'**
   String get watermarkExifEdited;
+
+  /// No description provided for @watermarkLayoutCentered.
+  ///
+  /// In zh, this message translates to:
+  /// **'居中排版'**
+  String get watermarkLayoutCentered;
+
+  /// No description provided for @watermarkLayoutSplit.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右分栏'**
+  String get watermarkLayoutSplit;
+
+  /// No description provided for @watermarkSplitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'左侧显示机型与日期，右侧显示拍摄参数与镜头'**
+  String get watermarkSplitHint;
+
+  /// No description provided for @watermarkSlotLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'左'**
+  String get watermarkSlotLeft;
+
+  /// No description provided for @watermarkSlotRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'右'**
+  String get watermarkSlotRight;
+
+  /// No description provided for @watermarkFont.
+  ///
+  /// In zh, this message translates to:
+  /// **'精选字体'**
+  String get watermarkFont;
+
+  /// No description provided for @watermarkFontSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统'**
+  String get watermarkFontSystem;
+
+  /// No description provided for @watermarkFontSans.
+  ///
+  /// In zh, this message translates to:
+  /// **'无衬线'**
+  String get watermarkFontSans;
+
+  /// No description provided for @watermarkFontSerif.
+  ///
+  /// In zh, this message translates to:
+  /// **'衬线'**
+  String get watermarkFontSerif;
+
+  /// No description provided for @watermarkFontMono.
+  ///
+  /// In zh, this message translates to:
+  /// **'等宽'**
+  String get watermarkFontMono;
+
+  /// No description provided for @collageSectionSlice.
+  ///
+  /// In zh, this message translates to:
+  /// **'单图社交切图'**
+  String get collageSectionSlice;
+
+  /// No description provided for @collageTplSlice9.
+  ///
+  /// In zh, this message translates to:
+  /// **'九宫格切图'**
+  String get collageTplSlice9;
+
+  /// No description provided for @collageTplSlice3.
+  ///
+  /// In zh, this message translates to:
+  /// **'三联横切'**
+  String get collageTplSlice3;
+
+  /// No description provided for @collageTplSlice4.
+  ///
+  /// In zh, this message translates to:
+  /// **'四宫格切图'**
+  String get collageTplSlice4;
+
+  /// No description provided for @collageSliceCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出 {count} 张切图'**
+  String collageSliceCount(Object count);
+
+  /// No description provided for @collageSliceBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 张切图'**
+  String collageSliceBadge(Object count);
+
+  /// No description provided for @collageSliceNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用当前选中照片无缝切分为 {count} 张独立图片'**
+  String collageSliceNote(Object count);
+
+  /// No description provided for @collagePanHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'画布内拖动单格可微调构图，双击复位'**
+  String get collagePanHint;
+
+  /// No description provided for @collageResetCrop.
+  ///
+  /// In zh, this message translates to:
+  /// **'复位构图'**
+  String get collageResetCrop;
+
+  /// No description provided for @collageBeforeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'左侧/上方（默认 Before）'**
+  String get collageBeforeHint;
+
+  /// No description provided for @collageAfterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'右侧/下方（默认 After）'**
+  String get collageAfterHint;
+
+  /// No description provided for @stageFooterSlice.
+  ///
+  /// In zh, this message translates to:
+  /// **'社交切图'**
+  String get stageFooterSlice;
 }
 
 class _AppLocalizationsDelegate

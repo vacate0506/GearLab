@@ -18,6 +18,9 @@ class _StagePane extends StatelessWidget {
     final PhotoItem? photo = controller.selectedPhoto;
     final ComposeMode mode = controller.currentStyle.mode;
     final bool isCollage = mode == ComposeMode.collage;
+    final bool isSlice =
+        isCollage && controller.currentStyle.collage.template.isSlice;
+    final int sliceCount = controller.currentStyle.collage.template.sliceCount;
     final String dimensions = photo == null
         ? '—'
         : '${photo.sourceWidth} × ${photo.sourceHeight}';
@@ -51,7 +54,9 @@ class _StagePane extends StatelessWidget {
                 left: 10,
                 top: 8,
                 child: _StageBadge(
-                  label: isCollage
+                  label: isSlice
+                      ? l10n.collageSliceBadge(sliceCount)
+                      : isCollage
                       ? l10n.collageSelectedCount(
                           controller.collagePhotos.length,
                         )
@@ -61,7 +66,7 @@ class _StagePane extends StatelessWidget {
                         ),
                 ),
               ),
-            if (photo != null && !isCollage)
+            if (photo != null && (!isCollage || isSlice))
               Positioned(
                 right: 10,
                 top: 8,
@@ -94,7 +99,9 @@ class _StagePane extends StatelessWidget {
                 ),
                 const Spacer(),
                 Text(
-                  isCollage
+                  isSlice
+                      ? '$dimensions · ${l10n.collageSliceBadge(sliceCount)}'
+                      : isCollage
                       ? l10n.collageSelectedCount(
                           controller.collagePhotos.length,
                         )
@@ -115,7 +122,12 @@ class _StagePane extends StatelessWidget {
               child: Row(
                 children: <Widget>[
                   Text(
-                    isCollage
+                    isSlice
+                        ? l10n.currentOf(
+                            controller.selectedIndex + 1,
+                            controller.photos.length,
+                          )
+                        : isCollage
                         ? l10n.collageSelectedCount(
                             controller.collagePhotos.length,
                           )
@@ -129,7 +141,7 @@ class _StagePane extends StatelessWidget {
                   if (!compact)
                     Expanded(
                       child: Text(
-                        isCollage ? '' : photo.name,
+                        (isCollage && !isSlice) ? '' : photo.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GlType.caption.copyWith(color: p.ink3),
@@ -142,7 +154,10 @@ class _StagePane extends StatelessWidget {
                       switch (mode) {
                         ComposeMode.camera => l10n.stageFooterSplit,
                         ComposeMode.watermark => l10n.stageFooterWatermark,
-                        ComposeMode.collage => l10n.stageFooterCollage,
+                        ComposeMode.collage =>
+                          isSlice
+                              ? l10n.stageFooterSlice
+                              : l10n.stageFooterCollage,
                       },
                       style: GlType.caption.copyWith(color: p.ink3),
                     ),
@@ -214,6 +229,8 @@ class _PosterStage extends StatefulWidget {
 
 class _PosterStageState extends State<_PosterStage> {
   bool _hover = false;
+  int? _draggingCellIndex;
+  Offset? _lastDoubleTapLocal;
 
   ui.Image? _blurredBackdrop;
   int? _blurredPhotoId;
@@ -294,18 +311,32 @@ class _PosterStageState extends State<_PosterStage> {
     final bool touch = context.isTouchPlatform;
     final int index = widget.controller.selectedIndex;
     final int total = widget.controller.photos.length;
-    final bool showArrows = total > 1 && mode != ComposeMode.collage;
+    final bool isSlice =
+        mode == ComposeMode.collage && style.collage.template.isSlice;
+    final bool supportsCellPan =
+        mode == ComposeMode.collage && style.collage.template.supportsCellPan;
+    final bool isLongStrip =
+        mode == ComposeMode.collage && style.collage.template.isLongStrip;
+    final bool showArrows = total > 1 && (mode != ComposeMode.collage || isSlice);
     final List<PhotoItem> collageItems = mode == ComposeMode.collage
-        ? widget.controller.collagePhotos
+        ? (isSlice ? <PhotoItem>[photo] : widget.controller.collagePhotos)
         : const <PhotoItem>[];
     final List<ui.Image> collageImages = mode == ComposeMode.collage
         ? collageItems.map((PhotoItem item) => item.image).toList(growable: false)
         : const <ui.Image>[];
+    final List<Offset> collageAlignments = mode == ComposeMode.collage
+        ? collageItems
+              .map((PhotoItem item) => style.collage.cropAlignFor(item.path))
+              .toList(growable: false)
+        : const <Offset>[];
+    final List<double> collageAspects = mode == ComposeMode.collage
+        ? collageItems.map((PhotoItem item) => item.aspect).toList(growable: false)
+        : const <double>[];
     final double stageAspect;
     WatermarkPlan? watermarkProbe;
     switch (mode) {
       case ComposeMode.watermark:
-        final List<String> lines = resolveWatermarkTextLines(
+        final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
           settings: style.watermark,
           exif: photo.exif,
           fallbackTemplate: widget.controller.template,
@@ -314,16 +345,13 @@ class _PosterStageState extends State<_PosterStage> {
           outputWidth: 1000.0,
           photoAspect: aspect,
           settings: style.watermark,
-          lineCount: lines.length,
+          lineCount: effectiveLineCount,
         );
         stageAspect = watermarkProbe.aspect;
       case ComposeMode.collage:
-        final List<double> aspects = collageItems
-            .map((PhotoItem item) => item.aspect)
-            .toList(growable: false);
         final CollagePlan plan = CollagePlan.compute(
           outputWidth: 1000.0,
-          photoAspects: aspects,
+          photoAspects: collageAspects,
           settings: style.collage,
         );
         stageAspect = plan.aspect;
@@ -363,6 +391,146 @@ class _PosterStageState extends State<_PosterStage> {
         final double maxHeight = math.max(120, constraints.maxHeight - verticalMargin);
         final double width = math.min(maxWidth, maxHeight * stageAspect);
         final double height = width / stageAspect;
+        final CollagePlan? interactivePlan = supportsCellPan
+            ? CollagePlan.compute(
+                outputWidth: width,
+                photoAspects: collageAspects,
+                settings: style.collage,
+              )
+            : null;
+        int? hitCellIndex(Offset localPos) {
+          if (interactivePlan == null) return null;
+          if (isSlice) return collageItems.isNotEmpty ? 0 : null;
+          for (int i = 0; i < interactivePlan.cells.length; i++) {
+            final CollageCell cell = interactivePlan.cells[i];
+            if (cell.rect.contains(localPos) &&
+                cell.photoIndex >= 0 &&
+                cell.photoIndex < collageItems.length) {
+              return i;
+            }
+          }
+          return null;
+        }
+
+        Widget canvasWidget = ValueListenableBuilder<int>(
+          valueListenable: CameraCatalog.revision,
+          builder: (BuildContext context, int _, Widget? child) {
+            final TextStyle defaultText = DefaultTextStyle.of(context).style;
+            return CustomPaint(
+              painter: switch (mode) {
+                ComposeMode.watermark => WatermarkPainter(
+                  settings: style.watermark,
+                  exif: photo.exif,
+                  fallbackTemplate: widget.controller.template,
+                  photo: photo.image,
+                  preblurredBackdrop: activeBlurredBackdrop,
+                  fontFamily: defaultText.fontFamily,
+                  fontFamilyFallback: defaultText.fontFamilyFallback,
+                ),
+                ComposeMode.collage => CollagePainter(
+                  settings: style.collage,
+                  photos: collageImages,
+                  cellAlignments: collageAlignments,
+                  activeCellIndex: supportsCellPan ? _draggingCellIndex : null,
+                  fontFamily: defaultText.fontFamily,
+                  fontFamilyFallback: defaultText.fontFamilyFallback,
+                ),
+                ComposeMode.camera => PosterPainter(
+                  style: style,
+                  template: widget.controller.template,
+                  photo: photo.image,
+                  camera: CameraCatalog.images[widget.controller.template.id],
+                  fontFamily: defaultText.fontFamily,
+                  fontFamilyFallback: defaultText.fontFamilyFallback,
+                ),
+              },
+            );
+          },
+        );
+        if (supportsCellPan && interactivePlan != null) {
+          canvasWidget = MouseRegion(
+            cursor: _draggingCellIndex != null
+                ? SystemMouseCursors.grabbing
+                : SystemMouseCursors.grab,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (DragStartDetails details) {
+                final int? hit = hitCellIndex(details.localPosition);
+                if (hit != _draggingCellIndex) {
+                  setState(() => _draggingCellIndex = hit);
+                }
+              },
+              onPanUpdate: (DragUpdateDetails details) {
+                final int? idx = _draggingCellIndex;
+                if (idx == null) return;
+                final PhotoItem target;
+                final Size cellSize;
+                if (isSlice) {
+                  if (collageItems.isEmpty) return;
+                  target = collageItems.first;
+                  cellSize = interactivePlan.size;
+                } else {
+                  if (idx < 0 || idx >= interactivePlan.cells.length) return;
+                  final CollageCell cell = interactivePlan.cells[idx];
+                  if (cell.photoIndex < 0 ||
+                      cell.photoIndex >= collageItems.length) {
+                    return;
+                  }
+                  target = collageItems[cell.photoIndex];
+                  cellSize = cell.rect.size;
+                }
+                final Offset next = panCropAlignment(
+                  current: style.collage.cropAlignFor(target.path),
+                  dragDelta: details.delta,
+                  photoSize: Size(
+                    target.image.width.toDouble(),
+                    target.image.height.toDouble(),
+                  ),
+                  cellSize: cellSize,
+                );
+                widget.controller.setCollageCellCropAlign(target.path, next);
+              },
+              onPanEnd: (_) {
+                if (_draggingCellIndex != null) {
+                  setState(() => _draggingCellIndex = null);
+                }
+              },
+              onPanCancel: () {
+                if (_draggingCellIndex != null) {
+                  setState(() => _draggingCellIndex = null);
+                }
+              },
+              onDoubleTapDown: (TapDownDetails details) {
+                _lastDoubleTapLocal = details.localPosition;
+              },
+              onDoubleTap: () {
+                final Offset? pos = _lastDoubleTapLocal;
+                if (pos == null) return;
+                final int? hit = hitCellIndex(pos);
+                if (hit == null) return;
+                final PhotoItem target;
+                if (isSlice) {
+                  if (collageItems.isEmpty) return;
+                  target = collageItems.first;
+                } else {
+                  if (hit < 0 || hit >= interactivePlan.cells.length) return;
+                  final CollageCell cell = interactivePlan.cells[hit];
+                  if (cell.photoIndex < 0 ||
+                      cell.photoIndex >= collageItems.length) {
+                    return;
+                  }
+                  target = collageItems[cell.photoIndex];
+                }
+                widget.controller.setCollageCellCropAlign(
+                  target.path,
+                  Offset.zero,
+                );
+              },
+              child: canvasWidget,
+            ),
+          );
+        }
+
         final Widget artwork = Center(
           child: RepaintBoundary(
             child: Container(
@@ -378,40 +546,7 @@ class _PosterStageState extends State<_PosterStage> {
                   ),
                 ],
               ),
-              child: ValueListenableBuilder<int>(
-                valueListenable: CameraCatalog.revision,
-                builder: (BuildContext context, int _, Widget? child) {
-                  final TextStyle defaultText = DefaultTextStyle.of(context).style;
-                  return CustomPaint(
-                    painter: switch (mode) {
-                      ComposeMode.watermark => WatermarkPainter(
-                        settings: style.watermark,
-                        exif: photo.exif,
-                        fallbackTemplate: widget.controller.template,
-                        photo: photo.image,
-                        preblurredBackdrop: activeBlurredBackdrop,
-                        fontFamily: defaultText.fontFamily,
-                        fontFamilyFallback: defaultText.fontFamilyFallback,
-                      ),
-                      ComposeMode.collage => CollagePainter(
-                        settings: style.collage,
-                        photos: collageImages,
-                        fontFamily: defaultText.fontFamily,
-                        fontFamilyFallback: defaultText.fontFamilyFallback,
-                      ),
-                      ComposeMode.camera => PosterPainter(
-                        style: style,
-                        template: widget.controller.template,
-                        photo: photo.image,
-                        camera: CameraCatalog
-                            .images[widget.controller.template.id],
-                        fontFamily: defaultText.fontFamily,
-                        fontFamilyFallback: defaultText.fontFamilyFallback,
-                      ),
-                    },
-                  );
-                },
-              ),
+              child: canvasWidget,
             ),
           ),
         );
@@ -427,7 +562,7 @@ class _PosterStageState extends State<_PosterStage> {
                     inset: 18,
                   ),
                 ),
-              if (mode == ComposeMode.collage)
+              if (isLongStrip)
                 Positioned.fill(
                   child: InteractiveViewer(
                     key: ValueKey<CollageTemplate>(style.collage.template),

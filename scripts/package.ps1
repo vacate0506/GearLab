@@ -24,6 +24,10 @@
     Run pre-flight checks only and exit without executing Flutter builds.
 .PARAMETER Out
     Custom output directory for packaged artifacts (defaults to `<repo>/dist`).
+.PARAMETER AndroidAbi
+    Android ABI packaging mode: 'arm64' (default, compact 64-bit APK for modern
+    devices), 'universal' (arm64 + armv7, excludes x86_64 emulator libs), or
+    'split' (separate arm64-v8a and armeabi-v7a APKs).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 .EXAMPLE
@@ -43,7 +47,9 @@ param(
     [switch]$RequireCleanGit,
     [switch]$RequireReleaseSigning,
     [switch]$CheckOnly,
-    [string]$Out = ''
+    [string]$Out = '',
+    [ValidateSet('arm64', 'universal', 'split')]
+    [string]$AndroidAbi = 'arm64'
 )
 
 Set-StrictMode -Version Latest
@@ -286,11 +292,20 @@ function New-CleanWindowsZip {
         if (Test-Path -LiteralPath $ZipPath) {
             Remove-Item -LiteralPath $ZipPath -Force
         }
-        $stageItems = @(Get-ChildItem -LiteralPath $stageDir -Force | ForEach-Object { $_.FullName })
+        $stageItems = @(Get-ChildItem -LiteralPath $stageDir -Force)
         if ($stageItems.Count -eq 0) {
             throw "Windows staging directory '$stageDir' is empty."
         }
-        Compress-Archive -Path $stageItems -DestinationPath $ZipPath -CompressionLevel Optimal -Force
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $stageDir,
+            $ZipPath,
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $false
+        )
+        if (-not (Test-Path -LiteralPath $ZipPath -PathType Leaf)) {
+            throw "Failed to create Windows release archive at '$ZipPath'."
+        }
     } finally {
         if (Test-Path -LiteralPath $stageDir) {
             Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -306,7 +321,9 @@ function Write-ChecksumFile {
 
     $candidates = @(
         "GearLab-Windows-$Version.zip",
-        "GearLab-Android-$Version.apk"
+        "GearLab-Android-$Version.apk",
+        "GearLab-Android-$Version-arm64-v8a.apk",
+        "GearLab-Android-$Version-armeabi-v7a.apk"
     )
     $existing = New-Object System.Collections.Generic.List[string]
     foreach ($name in $candidates) {
@@ -395,6 +412,7 @@ try {
     Write-Detail 'Targets' $Only
     if ($BuildAndroid -and $SigningStatus) {
         Write-Detail 'Signing' $SigningStatus.Source
+        Write-Detail 'Android ABI' $AndroidAbi
     }
     Write-Detail 'Output' $DistDir
 
@@ -431,11 +449,23 @@ try {
         }
 
         if ($BuildWindows) {
+            $WinReleaseDir = Join-Path $FlutterDir 'build\windows\x64\runner\Release'
+            # Purge stale flutter_assets caches from prior incremental builds so
+            # deleted assets are never carried into the release ZIP.
+            foreach ($staleDir in @(
+                (Join-Path $FlutterDir 'build\flutter_assets'),
+                (Join-Path $WinReleaseDir 'data\flutter_assets')
+            )) {
+                if (Test-Path -LiteralPath $staleDir -PathType Container) {
+                    Remove-Item -LiteralPath $staleDir -Recurse -Force
+                }
+            }
+            $WinSymbolsDir = Join-Path $FlutterDir 'build\debug-symbols\windows'
+            New-Item -ItemType Directory -Force -Path $WinSymbolsDir | Out-Null
             Invoke-CheckedCommand 'flutter build windows --release' {
-                flutter build windows --release "--dart-define=APP_VERSION=$Version"
+                flutter build windows --release "--split-debug-info=$WinSymbolsDir" "--dart-define=APP_VERSION=$Version"
             }
 
-            $WinReleaseDir = Join-Path $FlutterDir 'build\windows\x64\runner\Release'
             $ZipName = "GearLab-Windows-$Version.zip"
             $ZipPath = Join-Path $DistDir $ZipName
             Write-Step "Packing $ZipName"
@@ -443,18 +473,39 @@ try {
         }
 
         if ($BuildAndroid) {
-            Invoke-CheckedCommand 'flutter build apk --release' {
-                flutter build apk --release "--dart-define=APP_VERSION=$Version"
-            }
+            $AndroidSymbolsDir = Join-Path $FlutterDir 'build\debug-symbols\android'
+            New-Item -ItemType Directory -Force -Path $AndroidSymbolsDir | Out-Null
+            $ApkOutDir = Join-Path $FlutterDir 'build\app\outputs\flutter-apk'
 
-            $ApkSource = Join-Path $FlutterDir 'build\app\outputs\flutter-apk\app-release.apk'
-            if (-not (Test-Path -LiteralPath $ApkSource -PathType Leaf)) {
-                throw "Android release APK not found at '$ApkSource'."
+            if ($AndroidAbi -eq 'split') {
+                Invoke-CheckedCommand 'flutter build apk --release --split-per-abi' {
+                    flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm "--split-debug-info=$AndroidSymbolsDir" "--dart-define=APP_VERSION=$Version"
+                }
+                foreach ($abi in @('arm64-v8a', 'armeabi-v7a')) {
+                    $ApkSource = Join-Path $ApkOutDir "app-$abi-release.apk"
+                    if (-not (Test-Path -LiteralPath $ApkSource -PathType Leaf)) {
+                        throw "Android split release APK not found at '$ApkSource'."
+                    }
+                    $ApkName = "GearLab-Android-$Version-$abi.apk"
+                    $ApkPath = Join-Path $DistDir $ApkName
+                    Write-Step "Copying $ApkName"
+                    Copy-Item -LiteralPath $ApkSource -Destination $ApkPath -Force
+                }
+            } else {
+                $targetPlatforms = if ($AndroidAbi -eq 'universal') { 'android-arm64,android-arm' } else { 'android-arm64' }
+                Invoke-CheckedCommand "flutter build apk --release ($targetPlatforms)" {
+                    flutter build apk --release --target-platform $targetPlatforms "--split-debug-info=$AndroidSymbolsDir" "--dart-define=APP_VERSION=$Version"
+                }
+
+                $ApkSource = Join-Path $ApkOutDir 'app-release.apk'
+                if (-not (Test-Path -LiteralPath $ApkSource -PathType Leaf)) {
+                    throw "Android release APK not found at '$ApkSource'."
+                }
+                $ApkName = "GearLab-Android-$Version.apk"
+                $ApkPath = Join-Path $DistDir $ApkName
+                Write-Step "Copying $ApkName"
+                Copy-Item -LiteralPath $ApkSource -Destination $ApkPath -Force
             }
-            $ApkName = "GearLab-Android-$Version.apk"
-            $ApkPath = Join-Path $DistDir $ApkName
-            Write-Step "Copying $ApkName"
-            Copy-Item -LiteralPath $ApkSource -Destination $ApkPath -Force
         }
     } finally {
         Pop-Location

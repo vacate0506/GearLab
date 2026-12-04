@@ -63,6 +63,141 @@ String resolveWatermarkFieldValue({
   };
 }
 
+/// Bundled static SIL OFL font families registered in `pubspec.yaml`.
+const String kFontFamilySans = 'GearLabSans';
+const String kFontFamilySerif = 'GearLabSerif';
+const String kFontFamilyMono = 'GearLabMono';
+
+/// Resolves the font family name for [font], falling back to [systemFamily].
+String? resolveWatermarkFontFamily(
+  WatermarkFont font, {
+  String? systemFamily,
+}) {
+  return switch (font) {
+    WatermarkFont.system => systemFamily,
+    WatermarkFont.sans => kFontFamilySans,
+    WatermarkFont.serif => kFontFamilySerif,
+    WatermarkFont.mono => kFontFamilyMono,
+  };
+}
+
+/// Builds a font fallback list so bundled Latin fonts gracefully fall back to
+/// the OS CJK font for Chinese/Japanese/Korean characters.
+List<String>? resolveWatermarkFontFallback(
+  WatermarkFont font, {
+  String? systemFamily,
+  List<String>? baseFallback,
+}) {
+  if (font == WatermarkFont.system) return baseFallback;
+  final List<String> result = <String>[];
+  if (systemFamily != null && systemFamily.isNotEmpty) {
+    result.add(systemFamily);
+  }
+  if (baseFallback != null) {
+    for (final String f in baseFallback) {
+      if (!result.contains(f)) result.add(f);
+    }
+  }
+  return result.isEmpty ? null : result;
+}
+
+/// Structured content for the classic split bottom bar.
+class WatermarkSplitContent {
+  const WatermarkSplitContent({
+    required this.leftPrimary,
+    required this.leftSecondary,
+    required this.rightPrimary,
+    required this.rightSecondary,
+  });
+
+  final String leftPrimary;
+  final String leftSecondary;
+  final String rightPrimary;
+  final String rightSecondary;
+
+  bool get hasLeft => leftPrimary.isNotEmpty || leftSecondary.isNotEmpty;
+  bool get hasRightText => rightPrimary.isNotEmpty || rightSecondary.isNotEmpty;
+  bool get hasAny => hasLeft || hasRightText;
+}
+
+/// Maps enabled watermark fields into the split bar slots:
+/// Left = Camera model + Date (and optional custom note);
+/// Right = Exposure params + Lens.
+WatermarkSplitContent resolveWatermarkSplitContent({
+  required WatermarkSettings settings,
+  required PhotoExif exif,
+  required CameraTemplate fallbackTemplate,
+}) {
+  String fieldValue(WatermarkField field) {
+    if (!settings.enabledFields.contains(field)) return '';
+    return resolveWatermarkFieldValue(
+      field: field,
+      settings: settings,
+      exif: exif,
+      fallbackTemplate: fallbackTemplate,
+    );
+  }
+
+  final String modelText = fieldValue(WatermarkField.model);
+  final String dateText = fieldValue(WatermarkField.date);
+  final String customText = fieldValue(WatermarkField.custom);
+  final String paramsText = fieldValue(WatermarkField.params);
+  final String lensText = fieldValue(WatermarkField.lens);
+
+  final List<String> leftSubParts = <String>[
+    if (dateText.isNotEmpty) dateText,
+    if (customText.isNotEmpty) customText,
+  ];
+  final String leftSubJoined = leftSubParts.join('  ·  ');
+
+  String leftPrimary = modelText;
+  String leftSecondary = leftSubJoined;
+  if (leftPrimary.isEmpty && leftSecondary.isNotEmpty) {
+    leftPrimary = leftSecondary;
+    leftSecondary = '';
+  }
+
+  String rightPrimary = paramsText;
+  String rightSecondary = lensText;
+  if (rightPrimary.isEmpty && rightSecondary.isNotEmpty) {
+    rightPrimary = rightSecondary;
+    rightSecondary = '';
+  }
+
+  return WatermarkSplitContent(
+    leftPrimary: leftPrimary,
+    leftSecondary: leftSecondary,
+    rightPrimary: rightPrimary,
+    rightSecondary: rightSecondary,
+  );
+}
+
+/// Returns the effective vertical line budget consumed by the watermark footer
+/// for both centered and split-bar layouts so preview and export stay aligned.
+int resolveWatermarkEffectiveLineCount({
+  required WatermarkSettings settings,
+  required PhotoExif exif,
+  required CameraTemplate fallbackTemplate,
+}) {
+  if (settings.layout == WatermarkLayout.splitBar) {
+    final WatermarkSplitContent split = resolveWatermarkSplitContent(
+      settings: settings,
+      exif: exif,
+      fallbackTemplate: fallbackTemplate,
+    );
+    if (!split.hasAny) return 0;
+    final bool hasTwoRows =
+        split.leftSecondary.isNotEmpty || split.rightSecondary.isNotEmpty;
+    return hasTwoRows ? 2 : 1;
+  }
+  final List<String> lines = resolveWatermarkTextLines(
+    settings: settings,
+    exif: exif,
+    fallbackTemplate: fallbackTemplate,
+  );
+  return lines.length;
+}
+
 /// Resolves ordered visible watermark text lines according to [settings.fieldOrder]
 /// and [settings.enabledFields].
 List<String> resolveWatermarkTextLines({
@@ -368,29 +503,82 @@ void paintWatermark({
     );
   }
 
-  // 3. Bottom watermark lines rendered in configured field order
+  // 3. Bottom watermark footer (classic split bar or centered lines)
+  final Color inkPrimary = effectiveWatermarkInk(settings);
+  final Color inkSecondary = settings.textColor != null
+      ? settings.textColor!.withValues(alpha: 0.78)
+      : (darkBackdrop ? const Color(0xCCF0EFEA) : const Color(0xFF5D574F));
+  final String? effectiveFont = resolveWatermarkFontFamily(
+    settings.font,
+    systemFamily: fontFamily,
+  );
+  final List<String>? effectiveFallback = resolveWatermarkFontFallback(
+    settings.font,
+    systemFamily: fontFamily,
+    baseFallback: fontFamilyFallback,
+  );
+
+  if (settings.layout == WatermarkLayout.splitBar) {
+    _paintSplitBarFooter(
+      canvas: canvas,
+      plan: plan,
+      settings: settings,
+      exif: exif,
+      fallbackTemplate: fallbackTemplate,
+      inkPrimary: inkPrimary,
+      inkSecondary: inkSecondary,
+      darkBackdrop: darkBackdrop,
+      fontFamily: effectiveFont,
+      fontFamilyFallback: effectiveFallback,
+    );
+  } else {
+    _paintCenteredFooter(
+      canvas: canvas,
+      plan: plan,
+      settings: settings,
+      exif: exif,
+      fallbackTemplate: fallbackTemplate,
+      inkPrimary: inkPrimary,
+      inkSecondary: inkSecondary,
+      darkBackdrop: darkBackdrop,
+      fontFamily: effectiveFont,
+      fontFamilyFallback: effectiveFallback,
+    );
+  }
+
+  canvas.restore();
+}
+
+void _paintCenteredFooter({
+  required Canvas canvas,
+  required WatermarkPlan plan,
+  required WatermarkSettings settings,
+  required PhotoExif exif,
+  required CameraTemplate fallbackTemplate,
+  required Color inkPrimary,
+  required Color inkSecondary,
+  required bool darkBackdrop,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
   final List<String> lines = resolveWatermarkTextLines(
     settings: settings,
     exif: exif,
     fallbackTemplate: fallbackTemplate,
   );
+  if (lines.isEmpty) return;
 
-  if (lines.isNotEmpty) {
-    final Color inkPrimary = effectiveWatermarkInk(settings);
-    final Color inkSecondary = settings.textColor != null
-        ? settings.textColor!.withValues(alpha: 0.82)
-        : (darkBackdrop ? const Color(0xCCF0EFEA) : const Color(0xFF5D574F));
+  final double primarySize = (plan.canvasHeight * 0.027 * settings.textScale)
+      .clamp(3.5, math.max(3.5, plan.canvasHeight * 0.054));
+  final double secondarySize =
+      (plan.canvasHeight * 0.0195 * settings.textScale).clamp(
+        3.0,
+        math.max(3.0, plan.canvasHeight * 0.038),
+      );
 
-    final double primarySize = (plan.canvasHeight * 0.027 * settings.textScale)
-        .clamp(3.5, math.max(3.5, plan.canvasHeight * 0.054));
-    final double secondarySize =
-        (plan.canvasHeight * 0.0195 * settings.textScale).clamp(
-          3.0,
-          math.max(3.0, plan.canvasHeight * 0.038),
-        );
-
-    final double maxTextWidth = plan.canvasWidth * 0.88;
-    final List<TextPainter> painters = <TextPainter>[];
+  final double maxTextWidth = plan.canvasWidth * 0.88;
+  final List<TextPainter> painters = <TextPainter>[];
+  try {
     for (int i = 0; i < lines.length; i++) {
       final bool isFirst = i == 0;
       painters.add(
@@ -411,23 +599,208 @@ void paintWatermark({
     }
 
     final double lineGap = painters.length > 1 ? plan.canvasHeight * 0.007 : 0.0;
-    double totalTextH = 0;
+    double totalH = 0.0;
     for (int i = 0; i < painters.length; i++) {
-      totalTextH += painters[i].height;
-      if (i > 0) totalTextH += lineGap;
+      totalH += painters[i].height;
+      if (i > 0) totalH += lineGap;
     }
     final double availableH = math.max(0.0, plan.textBottom - plan.textTop);
-    double cursorY =
-        plan.textTop + math.max(0.0, (availableH - totalTextH) * 0.45);
+    double cursorY = plan.textTop + math.max(0.0, (availableH - totalH) * 0.45);
 
     for (final TextPainter painter in painters) {
       final double x = (plan.canvasWidth - painter.width) * 0.5;
       painter.paint(canvas, Offset(x, cursorY));
       cursorY += painter.height + lineGap;
     }
+  } finally {
+    for (final TextPainter painter in painters) {
+      painter.dispose();
+    }
   }
+}
 
-  canvas.restore();
+void _paintSplitBarFooter({
+  required Canvas canvas,
+  required WatermarkPlan plan,
+  required WatermarkSettings settings,
+  required PhotoExif exif,
+  required CameraTemplate fallbackTemplate,
+  required Color inkPrimary,
+  required Color inkSecondary,
+  required bool darkBackdrop,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
+  final WatermarkSplitContent content = resolveWatermarkSplitContent(
+    settings: settings,
+    exif: exif,
+    fallbackTemplate: fallbackTemplate,
+  );
+  if (!content.hasAny) return;
+
+  final double minInset = plan.canvasWidth * 0.04;
+  final double barLeft = math.max(minInset, plan.photoRect.left);
+  final double barRight = math.min(
+    plan.canvasWidth - minInset,
+    plan.photoRect.right,
+  );
+  final double barWidth = math.max(24.0, barRight - barLeft);
+
+  final double primarySize = (plan.canvasHeight * 0.0255 * settings.textScale)
+      .clamp(3.5, math.max(3.5, plan.canvasHeight * 0.048));
+  final double secondarySize =
+      (plan.canvasHeight * 0.0175 * settings.textScale).clamp(
+        3.0,
+        math.max(3.0, plan.canvasHeight * 0.034),
+      );
+  final double lineGap = plan.canvasHeight * 0.0045;
+  final double availableH = math.max(0.0, plan.textBottom - plan.textTop);
+  final double centerY = plan.textTop + availableH * 0.48;
+
+  // Build right-side text painters first so we know the exact horizontal width
+  // occupied by the right cluster (Divider + Params/Lens).
+  final double maxRightTextW = content.hasLeft
+      ? barWidth * 0.50
+      : barWidth * 0.80;
+  TextPainter? rightTop;
+  TextPainter? rightBottom;
+  TextPainter? leftTop;
+  TextPainter? leftBottom;
+  try {
+    rightTop = content.rightPrimary.isEmpty
+        ? null
+        : _buildLinePainter(
+            text: content.rightPrimary,
+            fontSize: primarySize * 0.90,
+            color: inkPrimary,
+            weight: settings.bold ? FontWeight.w600 : FontWeight.w500,
+            italic: settings.italic,
+            letterSpacing: primarySize * 0.02,
+            maxWidth: maxRightTextW,
+            textAlign: TextAlign.left,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+          );
+    rightBottom = content.rightSecondary.isEmpty
+        ? null
+        : _buildLinePainter(
+            text: content.rightSecondary,
+            fontSize: secondarySize * 0.94,
+            color: inkSecondary,
+            weight: FontWeight.w400,
+            italic: settings.italic,
+            letterSpacing: secondarySize * 0.02,
+            maxWidth: maxRightTextW,
+            textAlign: TextAlign.left,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+          );
+
+    final double rightTextW = math.max(
+      rightTop?.width ?? 0.0,
+      rightBottom?.width ?? 0.0,
+    );
+    final double rightTextH =
+        (rightTop?.height ?? 0.0) +
+        (rightTop != null && rightBottom != null ? lineGap : 0.0) +
+        (rightBottom?.height ?? 0.0);
+
+    final bool drawDivider = content.hasLeft && content.hasRightText;
+    final double dividerGap = drawDivider
+        ? math.max(5.0, plan.canvasWidth * 0.013)
+        : 0.0;
+    final double dividerThickness = math.max(0.8, plan.canvasWidth * 0.0010);
+
+    final double rightClusterW =
+        (drawDivider ? dividerGap + dividerThickness : 0.0) + rightTextW;
+
+    final double centerGap = math.max(8.0, plan.canvasWidth * 0.025);
+    final double maxLeftW = math.max(
+      16.0,
+      barWidth - rightClusterW - (rightClusterW > 0 ? centerGap : 0.0),
+    );
+
+    // Left block: Model (primary) + Date/Custom (secondary)
+    leftTop = content.leftPrimary.isEmpty
+        ? null
+        : _buildLinePainter(
+            text: content.leftPrimary,
+            fontSize: primarySize,
+            color: inkPrimary,
+            weight: settings.bold ? FontWeight.w700 : FontWeight.w500,
+            italic: settings.italic,
+            letterSpacing: primarySize * 0.012,
+            maxWidth: maxLeftW,
+            textAlign: TextAlign.left,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+          );
+    leftBottom = content.leftSecondary.isEmpty
+        ? null
+        : _buildLinePainter(
+            text: content.leftSecondary,
+            fontSize: secondarySize,
+            color: inkSecondary,
+            weight: FontWeight.w400,
+            italic: settings.italic,
+            letterSpacing: secondarySize * 0.03,
+            maxWidth: maxLeftW,
+            textAlign: TextAlign.left,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+          );
+
+    final double leftTextH =
+        (leftTop?.height ?? 0.0) +
+        (leftTop != null && leftBottom != null ? lineGap : 0.0) +
+        (leftBottom?.height ?? 0.0);
+
+    if (leftTop != null || leftBottom != null) {
+      double ly = centerY - leftTextH * 0.5;
+      if (leftTop != null) {
+        leftTop.paint(canvas, Offset(barLeft, ly));
+        ly += leftTop.height + lineGap;
+      }
+      if (leftBottom != null) {
+        leftBottom.paint(canvas, Offset(barLeft, ly));
+      }
+    }
+
+    // Right cluster: |  [Params / Lens]
+    double rx = barRight - rightClusterW;
+    if (drawDivider) {
+      final double dividerH = math.max(
+        primarySize * 1.15,
+        math.max(leftTextH, rightTextH) * 0.90,
+      );
+      canvas.drawLine(
+        Offset(rx, centerY - dividerH * 0.5),
+        Offset(rx, centerY + dividerH * 0.5),
+        Paint()
+          ..color = inkPrimary.withValues(alpha: darkBackdrop ? 0.28 : 0.20)
+          ..strokeWidth = dividerThickness,
+      );
+      rx += dividerThickness + dividerGap;
+    }
+
+    if (rightTop != null || rightBottom != null) {
+      double ry = centerY - rightTextH * 0.5;
+      if (rightTop != null) {
+        final double dx = drawDivider ? rx : barRight - rightTop.width;
+        rightTop.paint(canvas, Offset(dx, ry));
+        ry += rightTop.height + lineGap;
+      }
+      if (rightBottom != null) {
+        final double dx = drawDivider ? rx : barRight - rightBottom.width;
+        rightBottom.paint(canvas, Offset(dx, ry));
+      }
+    }
+  } finally {
+    rightTop?.dispose();
+    rightBottom?.dispose();
+    leftTop?.dispose();
+    leftBottom?.dispose();
+  }
 }
 
 TextPainter _buildLinePainter({
@@ -438,6 +811,7 @@ TextPainter _buildLinePainter({
   required bool italic,
   required double letterSpacing,
   required double maxWidth,
+  TextAlign textAlign = TextAlign.center,
   String? fontFamily,
   List<String>? fontFamilyFallback,
 }) {
@@ -459,7 +833,7 @@ TextPainter _buildLinePainter({
     textDirection: TextDirection.ltr,
     maxLines: 1,
     ellipsis: '…',
-    textAlign: TextAlign.center,
+    textAlign: textAlign,
   );
   painter.layout(maxWidth: maxWidth);
   return painter;
@@ -610,6 +984,8 @@ class WatermarkPainter extends CustomPainter {
     required List<String>? fontFamilyFallback,
   }) {
     return Object.hashAll(<Object?>[
+      settings.layout,
+      settings.font,
       settings.bgStyle,
       settings.bgColor.toARGB32(),
       settings.bgBlur,
@@ -645,7 +1021,7 @@ class WatermarkPainter extends CustomPainter {
     final double photoAspect = photo == null
         ? 1.5
         : photo!.width / photo!.height;
-    final List<String> lines = resolveWatermarkTextLines(
+    final int lineCount = resolveWatermarkEffectiveLineCount(
       settings: settings,
       exif: exif,
       fallbackTemplate: fallbackTemplate,
@@ -654,7 +1030,7 @@ class WatermarkPainter extends CustomPainter {
       outputWidth: size.width,
       photoAspect: photoAspect,
       settings: settings,
-      lineCount: lines.length,
+      lineCount: lineCount,
     );
     paintWatermark(
       canvas: canvas,

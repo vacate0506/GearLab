@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show Color;
+import 'dart:ui' show Color, Offset;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -56,10 +56,14 @@ class WorkspaceStore {
       await _stateFile!.parent.create(recursive: true);
       final File temp = File('${_stateFile!.path}.tmp');
       await temp.writeAsString(json, flush: true);
-      if (await _stateFile!.exists()) {
-        await _stateFile!.delete();
+      try {
+        await temp.rename(_stateFile!.path);
+      } on FileSystemException {
+        if (await _stateFile!.exists()) {
+          await _stateFile!.delete();
+        }
+        await temp.rename(_stateFile!.path);
       }
-      await temp.rename(_stateFile!.path);
     } catch (e) {
       debugPrint('GEARLAB state save error: $e');
     } finally {
@@ -97,6 +101,21 @@ class WorkspaceStore {
     await directory.create(recursive: true);
     _libraryDir = directory;
     return directory;
+  }
+
+  Future<String?> writeToLibrary(String source, Uint8List bytes) async {
+    try {
+      final Directory library = await _libraryDirectory();
+      final String extension = p.extension(source);
+      final String base = safeFilePart(p.basenameWithoutExtension(source));
+      final String name =
+          '${DateTime.now().microsecondsSinceEpoch}_${base.length > 48 ? base.substring(0, 48) : base}$extension';
+      final File destination = File(p.join(library.path, name));
+      await destination.writeAsBytes(bytes, flush: false);
+      return destination.path;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<String?> copyToLibrary(String source) async {
@@ -173,6 +192,8 @@ class WorkspaceStore {
       'screenGlare': style.screenGlare,
       'topColor': style.topColor.toARGB32(),
       'watermark': <String, dynamic>{
+        'layout': wm.layout.name,
+        'font': wm.font.name,
         'bgStyle': wm.bgStyle.name,
         'bgColor': wm.bgColor.toARGB32(),
         'bgBlur': wm.bgBlur,
@@ -204,6 +225,15 @@ class WorkspaceStore {
         'headerTitle': style.collage.headerTitle,
         'showNumbers': style.collage.showNumbers,
         'showBeforeAfterLabels': style.collage.showBeforeAfterLabels,
+        'beforeLabel': style.collage.beforeLabel,
+        'afterLabel': style.collage.afterLabel,
+        if (style.collage.cellCropAlign.isNotEmpty)
+          'cellCropAlign': style.collage.cellCropAlign.map(
+            (String k, Offset v) => MapEntry<String, List<double>>(
+              k,
+              <double>[v.dx, v.dy],
+            ),
+          ),
       },
     };
   }
@@ -237,6 +267,18 @@ class WorkspaceStore {
     final dynamic rawWm = map['watermark'];
     if (rawWm is Map) {
       final WatermarkSettings wm = style.watermark;
+      if (rawWm['layout'] is String) {
+        wm.layout = WatermarkLayout.values.firstWhere(
+          (WatermarkLayout v) => v.name == rawWm['layout'],
+          orElse: () => WatermarkLayout.centered,
+        );
+      }
+      if (rawWm['font'] is String) {
+        wm.font = WatermarkFont.values.firstWhere(
+          (WatermarkFont v) => v.name == rawWm['font'],
+          orElse: () => WatermarkFont.system,
+        );
+      }
       if (rawWm['bgStyle'] == WatermarkBgStyle.solid.name) {
         wm.bgStyle = WatermarkBgStyle.solid;
       }
@@ -348,6 +390,28 @@ class WorkspaceStore {
       }
       if (rawCol['showBeforeAfterLabels'] is bool) {
         col.showBeforeAfterLabels = rawCol['showBeforeAfterLabels'] as bool;
+      }
+      if (rawCol['beforeLabel'] is String) {
+        col.beforeLabel = rawCol['beforeLabel'] as String;
+      }
+      if (rawCol['afterLabel'] is String) {
+        col.afterLabel = rawCol['afterLabel'] as String;
+      }
+      if (rawCol['cellCropAlign'] is Map) {
+        final Map<String, Offset> parsedAlign = <String, Offset>{};
+        (rawCol['cellCropAlign'] as Map<dynamic, dynamic>).forEach((
+          dynamic key,
+          dynamic val,
+        ) {
+          if (key is String && val is List && val.length >= 2) {
+            final dynamic dx = val[0];
+            final dynamic dy = val[1];
+            if (dx is num && dy is num) {
+              parsedAlign[key] = Offset(dx.toDouble(), dy.toDouble());
+            }
+          }
+        });
+        col.cellCropAlign = parsedAlign;
       }
     }
     style.clamp();

@@ -744,7 +744,8 @@ class GlCameraFinishBadge extends StatelessWidget {
 class GlCameraCard extends StatefulWidget {
   const GlCameraCard({
     super.key,
-    required this.image,
+    this.image,
+    this.assetPath,
     required this.brand,
     required this.model,
     required this.selected,
@@ -757,6 +758,7 @@ class GlCameraCard extends StatefulWidget {
   });
 
   final ui.Image? image;
+  final String? assetPath;
   final String brand;
   final String model;
   final bool selected;
@@ -874,16 +876,34 @@ class _GlCameraCardState extends State<GlCameraCard> {
                                 vertical: 7,
                               ),
                               child: Center(
-                                child: widget.image == null
-                                    ? Icon(
-                                        Icons.photo_camera_outlined,
-                                        size: 22,
-                                        color: p.ink3,
-                                      )
-                                    : RawImage(
+                                child: widget.image != null
+                                    ? RawImage(
                                         image: widget.image,
                                         fit: BoxFit.contain,
                                         filterQuality: FilterQuality.medium,
+                                      )
+                                    : widget.assetPath != null
+                                    ? Image.asset(
+                                        widget.assetPath!,
+                                        cacheWidth: 280,
+                                        fit: BoxFit.contain,
+                                        filterQuality: FilterQuality.medium,
+                                        gaplessPlayback: true,
+                                        errorBuilder:
+                                            (
+                                              BuildContext context,
+                                              Object _,
+                                              StackTrace? _,
+                                            ) => Icon(
+                                              Icons.photo_camera_outlined,
+                                              size: 22,
+                                              color: p.ink3,
+                                            ),
+                                      )
+                                    : Icon(
+                                        Icons.photo_camera_outlined,
+                                        size: 22,
+                                        color: p.ink3,
                                       ),
                               ),
                             ),

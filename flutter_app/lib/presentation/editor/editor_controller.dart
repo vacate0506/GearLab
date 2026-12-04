@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'dart:ui' show Color;
+import 'dart:ui' show Color, Offset;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -101,6 +101,7 @@ class GearLabController extends ChangeNotifier {
   Future<void> initialize({bool backgroundCameras = false}) async {
     final ({List<dynamic> rawPhotos, int savedIndex}) pending =
         await _restoreMetadata();
+    CameraCatalog.pin(currentStyle.cameraId);
     await CameraCatalog.loadOne(currentStyle.cameraId);
     if (exportFolder.isEmpty) {
       try {
@@ -119,17 +120,6 @@ class GearLabController extends ChangeNotifier {
     );
 
     unawaited(platform.cleanupStaleCache());
-
-    if (backgroundCameras) {
-      unawaited(
-        CameraCatalog.loadRemaining(
-          priorityId: currentStyle.cameraId,
-          batchSize: 3,
-        ),
-      );
-    } else {
-      await CameraCatalog.load();
-    }
   }
 
   @override
@@ -142,7 +132,15 @@ class GearLabController extends ChangeNotifier {
 
   Future<void> persistNow() async {
     _saveTimer?.cancel();
+    if (_restoring || _disposed) return;
     await _store.writeState(_stateToJson);
+  }
+
+  /// Synchronously flushes workspace state when the OS is terminating the app.
+  void flushStateSync() {
+    _saveTimer?.cancel();
+    if (_restoring || _disposed) return;
+    _store.writeStateSync(_stateToJson());
   }
 
   Map<String, dynamic> _stateToJson() {
@@ -296,6 +294,17 @@ class GearLabController extends ChangeNotifier {
           // Skip missing or corrupt image files.
         }
       }
+      final Set<String> livePaths = photos
+          .map((PhotoItem item) => item.path)
+          .toSet();
+      currentStyle.collage.cellCropAlign.removeWhere(
+        (String path, Offset _) => !livePaths.contains(path),
+      );
+      for (final PhotoItem photo in photos) {
+        photo.style.collage.cellCropAlign.removeWhere(
+          (String path, Offset _) => !livePaths.contains(path),
+        );
+      }
       selectedIndex = photos.isEmpty
           ? -1
           : (savedIndex < 0 ? 0 : savedIndex.clamp(0, photos.length - 1).toInt());
@@ -304,10 +313,15 @@ class GearLabController extends ChangeNotifier {
       } else if (selectedPhoto != null) {
         currentStyle = selectedPhoto!.style.clone();
       }
+      CameraCatalog.pin(currentStyle.cameraId);
+      if (!CameraCatalog.images.containsKey(currentStyle.cameraId)) {
+        unawaited(CameraCatalog.loadOne(currentStyle.cameraId));
+      }
       if (selectedPhoto != null) {
         await _ensureStageImage(selectedPhoto!);
       }
-      if (currentStyle.mode == ComposeMode.collage) {
+      if (currentStyle.mode == ComposeMode.collage &&
+          !currentStyle.collage.template.isSlice) {
         _prefetchCollageStageImages();
       }
       restoreSucceeded = true;
@@ -422,7 +436,7 @@ class GearLabController extends ChangeNotifier {
         final ({ui.Image image, int sourceWidth, int sourceHeight}) thumb =
             await decodeImageWithInfo(bytes, maxWidth: _thumbMaxWidth);
         final PhotoExif exif = await extractPhotoExifAsync(bytes);
-        final String? stored = await _store.copyToLibrary(path);
+        final String? stored = await _store.writeToLibrary(path, bytes);
         ui.Image? initialStage;
         if (added.isEmpty && thumb.sourceWidth > _thumbMaxWidth) {
           initialStage = await decodeBoundedImage(
@@ -467,7 +481,13 @@ class GearLabController extends ChangeNotifier {
   void selectPhoto(int index) {
     if (index < 0 || index >= photos.length) return;
     selectedIndex = index;
-    if (!syncAll) currentStyle.copyFrom(photos[index].style);
+    if (!syncAll) {
+      currentStyle.copyFrom(photos[index].style);
+      CameraCatalog.pin(currentStyle.cameraId);
+      if (!CameraCatalog.images.containsKey(currentStyle.cameraId)) {
+        unawaited(CameraCatalog.loadOne(currentStyle.cameraId));
+      }
+    }
     unawaited(_ensureStageImage(photos[index]));
     notifyListeners();
   }
@@ -477,6 +497,10 @@ class GearLabController extends ChangeNotifier {
     final PhotoItem removed = photos.removeAt(index);
     _stageLru.remove(removed);
     _stageLoading.remove(removed);
+    currentStyle.collage.cellCropAlign.remove(removed.path);
+    for (final PhotoItem item in photos) {
+      item.style.collage.cellCropAlign.remove(removed.path);
+    }
     _store.deleteManagedFile(removed);
     removed.dispose();
     if (photos.isEmpty) {
@@ -488,6 +512,10 @@ class GearLabController extends ChangeNotifier {
     }
     if (!syncAll && selectedPhoto != null) {
       currentStyle.copyFrom(selectedPhoto!.style);
+      CameraCatalog.pin(currentStyle.cameraId);
+      if (!CameraCatalog.images.containsKey(currentStyle.cameraId)) {
+        unawaited(CameraCatalog.loadOne(currentStyle.cameraId));
+      }
     }
     if (selectedPhoto != null) {
       unawaited(_ensureStageImage(selectedPhoto!));
@@ -498,6 +526,7 @@ class GearLabController extends ChangeNotifier {
   void clearPhotos() {
     _stageLru.clear();
     _stageLoading.clear();
+    currentStyle.collage.cellCropAlign.clear();
     for (final PhotoItem photo in photos) {
       _store.deleteManagedFile(photo);
       photo.dispose();
@@ -521,6 +550,7 @@ class GearLabController extends ChangeNotifier {
   void setCamera(String id) {
     final String resolved = CameraCatalog.find(id).id;
     currentStyle.cameraId = resolved;
+    CameraCatalog.pin(resolved);
     if (!CameraCatalog.images.containsKey(resolved)) {
       unawaited(CameraCatalog.loadOne(resolved));
     }
@@ -587,6 +617,18 @@ class GearLabController extends ChangeNotifier {
     if (value == ComposeMode.collage) {
       _prefetchCollageStageImages();
     }
+    _commitStyle();
+  }
+
+  void setWatermarkLayout(WatermarkLayout value) {
+    if (currentStyle.watermark.layout == value) return;
+    currentStyle.watermark.layout = value;
+    _commitStyle();
+  }
+
+  void setWatermarkFont(WatermarkFont value) {
+    if (currentStyle.watermark.font == value) return;
+    currentStyle.watermark.font = value;
     _commitStyle();
   }
 
@@ -762,6 +804,9 @@ class GearLabController extends ChangeNotifier {
 
   void setCollageTemplate(CollageTemplate template) {
     applyCollageTemplateDefaults(currentStyle.collage, template);
+    if (!template.isSlice) {
+      _prefetchCollageStageImages();
+    }
     _commitStyle();
   }
 
@@ -810,6 +855,56 @@ class GearLabController extends ChangeNotifier {
     _commitStyle();
   }
 
+  void setCollageBeforeLabel(String value) {
+    currentStyle.collage.beforeLabel = value;
+    _commitStyle();
+  }
+
+  void setCollageAfterLabel(String value) {
+    currentStyle.collage.afterLabel = value;
+    _commitStyle();
+  }
+
+  void setCollageCellCropAlign(String photoPath, Offset align) {
+    final double dx = align.dx.clamp(-1.0, 1.0).toDouble();
+    final double dy = align.dy.clamp(-1.0, 1.0).toDouble();
+    final bool cleared = dx.abs() <= 0.001 && dy.abs() <= 0.001;
+    if (cleared) {
+      if (currentStyle.collage.cellCropAlign.remove(photoPath) == null) return;
+    } else {
+      final Offset next = Offset(dx, dy);
+      if (currentStyle.collage.cellCropAlign[photoPath] == next) return;
+      currentStyle.collage.cellCropAlign[photoPath] = next;
+    }
+    // Lightweight in-place sync to avoid cloning full StyleSettings graphs on
+    // every pointer-move tick while dragging crop focus.
+    if (syncAll) {
+      for (final PhotoItem photo in photos) {
+        if (cleared) {
+          photo.style.collage.cellCropAlign.remove(photoPath);
+        } else {
+          photo.style.collage.cellCropAlign[photoPath] = Offset(dx, dy);
+        }
+      }
+    } else {
+      final PhotoItem? active = selectedPhoto;
+      if (active != null) {
+        if (cleared) {
+          active.style.collage.cellCropAlign.remove(photoPath);
+        } else {
+          active.style.collage.cellCropAlign[photoPath] = Offset(dx, dy);
+        }
+      }
+    }
+    notifyListeners();
+  }
+
+  void resetCollageCropAligns() {
+    if (currentStyle.collage.cellCropAlign.isEmpty) return;
+    currentStyle.collage.cellCropAlign.clear();
+    _commitStyle();
+  }
+
   void resetStyle() {
     final ComposeMode activeMode = currentStyle.mode;
     currentStyle = StyleSettings(mode: activeMode);
@@ -818,13 +913,13 @@ class GearLabController extends ChangeNotifier {
 
   void _copyStyleToAll() {
     for (final PhotoItem photo in photos) {
-      photo.style = currentStyle.clone();
+      photo.style.copyFrom(currentStyle);
     }
   }
 
   void _copyStyleToSelected() {
     final PhotoItem? photo = selectedPhoto;
-    if (photo != null) photo.style = currentStyle.clone();
+    if (photo != null) photo.style.copyFrom(currentStyle);
   }
 
   void _commitStyle() {
@@ -857,58 +952,70 @@ class GearLabController extends ChangeNotifier {
     progress = const ExportProgress(total: 0);
     notifyListeners();
 
-    final List<ExportJob> jobs = <ExportJob>[];
-    if (options.scope == ExportScope.current) {
-      final PhotoItem? photo = selectedPhoto;
-      if (photo != null) {
-        jobs.add(ExportJob(photo, currentStyle.clone()));
-      }
-    } else {
-      for (final PhotoItem photo in photos) {
-        if (options.scope == ExportScope.selected && !photo.exportSelected) {
-          continue;
+    try {
+      final List<ExportJob> jobs = <ExportJob>[];
+      if (options.scope == ExportScope.current) {
+        final PhotoItem? photo = selectedPhoto;
+        if (photo != null) {
+          jobs.add(ExportJob(photo, currentStyle.clone()));
         }
-        jobs.add(ExportJob(photo, photo.style.clone()));
+      } else {
+        for (final PhotoItem photo in photos) {
+          if (options.scope == ExportScope.selected && !photo.exportSelected) {
+            continue;
+          }
+          jobs.add(ExportJob(photo, photo.style.clone()));
+        }
       }
-    }
 
-    final ({ExportResult result, List<String> exportedCameras}) outcome =
-        await _exporter.exportBatch(
-          jobs: jobs,
-          options: options,
-          isCancelled: () => _exportCancelRequested,
-          onProgress: (ExportProgress next) {
-            progress = next;
-            notifyListeners();
-          },
-        );
-    _rememberExportedCameras(outcome.exportedCameras);
-    busy = false;
-    _exportCancelRequested = false;
-    notifyListeners();
-    return outcome.result;
+      final ({ExportResult result, List<String> exportedCameras}) outcome =
+          await _exporter.exportBatch(
+            jobs: jobs,
+            options: options,
+            isCancelled: () => _exportCancelRequested,
+            onProgress: (ExportProgress next) {
+              progress = next;
+              notifyListeners();
+            },
+          );
+      _rememberExportedCameras(outcome.exportedCameras);
+      return outcome.result;
+    } finally {
+      busy = false;
+      _exportCancelRequested = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<ExportResult> _exportCollage(ExportOptions options) async {
+    final bool isSlice = currentStyle.collage.template.isSlice;
+    final List<PhotoItem> items = isSlice
+        ? <PhotoItem>[?selectedPhoto]
+        : collagePhotos;
     busy = true;
     _exportCancelRequested = false;
-    progress = const ExportProgress(done: 0, total: 1);
+    progress = ExportProgress(
+      done: 0,
+      total: isSlice ? currentStyle.collage.template.sliceCount : 1,
+    );
     notifyListeners();
 
-    final ExportResult result = await _exporter.exportCollage(
-      items: collagePhotos,
-      settings: currentStyle.collage,
-      options: options,
-      isCancelled: () => _exportCancelRequested,
-      onProgress: (ExportProgress next) {
-        progress = next;
-        notifyListeners();
-      },
-    );
-    busy = false;
-    _exportCancelRequested = false;
-    notifyListeners();
-    return result;
+    try {
+      return await _exporter.exportCollage(
+        items: items,
+        settings: currentStyle.collage,
+        options: options,
+        isCancelled: () => _exportCancelRequested,
+        onProgress: (ExportProgress next) {
+          progress = next;
+          notifyListeners();
+        },
+      );
+    } finally {
+      busy = false;
+      _exportCancelRequested = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<void> shareFiles(List<String> files) async {
@@ -956,6 +1063,7 @@ class GearLabController extends ChangeNotifier {
       '.jpg',
       '.jpeg',
       '.png',
+      '.webp',
       '.bmp',
       '.tif',
       '.tiff',
@@ -972,6 +1080,9 @@ class GearLabController extends ChangeNotifier {
     for (final PhotoItem photo in photos) {
       photo.dispose();
     }
+    preferences.dispose();
+    recentCameras.dispose();
+    favoriteCameras.dispose();
     super.dispose();
   }
 }

@@ -188,7 +188,17 @@ class _AndroidTopBar extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: Text(
-                isCollage ? l10n.collageExport : l10n.exportWork,
+                isCollage
+                    ? (controller.currentStyle.collage.template.isSlice
+                          ? l10n.collageSliceCount(
+                              controller
+                                  .currentStyle
+                                  .collage
+                                  .template
+                                  .sliceCount,
+                            )
+                          : l10n.collageExport)
+                    : l10n.exportWork,
                 style: GlType.button.copyWith(
                   fontSize: 12,
                   color: canExport ? p.onAccent : null,
@@ -424,10 +434,12 @@ class _AndroidPhotoSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
-    final bool isCollage = controller.currentStyle.mode == ComposeMode.collage;
+    final bool isMultiCollage =
+        controller.currentStyle.mode == ComposeMode.collage &&
+        !controller.currentStyle.collage.template.isSlice;
     final List<PhotoItem> activeCollage = controller.collagePhotos;
 
-    if (isCollage) {
+    if (isMultiCollage) {
       return Column(
         children: <Widget>[
           Padding(

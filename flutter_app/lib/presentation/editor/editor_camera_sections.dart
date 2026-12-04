@@ -299,42 +299,36 @@ class _CameraStripState extends State<_CameraStrip> {
                       );
                     }
                   },
-                  child: ValueListenableBuilder<int>(
-                    valueListenable: CameraCatalog.revision,
-                    builder: (BuildContext context, int _, Widget? child) {
-                      return ListView.separated(
-                        controller: _scroll,
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        itemCount: templates.length,
-                        separatorBuilder: (BuildContext context, int index) =>
-                            const SizedBox(width: GlSpace.sm),
-                        itemBuilder: (BuildContext context, int index) {
-                          final CameraTemplate template = templates[index];
-                          final String? finishLabel = switch (template.finish) {
-                            CameraFinish.black => l10n.cameraFinishBlack,
-                            CameraFinish.silver => l10n.cameraFinishSilver,
-                            null => null,
-                          };
-                          return GlCameraCard(
-                            image: CameraCatalog.images[template.id],
-                            brand: template.brand,
-                            model: template.model,
-                            selected: template.id == selected,
-                            width: GlSize.cameraCard,
-                            stageHeight: 48,
-                            showBrand: true,
-                            finishBadge: finishLabel == null
-                                ? null
-                                : GlCameraFinishBadge(
-                                    label: finishLabel,
-                                    silver:
-                                        template.finish == CameraFinish.silver,
-                                    compact: true,
-                                  ),
-                            onTap: () => _select(template.id),
-                          );
-                        },
+                  child: ListView.separated(
+                    controller: _scroll,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    itemCount: templates.length,
+                    separatorBuilder: (BuildContext context, int index) =>
+                        const SizedBox(width: GlSpace.sm),
+                    itemBuilder: (BuildContext context, int index) {
+                      final CameraTemplate template = templates[index];
+                      final String? finishLabel = switch (template.finish) {
+                        CameraFinish.black => l10n.cameraFinishBlack,
+                        CameraFinish.silver => l10n.cameraFinishSilver,
+                        null => null,
+                      };
+                      return GlCameraCard(
+                        assetPath: template.asset,
+                        brand: template.brand,
+                        model: template.model,
+                        selected: template.id == selected,
+                        width: GlSize.cameraCard,
+                        stageHeight: 48,
+                        showBrand: true,
+                        finishBadge: finishLabel == null
+                            ? null
+                            : GlCameraFinishBadge(
+                                label: finishLabel,
+                                silver: template.finish == CameraFinish.silver,
+                                compact: true,
+                              ),
+                        onTap: () => _select(template.id),
                       );
                     },
                   ),

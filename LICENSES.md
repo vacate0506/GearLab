@@ -9,8 +9,8 @@ GearLab 器材研究所 v1.0 — © 2026 GearLab Studio。
 ## 运行时与依赖
 
 - Flutter / Dart 及其插件依赖遵循各上游项目许可证（BSD-3-Clause、MIT 等）。构建时由 pub 解析，相关 NOTICES 会随应用一起打包。
-- 界面和导出使用系统字体，不随包分发字体文件。
-- 应用不申请网络权限，不上传照片，不包含遥测。
+- 水印内置 3 套开源精选字体：Montserrat、Lora 与 JetBrains Mono，均遵循 SIL Open Font License 1.1（OFL-1.1），存放于 `flutter_app/assets/fonts/`；界面主体及中文回退使用系统字体。
+- 除用户主动点击「检查更新」访问 GitHub Releases 外，应用不上传照片，不包含遥测。
 
 ## 相机模板素材
 

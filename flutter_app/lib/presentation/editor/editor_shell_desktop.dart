@@ -90,8 +90,18 @@ class _TopBar extends StatelessWidget {
             ),
             const SizedBox(width: GlSpace.sm),
             GlButton(
-              label: l10n.exportWork,
-              icon: Icons.download_outlined,
+              label: controller.currentStyle.mode == ComposeMode.collage
+                  ? (controller.currentStyle.collage.template.isSlice
+                        ? l10n.collageSliceCount(
+                            controller.currentStyle.collage.template.sliceCount,
+                          )
+                        : l10n.collageExport)
+                  : l10n.exportWork,
+              icon:
+                  controller.currentStyle.mode == ComposeMode.collage &&
+                      controller.currentStyle.collage.template.isSlice
+                  ? Icons.grid_on_outlined
+                  : Icons.download_outlined,
               onPressed: controller.photos.isEmpty ? null : () => onExport(null),
             ),
           ],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +53,17 @@ class _GearLabAppState extends State<GearLabApp> with WidgetsBindingObserver {
 
   @override
   void didChangeLocales(List<Locale>? locales) => setState(() {});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      unawaited(widget.controller.persistNow());
+    } else if (state == AppLifecycleState.detached) {
+      widget.controller.flushStateSync();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

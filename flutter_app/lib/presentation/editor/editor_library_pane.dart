@@ -20,11 +20,14 @@ class _LibraryPane extends StatelessWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
     final bool isCollage = controller.currentStyle.mode == ComposeMode.collage;
+    final bool isSlice =
+        isCollage && controller.currentStyle.collage.template.isSlice;
+    final bool isMultiCollage = isCollage && !isSlice;
     final List<PhotoItem> activeCollage = controller.collagePhotos;
     return GlPane(
       header: GlPaneHeader(
         title: l10n.library,
-        meta: isCollage
+        meta: isMultiCollage
             ? l10n.collageSelectedCount(activeCollage.length)
             : (controller.photos.length == 1
                   ? l10n.allPhotosOne
@@ -58,7 +61,7 @@ class _LibraryPane extends StatelessWidget {
                       onPressed: onImport,
                     ),
                   )
-                : isCollage
+                : isMultiCollage
                 ? ReorderableListView.builder(
                     padding: EdgeInsets.zero,
                     buildDefaultDragHandles: false,

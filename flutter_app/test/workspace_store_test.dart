@@ -226,5 +226,40 @@ void main() {
         tmp.deleteSync(recursive: true);
       }
     });
+
+    test('folder import includes .webp and flushStateSync saves pending edits immediately', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_flush_');
+      try {
+        final Directory inputDir = Directory(p.join(tmp.path, 'album'))
+          ..createSync(recursive: true);
+        final Uint8List webpBytes = File(
+          'assets/cameras/ricoh-gr4.webp',
+        ).readAsBytesSync();
+        File(p.join(inputDir.path, 'sample.webp')).writeAsBytesSync(webpBytes);
+
+        final FakeAppPlatform fake = FakeAppPlatform(
+          dataDirectory: p.join(tmp.path, 'data'),
+          exportDirectory: p.join(tmp.path, 'exports'),
+        );
+        final GearLabController ctrl = GearLabController(fake);
+        await ctrl.initialize();
+        final int imported = await ctrl.addPaths(<String>[inputDir.path]);
+        expect(imported, 1);
+        expect(ctrl.photos.single.managed, isTrue);
+
+        ctrl.setTitle('FLUSHED TITLE');
+        ctrl.flushStateSync();
+        ctrl.dispose();
+
+        final GearLabController restored = GearLabController(fake);
+        await restored.initialize();
+        expect(restored.currentStyle.title, 'FLUSHED TITLE');
+        expect(restored.photos.length, 1);
+        restored.dispose();
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
   });
 }

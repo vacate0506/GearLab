@@ -66,8 +66,22 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // Compress native libraries (libflutter.so / libapp.so) inside the
+            // APK to substantially reduce download size.
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {

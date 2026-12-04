@@ -10,7 +10,7 @@ class CameraCatalog {
     // RICOH
     CameraTemplate(
       id: 'ricoh-gr4',
-      asset: 'assets/cameras/ricoh-gr4.png',
+      asset: 'assets/cameras/ricoh-gr4.webp',
       brand: 'RICOH',
       model: 'GR IV',
       displayName: 'Ricoh GR IV',
@@ -21,7 +21,7 @@ class CameraCatalog {
     // FUJIFILM
     CameraTemplate(
       id: 'fujifilm-x100vi',
-      asset: 'assets/cameras/fujifilm-x100vi-silver.png',
+      asset: 'assets/cameras/fujifilm-x100vi-silver.webp',
       brand: 'FUJIFILM',
       model: 'X100VI',
       displayName: 'Fujifilm X100VI',
@@ -30,7 +30,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-xm5',
-      asset: 'assets/cameras/fujifilm-xm5-silver.png',
+      asset: 'assets/cameras/fujifilm-xm5-silver.webp',
       brand: 'FUJIFILM',
       model: 'X-M5',
       displayName: 'Fujifilm X-M5',
@@ -39,7 +39,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-gfx100-ii',
-      asset: 'assets/cameras/fujifilm-gfx100-ii.png',
+      asset: 'assets/cameras/fujifilm-gfx100-ii.webp',
       brand: 'FUJIFILM',
       model: 'GFX100 II',
       displayName: 'Fujifilm GFX100 II',
@@ -48,7 +48,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-gfx100rf',
-      asset: 'assets/cameras/fujifilm-gfx100rf.png',
+      asset: 'assets/cameras/fujifilm-gfx100rf.webp',
       brand: 'FUJIFILM',
       model: 'GFX100RF',
       displayName: 'Fujifilm GFX100RF',
@@ -57,7 +57,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-x-e5',
-      asset: 'assets/cameras/fujifilm-x-e5.png',
+      asset: 'assets/cameras/fujifilm-x-e5.webp',
       brand: 'FUJIFILM',
       model: 'X-E5',
       displayName: 'Fujifilm X-E5',
@@ -66,7 +66,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-x-h2',
-      asset: 'assets/cameras/fujifilm-x-h2.png',
+      asset: 'assets/cameras/fujifilm-x-h2.webp',
       brand: 'FUJIFILM',
       model: 'X-H2',
       displayName: 'Fujifilm X-H2',
@@ -75,7 +75,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-x-h2s',
-      asset: 'assets/cameras/fujifilm-x-h2s.png',
+      asset: 'assets/cameras/fujifilm-x-h2s.webp',
       brand: 'FUJIFILM',
       model: 'X-H2S',
       displayName: 'Fujifilm X-H2S',
@@ -84,7 +84,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-x-s10',
-      asset: 'assets/cameras/fujifilm-x-s10.png',
+      asset: 'assets/cameras/fujifilm-x-s10.webp',
       brand: 'FUJIFILM',
       model: 'X-S10',
       displayName: 'Fujifilm X-S10',
@@ -93,7 +93,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-x-s20',
-      asset: 'assets/cameras/fujifilm-x-s20.png',
+      asset: 'assets/cameras/fujifilm-x-s20.webp',
       brand: 'FUJIFILM',
       model: 'X-S20',
       displayName: 'Fujifilm X-S20',
@@ -102,7 +102,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-x-t30-iii',
-      asset: 'assets/cameras/fujifilm-x-t30-iii.png',
+      asset: 'assets/cameras/fujifilm-x-t30-iii.webp',
       brand: 'FUJIFILM',
       model: 'X-T30 III',
       displayName: 'Fujifilm X-T30 III',
@@ -111,7 +111,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-x-t5',
-      asset: 'assets/cameras/fujifilm-x-t5.png',
+      asset: 'assets/cameras/fujifilm-x-t5.webp',
       brand: 'FUJIFILM',
       model: 'X-T5',
       displayName: 'Fujifilm X-T5',
@@ -120,7 +120,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'fujifilm-x-t50',
-      asset: 'assets/cameras/fujifilm-x-t50.png',
+      asset: 'assets/cameras/fujifilm-x-t50.webp',
       brand: 'FUJIFILM',
       model: 'X-T50',
       displayName: 'Fujifilm X-T50',
@@ -131,7 +131,7 @@ class CameraCatalog {
     // NIKON
     CameraTemplate(
       id: 'nikon-z5ii',
-      asset: 'assets/cameras/nikon-z5ii.png',
+      asset: 'assets/cameras/nikon-z5ii.webp',
       brand: 'NIKON',
       model: 'Z5II',
       displayName: 'Nikon Z5II',
@@ -140,7 +140,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-z5ii-c',
-      asset: 'assets/cameras/nikon-z5ii-c.png',
+      asset: 'assets/cameras/nikon-z5ii-c.webp',
       brand: 'NIKON',
       model: 'Z5II C',
       displayName: 'Nikon Z5II C',
@@ -149,7 +149,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-z6iii',
-      asset: 'assets/cameras/nikon-z6iii.png',
+      asset: 'assets/cameras/nikon-z6iii.webp',
       brand: 'NIKON',
       model: 'Z6III',
       displayName: 'Nikon Z6III',
@@ -158,7 +158,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-z8',
-      asset: 'assets/cameras/nikon-z8.png',
+      asset: 'assets/cameras/nikon-z8.webp',
       brand: 'NIKON',
       model: 'Z8',
       displayName: 'Nikon Z8',
@@ -167,7 +167,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-z9',
-      asset: 'assets/cameras/nikon-z9.png',
+      asset: 'assets/cameras/nikon-z9.webp',
       brand: 'NIKON',
       model: 'Z9',
       displayName: 'Nikon Z9',
@@ -179,7 +179,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-zr',
-      asset: 'assets/cameras/nikon-zr.png',
+      asset: 'assets/cameras/nikon-zr.webp',
       brand: 'NIKON',
       model: 'ZR',
       displayName: 'Nikon ZR',
@@ -188,7 +188,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-z30',
-      asset: 'assets/cameras/nikon-z30.png',
+      asset: 'assets/cameras/nikon-z30.webp',
       brand: 'NIKON',
       model: 'Z30',
       displayName: 'Nikon Z30',
@@ -197,7 +197,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-z50ii',
-      asset: 'assets/cameras/nikon-z50ii.png',
+      asset: 'assets/cameras/nikon-z50ii.webp',
       brand: 'NIKON',
       model: 'Z50II',
       displayName: 'Nikon Z50II',
@@ -206,7 +206,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-zf',
-      asset: 'assets/cameras/nikon-zf.png',
+      asset: 'assets/cameras/nikon-zf.webp',
       brand: 'NIKON',
       model: 'Zf',
       displayName: 'Nikon Zf',
@@ -215,7 +215,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-zfc',
-      asset: 'assets/cameras/nikon-zfc.png',
+      asset: 'assets/cameras/nikon-zfc.webp',
       brand: 'NIKON',
       model: 'Zfc',
       displayName: 'Nikon Zfc',
@@ -226,7 +226,7 @@ class CameraCatalog {
     // SONY
     CameraTemplate(
       id: 'sony-a7c2',
-      asset: 'assets/cameras/sony-a7c2.png',
+      asset: 'assets/cameras/sony-a7c2.webp',
       brand: 'SONY',
       model: 'α7C II',
       displayName: 'Sony α7C II',
@@ -237,7 +237,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'sony-a7c2-s',
-      asset: 'assets/cameras/sony-a7c2-silver.png',
+      asset: 'assets/cameras/sony-a7c2-silver.webp',
       brand: 'SONY',
       model: 'α7C II',
       displayName: 'Sony α7C II',
@@ -248,7 +248,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'sony-zv-e10',
-      asset: 'assets/cameras/sony-zv-e10.png',
+      asset: 'assets/cameras/sony-zv-e10.webp',
       brand: 'SONY',
       model: 'ZV-E10',
       displayName: 'Sony ZV-E10',
@@ -257,7 +257,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'sony-a7-iv',
-      asset: 'assets/cameras/sony-a7-iv.png',
+      asset: 'assets/cameras/sony-a7-iv.webp',
       brand: 'SONY',
       model: 'α7 IV',
       displayName: 'Sony α7 IV',
@@ -266,7 +266,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'sony-a6700',
-      asset: 'assets/cameras/sony-a6700.png',
+      asset: 'assets/cameras/sony-a6700.webp',
       brand: 'SONY',
       model: 'α6700',
       displayName: 'Sony α6700',
@@ -278,7 +278,7 @@ class CameraCatalog {
     // LUMIX
     CameraTemplate(
       id: 'lumix-s9',
-      asset: 'assets/cameras/lumix-s9.png',
+      asset: 'assets/cameras/lumix-s9.webp',
       brand: 'LUMIX',
       model: 'S9',
       displayName: 'Lumix S9',
@@ -289,7 +289,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'lumix-s9-s',
-      asset: 'assets/cameras/lumix-s9-silver.png',
+      asset: 'assets/cameras/lumix-s9-silver.webp',
       brand: 'LUMIX',
       model: 'S9',
       displayName: 'Lumix S9',
@@ -300,7 +300,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'lumix-s5',
-      asset: 'assets/cameras/lumix-s5.png',
+      asset: 'assets/cameras/lumix-s5.webp',
       brand: 'LUMIX',
       model: 'S5',
       displayName: 'Lumix S5',
@@ -310,7 +310,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'lumix-s5ii',
-      asset: 'assets/cameras/lumix-s5ii.png',
+      asset: 'assets/cameras/lumix-s5ii.webp',
       brand: 'LUMIX',
       model: 'S5II',
       displayName: 'Lumix S5II',
@@ -319,7 +319,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'lumix-s1r2',
-      asset: 'assets/cameras/lumix-s1r2.png',
+      asset: 'assets/cameras/lumix-s1r2.webp',
       brand: 'LUMIX',
       model: 'S1R2',
       displayName: 'Lumix S1R2',
@@ -329,7 +329,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'lumix-s1m2',
-      asset: 'assets/cameras/lumix-s1m2.png',
+      asset: 'assets/cameras/lumix-s1m2.webp',
       brand: 'LUMIX',
       model: 'S1M2',
       displayName: 'Lumix S1M2',
@@ -341,7 +341,7 @@ class CameraCatalog {
     // CANON
     CameraTemplate(
       id: 'canon-eos-6d',
-      asset: 'assets/cameras/canon-eos-6d.png',
+      asset: 'assets/cameras/canon-eos-6d.webp',
       brand: 'CANON',
       model: 'EOS 6D',
       displayName: 'Canon EOS 6D',
@@ -350,7 +350,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'canon-eos-r5',
-      asset: 'assets/cameras/canon-eos-r5.png',
+      asset: 'assets/cameras/canon-eos-r5.webp',
       brand: 'CANON',
       model: 'EOS R5',
       displayName: 'Canon EOS R5',
@@ -359,7 +359,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'canon-eos-r5-mark-ii',
-      asset: 'assets/cameras/canon-eos-r5-mark-ii.png',
+      asset: 'assets/cameras/canon-eos-r5-mark-ii.webp',
       brand: 'CANON',
       model: 'EOS R5 Mark II',
       displayName: 'Canon EOS R5 Mark II',
@@ -368,7 +368,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'canon-eos-r6-mark-iii',
-      asset: 'assets/cameras/canon-eos-r6-mark-iii.png',
+      asset: 'assets/cameras/canon-eos-r6-mark-iii.webp',
       brand: 'CANON',
       model: 'EOS R6 Mark III',
       displayName: 'Canon EOS R6 Mark III',
@@ -377,7 +377,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'canon-eos-r6-v',
-      asset: 'assets/cameras/canon-eos-r6-v.png',
+      asset: 'assets/cameras/canon-eos-r6-v.webp',
       brand: 'CANON',
       model: 'EOS R6 V',
       displayName: 'Canon EOS R6 V',
@@ -386,7 +386,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'canon-eos-r8',
-      asset: 'assets/cameras/canon-eos-r8.png',
+      asset: 'assets/cameras/canon-eos-r8.webp',
       brand: 'CANON',
       model: 'EOS R8',
       displayName: 'Canon EOS R8',
@@ -395,7 +395,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'canon-eos-r8-mark-ii',
-      asset: 'assets/cameras/canon-eos-r8-mark-ii.png',
+      asset: 'assets/cameras/canon-eos-r8-mark-ii.webp',
       brand: 'CANON',
       model: 'EOS R8 Mark II',
       displayName: 'Canon EOS R8 Mark II',
@@ -405,7 +405,7 @@ class CameraCatalog {
     // Classic 35mm film cameras (front-view pure body, no LCD screen cutout)
     CameraTemplate(
       id: 'canon-ae1-film',
-      asset: 'assets/cameras/canon-ae1-film.png',
+      asset: 'assets/cameras/canon-ae1-film.webp',
       brand: 'CANON',
       model: 'AE-1',
       displayName: 'Canon AE-1',
@@ -416,7 +416,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'contax-t2-film',
-      asset: 'assets/cameras/contax-t2-film.png',
+      asset: 'assets/cameras/contax-t2-film.webp',
       brand: 'CONTAX',
       model: 'T2',
       displayName: 'Contax T2',
@@ -427,7 +427,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-f3-film',
-      asset: 'assets/cameras/nikon-f3-film.png',
+      asset: 'assets/cameras/nikon-f3-film.webp',
       brand: 'NIKON',
       model: 'F3 HP',
       displayName: 'Nikon F3 HP',
@@ -438,7 +438,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'leica-m6-film',
-      asset: 'assets/cameras/leica-m6-film.png',
+      asset: 'assets/cameras/leica-m6-film.webp',
       brand: 'LEICA',
       model: 'M6',
       displayName: 'Leica M6',
@@ -449,7 +449,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-fm2-film',
-      asset: 'assets/cameras/nikon-fm2-film.png',
+      asset: 'assets/cameras/nikon-fm2-film.webp',
       brand: 'NIKON',
       model: 'FM2',
       displayName: 'Nikon FM2',
@@ -460,7 +460,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'olympus-om1-film',
-      asset: 'assets/cameras/olympus-om1-film.png',
+      asset: 'assets/cameras/olympus-om1-film.webp',
       brand: 'OLYMPUS',
       model: 'OM-1',
       displayName: 'Olympus OM-1',
@@ -471,7 +471,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-fe-film',
-      asset: 'assets/cameras/nikon-fe-film.png',
+      asset: 'assets/cameras/nikon-fe-film.webp',
       brand: 'NIKON',
       model: 'FE',
       displayName: 'Nikon FE',
@@ -482,7 +482,7 @@ class CameraCatalog {
     ),
     CameraTemplate(
       id: 'nikon-f80-film',
-      asset: 'assets/cameras/nikon-f80-film.png',
+      asset: 'assets/cameras/nikon-f80-film.webp',
       brand: 'NIKON',
       model: 'F80',
       displayName: 'Nikon F80',
@@ -494,10 +494,17 @@ class CameraCatalog {
   ];
 
   static final Map<String, ui.Image> images = <String, ui.Image>{};
+  static final List<String> _lruOrder = <String>[];
   static final Map<String, Future<ui.Image?>> _inFlight =
       <String, Future<ui.Image?>>{};
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
-  static Future<void>? _remainingFuture;
+  static String? _pinnedId;
+
+  /// Maximum number of full-resolution camera body GPU textures kept resident
+  /// simultaneously. Camera picker cards use lightweight thumbnails via
+  /// `Image.asset(..., cacheWidth: 280)`, so only active/recent bodies need
+  /// full-resolution `ui.Image` decoding.
+  static int maxCachedFullImages = 6;
 
   static CameraTemplate find(String id) {
     for (final CameraTemplate template in all) {
@@ -506,12 +513,43 @@ class CameraCatalog {
     return all.first;
   }
 
-  /// Decodes a single camera body asset on demand, deduplicating concurrent
-  /// requests and notifying [revision] once ready.
+  /// Marks [id] as the active camera so the LRU cache will not evict it.
+  static void pin(String id) {
+    final String resolved = find(id).id;
+    _pinnedId = resolved;
+    if (images.containsKey(resolved)) {
+      _touchLru(resolved);
+    }
+  }
+
+  static void _touchLru(String id) {
+    _lruOrder.remove(id);
+    _lruOrder.add(id);
+  }
+
+  static void _evictOverflow({String? protectId}) {
+    final int limit = maxCachedFullImages < 1 ? 1 : maxCachedFullImages;
+    while (images.length > limit && _lruOrder.isNotEmpty) {
+      final int victimIdx = _lruOrder.indexWhere(
+        (String id) => id != _pinnedId && id != protectId,
+      );
+      if (victimIdx < 0) break;
+      final String victimId = _lruOrder.removeAt(victimIdx);
+      final ui.Image? evicted = images.remove(victimId);
+      evicted?.dispose();
+    }
+  }
+
+  /// Decodes a single full-resolution camera body asset on demand,
+  /// deduplicating concurrent requests, keeping GPU memory bounded via LRU,
+  /// and notifying [revision] once ready.
   static Future<ui.Image?> loadOne(String id) {
     final CameraTemplate template = find(id);
     final ui.Image? cached = images[template.id];
-    if (cached != null) return Future<ui.Image?>.value(cached);
+    if (cached != null) {
+      _touchLru(template.id);
+      return Future<ui.Image?>.value(cached);
+    }
     final Future<ui.Image?>? active = _inFlight[template.id];
     if (active != null) return active;
     final Future<ui.Image?> task = _decodeTemplate(template);
@@ -526,8 +564,18 @@ class CameraCatalog {
         data.buffer.asUint8List(),
       );
       final ui.FrameInfo frame = await codec.getNextFrame();
-      images[template.id] = frame.image;
       codec.dispose();
+      final ui.Image previous = images.putIfAbsent(
+        template.id,
+        () => frame.image,
+      );
+      if (!identical(previous, frame.image)) {
+        frame.image.dispose();
+        _touchLru(template.id);
+        return previous;
+      }
+      _touchLru(template.id);
+      _evictOverflow(protectId: template.id);
       revision.value++;
       return frame.image;
     } catch (_) {
@@ -537,40 +585,29 @@ class CameraCatalog {
     }
   }
 
-  /// Loads remaining camera assets in small batches so UI rendering stays
-  /// smooth during cold start. Safe to call repeatedly.
+  /// Preloads [priorityId] (if provided) on demand without eagerly decoding
+  /// all 49 full-resolution camera textures into memory.
   static Future<void> loadRemaining({
     String? priorityId,
     int batchSize = 3,
   }) async {
     if (priorityId != null) {
+      pin(priorityId);
       await loadOne(priorityId);
     }
-    if (images.length >= all.length) return;
-    if (_remainingFuture != null) return _remainingFuture!;
-    final Future<void> run = () async {
-      try {
-        final List<CameraTemplate> pending = all
-            .where((CameraTemplate t) => !images.containsKey(t.id))
-            .toList(growable: false);
-        for (int i = 0; i < pending.length; i += batchSize) {
-          final int end = (i + batchSize).clamp(0, pending.length);
-          await Future.wait<ui.Image?>(
-            <Future<ui.Image?>>[
-              for (int j = i; j < end; j++) loadOne(pending[j].id),
-            ],
-          );
-          if (end < pending.length) {
-            await Future<void>.delayed(Duration.zero);
-          }
-        }
-      } finally {
-        _remainingFuture = null;
-      }
-    }();
-    _remainingFuture = run;
-    return run;
   }
 
-  static Future<void> load() => loadRemaining(batchSize: 6);
+  static Future<void> load({String? priorityId}) =>
+      loadRemaining(priorityId: priorityId ?? all.first.id);
+
+  @visibleForTesting
+  static void clearCacheForTesting() {
+    for (final ui.Image img in images.values) {
+      img.dispose();
+    }
+    images.clear();
+    _lruOrder.clear();
+    _inFlight.clear();
+    _pinnedId = null;
+  }
 }
