@@ -23,19 +23,20 @@ class ExportJob {
   final StyleSettings style;
 }
 
-/// Decodes encoded image bytes into a GPU [ui.Image], scaling down widths
-/// larger than [maxWidth] to keep memory usage bounded.
-Future<ui.Image> decodeBoundedImage(
-  Uint8List bytes, {
-  int maxWidth = 1600,
-}) async {
+/// Decodes encoded image bytes into a GPU [ui.Image] alongside the original
+/// encoded dimensions, scaling down widths larger than [maxWidth] to keep
+/// memory usage bounded.
+Future<({ui.Image image, int sourceWidth, int sourceHeight})>
+decodeImageWithInfo(Uint8List bytes, {int maxWidth = 1600}) async {
   final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
     bytes,
   );
   final ui.ImageDescriptor descriptor = await ui.ImageDescriptor.encoded(
     buffer,
   );
-  final int? targetWidth = descriptor.width > maxWidth ? maxWidth : null;
+  final int sourceWidth = descriptor.width;
+  final int sourceHeight = descriptor.height;
+  final int? targetWidth = sourceWidth > maxWidth ? maxWidth : null;
   final ui.Codec codec = await descriptor.instantiateCodec(
     targetWidth: targetWidth,
   );
@@ -43,7 +44,22 @@ Future<ui.Image> decodeBoundedImage(
   codec.dispose();
   descriptor.dispose();
   buffer.dispose();
-  return frame.image;
+  return (
+    image: frame.image,
+    sourceWidth: sourceWidth,
+    sourceHeight: sourceHeight,
+  );
+}
+
+/// Decodes encoded image bytes into a GPU [ui.Image], scaling down widths
+/// larger than [maxWidth] to keep memory usage bounded.
+Future<ui.Image> decodeBoundedImage(
+  Uint8List bytes, {
+  int maxWidth = 1600,
+}) async {
+  final ({ui.Image image, int sourceWidth, int sourceHeight}) decoded =
+      await decodeImageWithInfo(bytes, maxWidth: maxWidth);
+  return decoded.image;
 }
 
 /// Executes serial poster/watermark and collage export pipelines, handling

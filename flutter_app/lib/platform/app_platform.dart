@@ -46,4 +46,8 @@ abstract interface class AppPlatform {
     required int quality,
     required String path,
   });
+
+  /// Best-effort background cleanup of stale temporary export artifacts
+  /// (e.g. Android cached JPGs older than 24h, leftover `.rgba.tmp` files).
+  Future<void> cleanupStaleCache();
 }

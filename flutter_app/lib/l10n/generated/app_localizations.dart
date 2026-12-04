@@ -1369,6 +1369,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'访问 GitHub'**
   String get openGitHub;
+
+  /// No description provided for @watermarkEditField.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑文字'**
+  String get watermarkEditField;
+
+  /// No description provided for @watermarkResetExif.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复原图 EXIF'**
+  String get watermarkResetExif;
+
+  /// No description provided for @watermarkModelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：Nikon Z5II / Leica M6'**
+  String get watermarkModelHint;
+
+  /// No description provided for @watermarkParamsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：35mm  f/2.0  1/500s  ISO 100'**
+  String get watermarkParamsHint;
+
+  /// No description provided for @watermarkLensHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：NIKKOR Z 35mm f/1.8 S'**
+  String get watermarkLensHint;
+
+  /// No description provided for @watermarkDateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：2026.12.01 18:30'**
+  String get watermarkDateHint;
+
+  /// No description provided for @watermarkExifEdited.
+  ///
+  /// In zh, this message translates to:
+  /// **'已编辑'**
+  String get watermarkExifEdited;
 }
 
 class _AppLocalizationsDelegate

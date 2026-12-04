@@ -211,5 +211,12 @@
   "updateUpToDate": "You are up to date",
   "updateCheckFailed": "Update check failed. Visit GitHub releases.",
   "githubStarPrompt": "If you enjoy GearLab, please support it with a Star on GitHub!",
-  "openGitHub": "Open GitHub"
+  "openGitHub": "Open GitHub",
+  "watermarkEditField": "Edit text",
+  "watermarkResetExif": "Restore EXIF",
+  "watermarkModelHint": "e.g. Nikon Z5II / Leica M6",
+  "watermarkParamsHint": "e.g. 35mm  f/2.0  1/500s  ISO 100",
+  "watermarkLensHint": "e.g. NIKKOR Z 35mm f/1.8 S",
+  "watermarkDateHint": "e.g. 2026.12.01 18:30",
+  "watermarkExifEdited": "Edited"
 }

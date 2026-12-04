@@ -33,6 +33,9 @@ void main() {
   test('plain substrings still match', () {
     expect(idsFor('x100'), contains('fujifilm-x100vi'));
     expect(idsFor('SONY'), everyElement(startsWith('sony-')));
+    expect(idsFor('a6700'), contains('sony-a6700'));
+    expect(idsFor('α6700'), contains('sony-a6700'));
+    expect(idsFor('索尼6700'), contains('sony-a6700'));
   });
 
   test('tokens may be split or reordered', () {

@@ -76,7 +76,17 @@ class _WatermarkTextSection extends StatefulWidget {
 }
 
 class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
-  bool _editingCustom = false;
+  WatermarkField? _editingField;
+  final TextEditingController _exifEditController = TextEditingController();
+  final FocusNode _exifEditFocus = FocusNode();
+  String? _lastPhotoPath;
+
+  @override
+  void dispose() {
+    _exifEditController.dispose();
+    _exifEditFocus.dispose();
+    super.dispose();
+  }
 
   String _fieldLabel(AppLocalizations l10n, WatermarkField field) {
     return switch (field) {
@@ -85,6 +95,16 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
       WatermarkField.lens => l10n.watermarkFieldLens,
       WatermarkField.date => l10n.watermarkFieldDate,
       WatermarkField.custom => l10n.watermarkFieldCustom,
+    };
+  }
+
+  String _fieldHint(AppLocalizations l10n, WatermarkField field) {
+    return switch (field) {
+      WatermarkField.model => l10n.watermarkModelHint,
+      WatermarkField.params => l10n.watermarkParamsHint,
+      WatermarkField.lens => l10n.watermarkLensHint,
+      WatermarkField.date => l10n.watermarkDateHint,
+      WatermarkField.custom => l10n.watermarkCustomHint,
     };
   }
 
@@ -98,13 +118,47 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
     }
   }
 
-  void _toggleCustomEdit() {
-    setState(() => _editingCustom = !_editingCustom);
-    if (_editingCustom) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.customFocus.requestFocus();
-      });
+  void _openFieldEditor(WatermarkField field, String currentValue) {
+    final bool isCustom = field == WatermarkField.custom;
+    if (!isCustom) {
+      _exifEditController.text = currentValue;
+      _exifEditController.selection = TextSelection.collapsed(
+        offset: currentValue.length,
+      );
     }
+    setState(() => _editingField = field);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (isCustom) {
+        widget.customFocus.requestFocus();
+      } else {
+        _exifEditFocus.requestFocus();
+      }
+    });
+  }
+
+  void _toggleFieldEdit(WatermarkField field, String currentValue) {
+    if (_editingField == field) {
+      setState(() => _editingField = null);
+      return;
+    }
+    _openFieldEditor(field, currentValue);
+  }
+
+  void _restoreExifField(WatermarkField field) {
+    final GearLabController controller = widget.controller;
+    controller.clearSelectedPhotoExifOverride(field);
+    final PhotoItem? photo = controller.selectedPhoto;
+    final String restored = resolveWatermarkFieldValue(
+      field: field,
+      settings: controller.currentStyle.watermark,
+      exif: photo?.exif ?? PhotoExif.empty,
+      fallbackTemplate: controller.template,
+    );
+    _exifEditController.text = restored;
+    _exifEditController.selection = TextSelection.collapsed(
+      offset: restored.length,
+    );
   }
 
   @override
@@ -116,6 +170,27 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
     final PhotoItem? photo = controller.selectedPhoto;
     final PhotoExif exif = photo?.exif ?? PhotoExif.empty;
     final CameraTemplate fallback = controller.template;
+
+    final String? photoPath = photo?.path;
+    if (photoPath != _lastPhotoPath) {
+      _lastPhotoPath = photoPath;
+      if (_editingField != null && _editingField != WatermarkField.custom) {
+        if (photo == null) {
+          _editingField = null;
+        } else {
+          final String nextVal = resolveWatermarkFieldValue(
+            field: _editingField!,
+            settings: wm,
+            exif: exif,
+            fallbackTemplate: fallback,
+          );
+          _exifEditController.text = nextVal;
+          _exifEditController.selection = TextSelection.collapsed(
+            offset: nextVal.length,
+          );
+        }
+      }
+    }
 
     final Color effectiveInk = effectiveWatermarkInk(wm);
     final bool isAutoColor = wm.textColor == null;
@@ -129,8 +204,6 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          // Scheme B: compact Switch list with per-row reorder icons;
-          // only Custom Text is editable and syncs across all photos.
           for (int i = 0; i < wm.fieldOrder.length; i++) ...<Widget>[
             Builder(
               builder: (BuildContext context) {
@@ -138,6 +211,10 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
                 final bool enabled = wm.enabledFields.contains(field);
                 final int rank = enabled ? ++activeRank : 0;
                 final bool isCustom = field == WatermarkField.custom;
+                final bool canEdit = isCustom || photo != null;
+                final bool isEditing = _editingField == field && canEdit;
+                final bool isOverridden =
+                    !isCustom && hasWatermarkFieldOverride(field, exif);
                 final String rawValue = resolveWatermarkFieldValue(
                   field: field,
                   settings: wm,
@@ -155,33 +232,61 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
                   hasValue: rawValue.isNotEmpty,
                   enabled: enabled,
                   rank: rank,
+                  editedBadge: isOverridden ? l10n.watermarkExifEdited : null,
                   canMoveUp: i > 0,
                   canMoveDown: i < wm.fieldOrder.length - 1,
                   moveUpTooltip: l10n.watermarkMoveUp,
                   moveDownTooltip: l10n.watermarkMoveDown,
-                  editable: isCustom,
-                  editing: isCustom && _editingCustom,
-                  editTooltip: l10n.watermarkEditCustom,
-                  onToggleEdit: isCustom ? _toggleCustomEdit : null,
+                  editable: canEdit,
+                  editing: isEditing,
+                  editTooltip: isCustom
+                      ? l10n.watermarkEditCustom
+                      : l10n.watermarkEditField,
+                  onToggleEdit: canEdit
+                      ? () => _toggleFieldEdit(field, rawValue)
+                      : null,
                   onMoveUp: () => controller.moveWatermarkField(field, -1),
                   onMoveDown: () => controller.moveWatermarkField(field, 1),
                   onToggleEnabled: (bool value) {
                     controller.setWatermarkFieldEnabled(field, value);
-                    if (isCustom && value && wm.customText.trim().isEmpty) {
-                      setState(() => _editingCustom = true);
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) widget.customFocus.requestFocus();
-                      });
+                    if (value && canEdit && rawValue.isEmpty) {
+                      _openFieldEditor(field, rawValue);
                     }
                   },
-                  editor: isCustom && _editingCustom
-                      ? GlTextField(
-                          controller: widget.customController,
-                          focusNode: widget.customFocus,
-                          hint: l10n.watermarkCustomHint,
-                          maxLength: 120,
-                          onChanged: controller.setWatermarkCustomText,
-                        )
+                  editor: isEditing
+                      ? (isCustom
+                            ? GlTextField(
+                                controller: widget.customController,
+                                focusNode: widget.customFocus,
+                                hint: _fieldHint(l10n, field),
+                                maxLength: 120,
+                                onChanged: controller.setWatermarkCustomText,
+                              )
+                            : Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: GlTextField(
+                                      controller: _exifEditController,
+                                      focusNode: _exifEditFocus,
+                                      hint: _fieldHint(l10n, field),
+                                      maxLength: 120,
+                                      onChanged: (String text) =>
+                                          controller.setSelectedPhotoExifOverride(
+                                            field,
+                                            text,
+                                          ),
+                                    ),
+                                  ),
+                                  if (isOverridden) ...<Widget>[
+                                    const SizedBox(width: 4),
+                                    _MiniIconButton(
+                                      icon: Icons.restart_alt,
+                                      tooltip: l10n.watermarkResetExif,
+                                      onPressed: () => _restoreExifField(field),
+                                    ),
+                                  ],
+                                ],
+                              ))
                       : null,
                 );
               },
@@ -306,6 +411,7 @@ class _WatermarkFieldRow extends StatelessWidget {
     required this.hasValue,
     required this.enabled,
     required this.rank,
+    this.editedBadge,
     required this.canMoveUp,
     required this.canMoveDown,
     required this.moveUpTooltip,
@@ -325,6 +431,7 @@ class _WatermarkFieldRow extends StatelessWidget {
   final bool hasValue;
   final bool enabled;
   final int rank;
+  final String? editedBadge;
   final bool canMoveUp;
   final bool canMoveDown;
   final String moveUpTooltip;
@@ -356,58 +463,84 @@ class _WatermarkFieldRow extends StatelessWidget {
           Row(
             children: <Widget>[
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GlType.label.copyWith(
-                              color: enabled ? p.ink : p.ink3,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        if (rank > 0) ...<Widget>[
-                          const SizedBox(width: 5),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 0.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: p.accentSoft,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                child: InkWell(
+                  onTap: editable ? onToggleEdit : null,
+                  borderRadius: BorderRadius.circular(4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Flexible(
                             child: Text(
-                              '#$rank',
-                              style: GlType.micro.copyWith(
-                                color: p.accentText,
-                                fontSize: 10,
-                                height: 1.2,
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GlType.label.copyWith(
+                                color: enabled ? p.ink : p.ink3,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
+                          if (rank > 0) ...<Widget>[
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 0.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.accentSoft,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                '#$rank',
+                                style: GlType.micro.copyWith(
+                                  color: p.accentText,
+                                  fontSize: 10,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (editedBadge != null) ...<Widget>[
+                            const SizedBox(width: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 0.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.sunken,
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: p.lineStrong),
+                              ),
+                              child: Text(
+                                editedBadge!,
+                                style: GlType.micro.copyWith(
+                                  color: p.ink2,
+                                  fontSize: 9.5,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                    if (!editing) ...<Widget>[
-                      const SizedBox(height: 1),
-                      Text(
-                        previewText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.caption.copyWith(
-                          color: hasValue && enabled ? p.ink2 : p.ink3,
-                        ),
                       ),
+                      if (!editing) ...<Widget>[
+                        const SizedBox(height: 1),
+                        Text(
+                          previewText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.caption.copyWith(
+                            color: hasValue && enabled ? p.ink2 : p.ink3,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(width: 4),

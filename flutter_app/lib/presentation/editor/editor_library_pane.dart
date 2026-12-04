@@ -118,11 +118,11 @@ class _LibraryPane extends StatelessWidget {
                         name: photo.name,
                         meta: l10n.photoMeta(
                           modelLabel,
-                          photo.image.height,
-                          photo.image.width,
+                          photo.sourceHeight,
+                          photo.sourceWidth,
                         ),
                         thumbnail: RawImage(
-                          image: photo.image,
+                          image: photo.previewThumbnail,
                           fit: BoxFit.cover,
                         ),
                         selected: index == controller.selectedIndex,
@@ -236,7 +236,10 @@ class _CollagePhotoRow extends StatelessWidget {
                 child: SizedBox(
                   width: 40,
                   height: 40,
-                  child: RawImage(image: photo.image, fit: BoxFit.cover),
+                  child: RawImage(
+                    image: photo.previewThumbnail,
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -256,7 +259,7 @@ class _CollagePhotoRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      '${photo.image.width} × ${photo.image.height}',
+                      '${photo.sourceWidth} × ${photo.sourceHeight}',
                       style: GlType.numeric.copyWith(
                         fontSize: 10.5,
                         color: p.ink3,
@@ -324,7 +327,10 @@ class _CollageFilmstripCard extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      RawImage(image: photo.image, fit: BoxFit.cover),
+                      RawImage(
+                        image: photo.previewThumbnail,
+                        fit: BoxFit.cover,
+                      ),
                       Positioned(
                         top: 5,
                         left: 5,
@@ -523,7 +529,10 @@ class _PhotoStrip extends StatelessWidget {
           final PhotoItem photo = controller.photos[index];
           return GlPhotoStripCard(
             index: index,
-            thumbnail: RawImage(image: photo.image, fit: BoxFit.cover),
+            thumbnail: RawImage(
+              image: photo.previewThumbnail,
+              fit: BoxFit.cover,
+            ),
             selected: index == controller.selectedIndex,
             onTap: () => controller.selectPhoto(index),
             label: photo.name,

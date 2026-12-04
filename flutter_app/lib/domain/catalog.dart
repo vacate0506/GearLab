@@ -264,6 +264,16 @@ class CameraCatalog {
       aspect: 642 / 450,
       screen: Rect.fromLTWH(0.115265, 0.413333, 0.518692, 0.484444),
     ),
+    CameraTemplate(
+      id: 'sony-a6700',
+      asset: 'assets/cameras/sony-a6700.png',
+      brand: 'SONY',
+      model: 'α6700',
+      displayName: 'Sony α6700',
+      aspect: 720 / 391,
+      screen: Rect.fromLTWH(121 / 720, 134 / 391, 338 / 720, 227 / 391),
+      screenInset: 0,
+    ),
 
     // LUMIX
     CameraTemplate(

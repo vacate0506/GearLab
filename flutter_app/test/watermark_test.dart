@@ -442,13 +442,13 @@ void main() {
         // Redundant EXIF summary banner is removed on both platforms.
         expect(find.textContaining('已识别 EXIF'), findsNothing);
 
-        // Scheme B: 5 reorderable fields, edit icon ONLY on custom text
+        // All 5 reorderable fields (4 EXIF + custom text) expose inline editing.
         expect(find.text('机型'), findsOneWidget);
         expect(find.text('拍摄参数'), findsOneWidget);
         expect(find.text('镜头'), findsOneWidget);
         expect(find.text('拍摄日期'), findsOneWidget);
         expect(find.text('自定义文字'), findsOneWidget);
-        expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.edit_outlined), findsNWidgets(5));
 
         // Move 拍摄参数 up to #1
         final Finder upButtons = find.byIcon(Icons.arrow_upward);
@@ -816,6 +816,178 @@ void main() {
         ctrl.dispose();
       } finally {
         tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test('EXIF overrides can be edited, persisted, and restored cleanly', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_exif_edit_');
+      try {
+        final File photoFile = File('${tmp.path}/film.jpg')
+          ..writeAsBytesSync(
+            _buildJpegWithExif(
+              width: 160,
+              height: 120,
+              make: 'NIKON CORPORATION',
+              model: 'NIKON Z 5_2',
+              lensModel: 'NIKKOR Z 35mm f/1.8 S',
+            ),
+          );
+        final FakeAppPlatform fake = FakeAppPlatform(
+          isWindows: true,
+          dataDirectory: '${tmp.path}/data',
+          exportDirectory: '${tmp.path}/exports',
+        );
+        final GearLabController ctrl = GearLabController(fake);
+        await ctrl.initialize();
+        await ctrl.addPaths(<String>[photoFile.path]);
+        ctrl.setComposeMode(ComposeMode.watermark);
+        ctrl.setWatermarkFieldEnabled(WatermarkField.lens, true);
+        ctrl.setWatermarkFieldEnabled(WatermarkField.date, true);
+
+        ctrl.setSelectedPhotoExifOverride(WatermarkField.model, 'Leica M6');
+        ctrl.setSelectedPhotoExifOverride(
+          WatermarkField.params,
+          '35mm  f/2.0  1/250s  Portra 400',
+        );
+        ctrl.setSelectedPhotoExifOverride(
+          WatermarkField.lens,
+          'Summicron-M 35mm f/2',
+        );
+        ctrl.setSelectedPhotoExifOverride(
+          WatermarkField.date,
+          '2026.12.01 18:30',
+        );
+
+        final List<String> editedLines = resolveWatermarkTextLines(
+          settings: ctrl.currentStyle.watermark,
+          exif: ctrl.selectedPhoto!.exif,
+          fallbackTemplate: ctrl.template,
+        );
+        expect(editedLines, <String>[
+          'Leica M6',
+          '35mm  f/2.0  1/250s  Portra 400',
+          'Summicron-M 35mm f/2',
+          '2026.12.01 18:30',
+        ]);
+        await ctrl.persistNow();
+        ctrl.dispose();
+
+        // Reload from disk and verify overrides survive restart.
+        final GearLabController restored = GearLabController(fake);
+        await restored.initialize();
+        expect(restored.photos.length, 1);
+        expect(restored.selectedPhoto!.exif.customModel, 'Leica M6');
+        expect(
+          restored.selectedPhoto!.exif.customParams,
+          '35mm  f/2.0  1/250s  Portra 400',
+        );
+        expect(restored.selectedPhoto!.exif.customLens, 'Summicron-M 35mm f/2');
+        expect(restored.selectedPhoto!.exif.customDate, '2026.12.01 18:30');
+
+        // Clearing override restores original parsed EXIF.
+        restored.clearSelectedPhotoExifOverride(WatermarkField.model);
+        expect(restored.selectedPhoto!.exif.hasCustomModel, isFalse);
+        expect(
+          resolveWatermarkFieldValue(
+            field: WatermarkField.model,
+            settings: restored.currentStyle.watermark,
+            exif: restored.selectedPhoto!.exif,
+            fallbackTemplate: restored.template,
+          ),
+          'Nikon ℤ 5 II',
+        );
+        restored.dispose();
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test('painters only repaint when inputs actually change', () async {
+      final ui.Image photoA = await _decodeUiImage(
+        _buildJpegWithExif(width: 80, height: 60),
+      );
+      final ui.Image photoB = await _decodeUiImage(
+        _buildJpegWithExif(width: 80, height: 60),
+      );
+      try {
+        final WatermarkSettings wm = WatermarkSettings();
+        final CameraTemplate tpl = CameraCatalog.all.first;
+        const PhotoExif exif = PhotoExif(make: 'NIKON', model: 'Z 5_2');
+
+        final WatermarkPainter wm1 = WatermarkPainter(
+          settings: wm,
+          exif: exif,
+          fallbackTemplate: tpl,
+          photo: photoA,
+        );
+        final WatermarkPainter wmSame = WatermarkPainter(
+          settings: wm,
+          exif: exif,
+          fallbackTemplate: tpl,
+          photo: photoA,
+        );
+        expect(wmSame.shouldRepaint(wm1), isFalse);
+
+        wm.textScale = 1.25;
+        final WatermarkPainter wmChanged = WatermarkPainter(
+          settings: wm,
+          exif: exif,
+          fallbackTemplate: tpl,
+          photo: photoA,
+        );
+        expect(wmChanged.shouldRepaint(wm1), isTrue);
+
+        final WatermarkPainter wmExifEdited = WatermarkPainter(
+          settings: wm,
+          exif: exif.copyWith(customModel: 'Leica M6'),
+          fallbackTemplate: tpl,
+          photo: photoA,
+        );
+        expect(wmExifEdited.shouldRepaint(wmChanged), isTrue);
+
+        final StyleSettings style = StyleSettings();
+        final PosterPainter p1 = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        final PosterPainter pSame = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(pSame.shouldRepaint(p1), isFalse);
+
+        style.title = 'Custom';
+        final PosterPainter pChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(pChanged.shouldRepaint(p1), isTrue);
+
+        final CollageSettings col = CollageSettings();
+        final CollagePainter c1 = CollagePainter(
+          settings: col,
+          photos: <ui.Image>[photoA],
+        );
+        final CollagePainter cSame = CollagePainter(
+          settings: col,
+          photos: <ui.Image>[photoA],
+        );
+        expect(cSame.shouldRepaint(c1), isFalse);
+
+        final CollagePainter cChanged = CollagePainter(
+          settings: col,
+          photos: <ui.Image>[photoA, photoB],
+        );
+        expect(cChanged.shouldRepaint(c1), isTrue);
+      } finally {
+        photoA.dispose();
+        photoB.dispose();
       }
     });
   });

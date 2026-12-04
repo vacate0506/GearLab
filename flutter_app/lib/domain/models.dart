@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show Color, Rect;
 
@@ -335,23 +336,59 @@ class PhotoItem {
   PhotoItem({
     required this.path,
     required this.name,
-    required this.image,
+    required ui.Image image,
     required this.style,
     this.exif = PhotoExif.empty,
-  });
+    ui.Image? thumbnail,
+    int? sourceWidth,
+    int? sourceHeight,
+  }) : _thumbnail = thumbnail ?? image,
+       _stageImage = thumbnail != null ? image : null,
+       sourceWidth = sourceWidth ?? image.width,
+       sourceHeight = sourceHeight ?? image.height;
 
   final String path;
   final String name;
-  final ui.Image image;
+  final ui.Image _thumbnail;
+  ui.Image? _stageImage;
+  final int sourceWidth;
+  final int sourceHeight;
   StyleSettings style;
   PhotoExif exif;
   bool exportSelected = true;
   bool managed = false;
 
-  double get aspect => image.width / image.height;
+  /// High-resolution stage image when resident in the LRU cache, falling back
+  /// seamlessly to the lightweight [_thumbnail].
+  ui.Image get image => _stageImage ?? _thumbnail;
+
+  /// Compact decoded thumbnail for library filmstrips and lists.
+  ui.Image get previewThumbnail => _thumbnail;
+
+  bool get hasStageImage => _stageImage != null;
+
+  double get aspect => sourceWidth / math.max(1, sourceHeight);
+
+  void attachStageImage(ui.Image next) {
+    if (identical(_stageImage, next)) return;
+    final ui.Image? previous = _stageImage;
+    _stageImage = next;
+    if (previous != null && !identical(previous, _thumbnail)) {
+      previous.dispose();
+    }
+  }
+
+  void evictStageImage() {
+    final ui.Image? previous = _stageImage;
+    _stageImage = null;
+    if (previous != null && !identical(previous, _thumbnail)) {
+      previous.dispose();
+    }
+  }
 
   void dispose() {
-    image.dispose();
+    evictStageImage();
+    _thumbnail.dispose();
   }
 }
 

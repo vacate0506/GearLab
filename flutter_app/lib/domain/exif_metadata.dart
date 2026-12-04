@@ -1,8 +1,9 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
-/// Parsed photography EXIF metadata attached to an imported photo.
+/// Parsed photography EXIF metadata attached to an imported photo, plus
+/// optional per-photo user overrides so stripped/film scans can be edited
+/// without destroying the originally parsed metadata.
 class PhotoExif {
   const PhotoExif({
     this.make = '',
@@ -14,6 +15,10 @@ class PhotoExif {
     this.exposureTimeSeconds,
     this.iso,
     this.dateTimeOriginal = '',
+    this.customModel,
+    this.customParams,
+    this.customLens,
+    this.customDate,
   });
 
   static const PhotoExif empty = PhotoExif();
@@ -28,6 +33,21 @@ class PhotoExif {
   final int? iso;
   final String dateTimeOriginal;
 
+  /// Optional user-edited overrides for each EXIF watermark field.
+  final String? customModel;
+  final String? customParams;
+  final String? customLens;
+  final String? customDate;
+
+  bool get hasCustomModel =>
+      customModel != null && customModel!.trim().isNotEmpty;
+  bool get hasCustomParams =>
+      customParams != null && customParams!.trim().isNotEmpty;
+  bool get hasCustomLens =>
+      customLens != null && customLens!.trim().isNotEmpty;
+  bool get hasCustomDate =>
+      customDate != null && customDate!.trim().isNotEmpty;
+
   bool get isEmpty =>
       make.isEmpty &&
       model.isEmpty &&
@@ -37,9 +57,77 @@ class PhotoExif {
       fNumber == null &&
       exposureTimeSeconds == null &&
       iso == null &&
-      dateTimeOriginal.isEmpty;
+      dateTimeOriginal.isEmpty &&
+      !hasCustomModel &&
+      !hasCustomParams &&
+      !hasCustomLens &&
+      !hasCustomDate;
 
   bool get hasAny => !isEmpty;
+
+  PhotoExif copyWith({
+    String? customModel,
+    bool clearCustomModel = false,
+    String? customParams,
+    bool clearCustomParams = false,
+    String? customLens,
+    bool clearCustomLens = false,
+    String? customDate,
+    bool clearCustomDate = false,
+  }) {
+    return PhotoExif(
+      make: make,
+      model: model,
+      lensModel: lensModel,
+      focalLength: focalLength,
+      focalLength35mm: focalLength35mm,
+      fNumber: fNumber,
+      exposureTimeSeconds: exposureTimeSeconds,
+      iso: iso,
+      dateTimeOriginal: dateTimeOriginal,
+      customModel: clearCustomModel ? null : (customModel ?? this.customModel),
+      customParams: clearCustomParams
+          ? null
+          : (customParams ?? this.customParams),
+      customLens: clearCustomLens ? null : (customLens ?? this.customLens),
+      customDate: clearCustomDate ? null : (customDate ?? this.customDate),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PhotoExif &&
+          make == other.make &&
+          model == other.model &&
+          lensModel == other.lensModel &&
+          focalLength == other.focalLength &&
+          focalLength35mm == other.focalLength35mm &&
+          fNumber == other.fNumber &&
+          exposureTimeSeconds == other.exposureTimeSeconds &&
+          iso == other.iso &&
+          dateTimeOriginal == other.dateTimeOriginal &&
+          customModel == other.customModel &&
+          customParams == other.customParams &&
+          customLens == other.customLens &&
+          customDate == other.customDate;
+
+  @override
+  int get hashCode => Object.hash(
+    make,
+    model,
+    lensModel,
+    focalLength,
+    focalLength35mm,
+    fNumber,
+    exposureTimeSeconds,
+    iso,
+    dateTimeOriginal,
+    customModel,
+    customParams,
+    customLens,
+    customDate,
+  );
 
   /// Canonical brand key (e.g. `NIKON`, `SONY`, `CANON`, `FUJIFILM`, `LUMIX`,
   /// `RICOH`, `LEICA`, `HASSELBLAD`, `DJI`, `OLYMPUS`, `PENTAX`, `SIGMA`).
@@ -105,10 +193,21 @@ class PhotoExif {
     'exposureTimeSeconds': ?exposureTimeSeconds,
     'iso': ?iso,
     if (dateTimeOriginal.isNotEmpty) 'dateTimeOriginal': dateTimeOriginal,
+    if (hasCustomModel) 'customModel': customModel!.trim(),
+    if (hasCustomParams) 'customParams': customParams!.trim(),
+    if (hasCustomLens) 'customLens': customLens!.trim(),
+    if (hasCustomDate) 'customDate': customDate!.trim(),
   };
 
   static PhotoExif fromJson(dynamic raw) {
     if (raw is! Map) return PhotoExif.empty;
+    String? readOptional(String key) {
+      final dynamic v = raw[key];
+      if (v is! String) return null;
+      final String trimmed = v.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+
     return PhotoExif(
       make: raw['make'] is String ? raw['make'] as String : '',
       model: raw['model'] is String ? raw['model'] as String : '',
@@ -127,8 +226,22 @@ class PhotoExif {
       dateTimeOriginal: raw['dateTimeOriginal'] is String
           ? raw['dateTimeOriginal'] as String
           : '',
+      customModel: readOptional('customModel'),
+      customParams: readOptional('customParams'),
+      customLens: readOptional('customLens'),
+      customDate: readOptional('customDate'),
     );
   }
+}
+
+/// Extracts [PhotoExif] off the UI isolate for larger image files (such as
+/// full-resolution camera JPEGs and TIFFs) while avoiding isolate overhead for
+/// tiny buffers.
+Future<PhotoExif> extractPhotoExifAsync(Uint8List bytes) {
+  if (bytes.length <= 64 * 1024) {
+    return Future<PhotoExif>.value(extractPhotoExif(bytes));
+  }
+  return compute<Uint8List, PhotoExif>(extractPhotoExif, bytes);
 }
 
 /// Extracts [PhotoExif] from raw image bytes (JPEG / TIFF). Never throws.

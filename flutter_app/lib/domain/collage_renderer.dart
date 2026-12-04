@@ -572,16 +572,33 @@ Future<ui.Image> renderCollage({
 
 class CollagePainter extends CustomPainter {
   CollagePainter({
-    required this.settings,
-    required this.photos,
+    required CollageSettings settings,
+    required List<ui.Image> photos,
     this.fontFamily,
     this.fontFamilyFallback,
-  });
+  }) : settings = settings.clone(),
+       photos = List<ui.Image>.unmodifiable(photos),
+       _signature = Object.hashAll(<Object?>[
+         settings.template,
+         settings.aspect,
+         settings.bgColor.toARGB32(),
+         settings.outerPadding,
+         settings.spacing,
+         settings.cornerRadius,
+         settings.showHeader,
+         settings.headerTitle,
+         settings.showNumbers,
+         settings.showBeforeAfterLabels,
+         Object.hashAll(photos.map(identityHashCode)),
+         fontFamily,
+         fontFamilyFallback == null ? null : Object.hashAll(fontFamilyFallback),
+       ]);
 
   final CollageSettings settings;
   final List<ui.Image> photos;
   final String? fontFamily;
   final List<String>? fontFamilyFallback;
+  final int _signature;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -604,5 +621,14 @@ class CollagePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CollagePainter oldDelegate) => true;
+  bool shouldRepaint(covariant CollagePainter oldDelegate) {
+    if (oldDelegate._signature != _signature ||
+        oldDelegate.photos.length != photos.length) {
+      return true;
+    }
+    for (int i = 0; i < photos.length; i++) {
+      if (!identical(oldDelegate.photos[i], photos[i])) return true;
+    }
+    return false;
+  }
 }

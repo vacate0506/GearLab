@@ -676,4 +676,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get openGitHub => '访问 GitHub';
+
+  @override
+  String get watermarkEditField => '编辑文字';
+
+  @override
+  String get watermarkResetExif => '恢复原图 EXIF';
+
+  @override
+  String get watermarkModelHint => '例如：Nikon Z5II / Leica M6';
+
+  @override
+  String get watermarkParamsHint => '例如：35mm  f/2.0  1/500s  ISO 100';
+
+  @override
+  String get watermarkLensHint => '例如：NIKKOR Z 35mm f/1.8 S';
+
+  @override
+  String get watermarkDateHint => '例如：2026.12.01 18:30';
+
+  @override
+  String get watermarkExifEdited => '已编辑';
 }

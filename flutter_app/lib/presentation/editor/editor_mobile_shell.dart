@@ -572,11 +572,11 @@ class _AndroidPhotoSheet extends StatelessWidget {
                       name: photo.name,
                       meta: l10n.photoMeta(
                         tpl.model,
-                        photo.image.height,
-                        photo.image.width,
+                        photo.sourceHeight,
+                        photo.sourceWidth,
                       ),
                       thumbnail: RawImage(
-                        image: photo.image,
+                        image: photo.previewThumbnail,
                         fit: BoxFit.cover,
                       ),
                       selected: index == controller.selectedIndex,

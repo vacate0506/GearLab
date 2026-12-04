@@ -64,7 +64,21 @@ class GearLabController extends ChangeNotifier {
 
   Timer? _saveTimer;
   bool _restoring = false;
+  bool _disposed = false;
   bool _exportCancelRequested = false;
+
+  static const int _thumbMaxWidth = 320;
+  int get _stageMaxWidth => platform.isAndroid ? 1280 : 1600;
+  int get _stageCacheLimit => platform.isAndroid ? 6 : 12;
+
+  /// Least-recently-used list of photos currently holding a stage-resolution
+  /// GPU texture (`PhotoItem.hasStageImage == true`), oldest at index 0.
+  final List<PhotoItem> _stageLru = <PhotoItem>[];
+  final Set<PhotoItem> _stageLoading = <PhotoItem>{};
+
+  @visibleForTesting
+  int get residentStageImageCount =>
+      photos.where((PhotoItem item) => item.hasStageImage).length;
 
   bool get exportCancelling => _exportCancelRequested;
 
@@ -103,6 +117,8 @@ class GearLabController extends ChangeNotifier {
       savedIndex: pending.savedIndex,
       progressive: backgroundCameras,
     );
+
+    unawaited(platform.cleanupStaleCache());
 
     if (backgroundCameras) {
       unawaited(
@@ -225,8 +241,11 @@ class GearLabController extends ChangeNotifier {
     required int savedIndex,
     required bool progressive,
   }) async {
+    bool restoreSucceeded = false;
     try {
       photos.clear();
+      _stageLru.clear();
+      _stageLoading.clear();
       selectedIndex = -1;
       for (int i = 0; i < rawPhotos.length; i++) {
         final dynamic rawPhoto = rawPhotos[i];
@@ -235,10 +254,11 @@ class GearLabController extends ChangeNotifier {
         if (path == null || !await File(path).exists()) continue;
         try {
           final Uint8List rawBytes = await File(path).readAsBytes();
-          final ui.Image image = await decodeBoundedImage(rawBytes);
+          final ({ui.Image image, int sourceWidth, int sourceHeight}) thumb =
+              await decodeImageWithInfo(rawBytes, maxWidth: _thumbMaxWidth);
           final PhotoExif restoredExif = rawPhoto['exif'] is Map
               ? PhotoExif.fromJson(rawPhoto['exif'])
-              : extractPhotoExif(rawBytes);
+              : await extractPhotoExifAsync(rawBytes);
           final StyleSettings restoredStyle = syncAll
               ? currentStyle.clone()
               : WorkspaceStore.styleFromJson(rawPhoto['style']);
@@ -247,9 +267,11 @@ class GearLabController extends ChangeNotifier {
             name: rawPhoto['name'] is String
                 ? rawPhoto['name'] as String
                 : p.basename(path),
-            image: image,
+            image: thumb.image,
             style: restoredStyle,
             exif: restoredExif,
+            sourceWidth: thumb.sourceWidth,
+            sourceHeight: thumb.sourceHeight,
           );
           photo.managed = rawPhoto['managed'] is bool
               ? rawPhoto['managed'] as bool
@@ -261,9 +283,11 @@ class GearLabController extends ChangeNotifier {
             if (photos.length == 1) {
               selectedIndex = 0;
               if (!syncAll) currentStyle = photo.style.clone();
+              unawaited(_ensureStageImage(photo));
             } else if (photos.length - 1 == savedIndex) {
               selectedIndex = savedIndex;
               if (!syncAll) currentStyle = photo.style.clone();
+              unawaited(_ensureStageImage(photo));
             }
             notifyListeners();
             await Future<void>.delayed(const Duration(milliseconds: 8));
@@ -280,11 +304,84 @@ class GearLabController extends ChangeNotifier {
       } else if (selectedPhoto != null) {
         currentStyle = selectedPhoto!.style.clone();
       }
+      if (selectedPhoto != null) {
+        await _ensureStageImage(selectedPhoto!);
+      }
+      if (currentStyle.mode == ComposeMode.collage) {
+        _prefetchCollageStageImages();
+      }
+      restoreSucceeded = true;
     } catch (_) {
       // Ignore unexpected restore errors so startup never stalls.
     } finally {
       _restoring = false;
       notifyListeners();
+      if (restoreSucceeded) {
+        unawaited(
+          _store.cleanupOrphanPhotos(
+            photos.map((PhotoItem item) => item.path).toSet(),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _ensureStageImage(PhotoItem photo) async {
+    if (_disposed || !photos.contains(photo)) return;
+    if (photo.hasStageImage) {
+      _touchStageLru(photo);
+      return;
+    }
+    if (photo.sourceWidth <= _thumbMaxWidth) return;
+    if (_stageLoading.contains(photo)) return;
+    _stageLoading.add(photo);
+    try {
+      final File file = File(photo.path);
+      if (!await file.exists()) return;
+      final Uint8List bytes = await file.readAsBytes();
+      final ui.Image stageImg = await decodeBoundedImage(
+        bytes,
+        maxWidth: _stageMaxWidth,
+      );
+      if (_disposed || !photos.contains(photo)) {
+        stageImg.dispose();
+        return;
+      }
+      photo.attachStageImage(stageImg);
+      _touchStageLru(photo);
+      _evictOverflowStageImages();
+      super.notifyListeners();
+    } catch (_) {
+      // Keep the lightweight thumbnail if high-res decode fails.
+    } finally {
+      _stageLoading.remove(photo);
+    }
+  }
+
+  void _touchStageLru(PhotoItem photo) {
+    _stageLru.remove(photo);
+    _stageLru.add(photo);
+  }
+
+  void _evictOverflowStageImages() {
+    final PhotoItem? active = selectedPhoto;
+    final Set<PhotoItem> protected = currentStyle.mode == ComposeMode.collage
+        ? collagePhotos.take(_stageCacheLimit).toSet()
+        : <PhotoItem>{?active};
+    while (_stageLru.length > _stageCacheLimit) {
+      final int victimIdx = _stageLru.indexWhere(
+        (PhotoItem item) => !protected.contains(item),
+      );
+      if (victimIdx < 0) break;
+      final PhotoItem victim = _stageLru.removeAt(victimIdx);
+      victim.evictStageImage();
+    }
+  }
+
+  void _prefetchCollageStageImages() {
+    final List<PhotoItem> targets = collagePhotos.take(_stageCacheLimit).toList();
+    for (final PhotoItem item in targets) {
+      unawaited(_ensureStageImage(item));
     }
   }
 
@@ -298,17 +395,20 @@ class GearLabController extends ChangeNotifier {
     final List<String> expanded = <String>[];
     for (final String path in paths) {
       final Directory directory = Directory(path);
-      if (directory.existsSync()) {
-        final List<File> found =
-            directory
-                .listSync(recursive: true, followLinks: false)
-                .whereType<File>()
-                .where((File file) => _isSupportedImage(file.path))
-                .toList()
-              ..sort(
-                (File a, File b) =>
-                    a.path.toLowerCase().compareTo(b.path.toLowerCase()),
-              );
+      if (await directory.exists()) {
+        final List<File> found = <File>[];
+        await for (final FileSystemEntity entity in directory.list(
+          recursive: true,
+          followLinks: false,
+        )) {
+          if (entity is File && _isSupportedImage(entity.path)) {
+            found.add(entity);
+          }
+        }
+        found.sort(
+          (File a, File b) =>
+              a.path.toLowerCase().compareTo(b.path.toLowerCase()),
+        );
         expanded.addAll(found.map((File file) => file.path));
       } else {
         expanded.add(path);
@@ -319,15 +419,26 @@ class GearLabController extends ChangeNotifier {
       final String path = expanded[i];
       try {
         final Uint8List bytes = await File(path).readAsBytes();
-        final ui.Image image = await decodeBoundedImage(bytes);
-        final PhotoExif exif = extractPhotoExif(bytes);
+        final ({ui.Image image, int sourceWidth, int sourceHeight}) thumb =
+            await decodeImageWithInfo(bytes, maxWidth: _thumbMaxWidth);
+        final PhotoExif exif = await extractPhotoExifAsync(bytes);
         final String? stored = await _store.copyToLibrary(path);
+        ui.Image? initialStage;
+        if (added.isEmpty && thumb.sourceWidth > _thumbMaxWidth) {
+          initialStage = await decodeBoundedImage(
+            bytes,
+            maxWidth: _stageMaxWidth,
+          );
+        }
         final PhotoItem item = PhotoItem(
           path: stored ?? path,
           name: p.basename(path),
-          image: image,
+          image: initialStage ?? thumb.image,
+          thumbnail: initialStage != null ? thumb.image : null,
           style: currentStyle.clone(),
           exif: exif,
+          sourceWidth: thumb.sourceWidth,
+          sourceHeight: thumb.sourceHeight,
         );
         item.managed = stored != null;
         added.add(item);
@@ -341,7 +452,14 @@ class GearLabController extends ChangeNotifier {
     if (added.isEmpty) return 0;
     photos.addAll(added);
     selectedIndex = photos.length - added.length;
+    if (added.first.hasStageImage) {
+      _touchStageLru(added.first);
+      _evictOverflowStageImages();
+    }
     if (!syncAll) currentStyle.copyFrom(selectedPhoto!.style);
+    if (currentStyle.mode == ComposeMode.collage) {
+      _prefetchCollageStageImages();
+    }
     notifyListeners();
     return added.length;
   }
@@ -350,12 +468,15 @@ class GearLabController extends ChangeNotifier {
     if (index < 0 || index >= photos.length) return;
     selectedIndex = index;
     if (!syncAll) currentStyle.copyFrom(photos[index].style);
+    unawaited(_ensureStageImage(photos[index]));
     notifyListeners();
   }
 
   void removePhoto(int index) {
     if (index < 0 || index >= photos.length) return;
     final PhotoItem removed = photos.removeAt(index);
+    _stageLru.remove(removed);
+    _stageLoading.remove(removed);
     _store.deleteManagedFile(removed);
     removed.dispose();
     if (photos.isEmpty) {
@@ -368,10 +489,15 @@ class GearLabController extends ChangeNotifier {
     if (!syncAll && selectedPhoto != null) {
       currentStyle.copyFrom(selectedPhoto!.style);
     }
+    if (selectedPhoto != null) {
+      unawaited(_ensureStageImage(selectedPhoto!));
+    }
     notifyListeners();
   }
 
   void clearPhotos() {
+    _stageLru.clear();
+    _stageLoading.clear();
     for (final PhotoItem photo in photos) {
       _store.deleteManagedFile(photo);
       photo.dispose();
@@ -458,6 +584,9 @@ class GearLabController extends ChangeNotifier {
   void setComposeMode(ComposeMode value) {
     if (currentStyle.mode == value) return;
     currentStyle.mode = value;
+    if (value == ComposeMode.collage) {
+      _prefetchCollageStageImages();
+    }
     _commitStyle();
   }
 
@@ -529,6 +658,43 @@ class GearLabController extends ChangeNotifier {
   void setWatermarkCustomText(String value) {
     currentStyle.watermark.customText = value;
     _commitStyle();
+  }
+
+  /// Sets or clears a manual per-photo EXIF display override for [field] on
+  /// [selectedPhoto]. Passing null or whitespace restores the auto-detected EXIF.
+  void setSelectedPhotoExifOverride(WatermarkField field, String? value) {
+    final PhotoItem? photo = selectedPhoto;
+    if (photo == null || field == WatermarkField.custom) return;
+    final String trimmed = (value ?? '').trim();
+    final String? normalized = trimmed.isEmpty
+        ? null
+        : (trimmed.length > 120 ? trimmed.substring(0, 120) : trimmed);
+    final PhotoExif next = switch (field) {
+      WatermarkField.model => photo.exif.copyWith(
+        customModel: normalized,
+        clearCustomModel: normalized == null,
+      ),
+      WatermarkField.params => photo.exif.copyWith(
+        customParams: normalized,
+        clearCustomParams: normalized == null,
+      ),
+      WatermarkField.lens => photo.exif.copyWith(
+        customLens: normalized,
+        clearCustomLens: normalized == null,
+      ),
+      WatermarkField.date => photo.exif.copyWith(
+        customDate: normalized,
+        clearCustomDate: normalized == null,
+      ),
+      WatermarkField.custom => photo.exif,
+    };
+    if (next == photo.exif) return;
+    photo.exif = next;
+    notifyListeners();
+  }
+
+  void clearSelectedPhotoExifOverride(WatermarkField field) {
+    setSelectedPhotoExifOverride(field, null);
   }
 
   void setWatermarkTextColor(Color? value) {
@@ -798,8 +964,11 @@ class GearLabController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _saveTimer?.cancel();
     _store.writeStateSync(_stateToJson());
+    _stageLru.clear();
+    _stageLoading.clear();
     for (final PhotoItem photo in photos) {
       photo.dispose();
     }

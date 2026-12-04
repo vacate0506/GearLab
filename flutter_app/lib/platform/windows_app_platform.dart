@@ -316,4 +316,30 @@ class WindowsAppPlatform implements AppPlatform {
       }
     }
   }
+
+  @override
+  Future<void> cleanupStaleCache() async {
+    try {
+      final Directory exports = Directory(await defaultExportFolder());
+      if (!await exports.exists()) return;
+      final DateTime cutoff = DateTime.now().subtract(
+        const Duration(minutes: 10),
+      );
+      await for (final FileSystemEntity entity in exports.list(
+        followLinks: false,
+      )) {
+        if (entity is! File || !entity.path.endsWith('.rgba.tmp')) continue;
+        try {
+          final FileStat stat = await entity.stat();
+          if (stat.modified.isBefore(cutoff)) {
+            await entity.delete();
+          }
+        } catch (_) {
+          // Ignore locked temp files.
+        }
+      }
+    } catch (_) {
+      // Cache cleanup is best-effort only.
+    }
+  }
 }

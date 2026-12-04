@@ -51,8 +51,10 @@ List<String> _tokenize(String raw) {
   return tokens;
 }
 
-String _normalize(String value) =>
-    value.toLowerCase().replaceAll(RegExp(r'[\s\-_·/.,+*]'), '');
+String _normalize(String value) => value
+    .toLowerCase()
+    .replaceAll('α', 'a')
+    .replaceAll(RegExp(r'[\s\-_·/.,+*]'), '');
 
 bool _matches(
   CameraTemplate template,

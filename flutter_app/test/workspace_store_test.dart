@@ -1,11 +1,15 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show Color;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/domain/catalog.dart';
 import 'package:gearlab/domain/models.dart';
 import 'package:gearlab/platform/fake_app_platform.dart';
+import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/workspace_store.dart';
+import 'package:image/image.dart' as img;
+import 'package:path/path.dart' as p;
 
 void main() {
   group('WorkspaceStore serialization', () {
@@ -144,6 +148,80 @@ void main() {
         expect(loaded, isNotNull);
         expect(loaded!['version'], 2);
         expect(loaded['exportWidth'], 4096);
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test('cleanupOrphanPhotos deletes stale unreferenced managed files only', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_orphan_');
+      try {
+        final FakeAppPlatform fake = FakeAppPlatform(
+          dataDirectory: tmp.path,
+          exportDirectory: tmp.path,
+        );
+        final WorkspaceStore store = WorkspaceStore(fake);
+        await store.readState();
+
+        final Directory photosDir = Directory(p.join(tmp.path, 'photos'))
+          ..createSync(recursive: true);
+        final File activeFile = File(p.join(photosDir.path, 'active.jpg'))
+          ..writeAsBytesSync(<int>[1, 2, 3]);
+        final File orphanFile = File(p.join(photosDir.path, 'orphan.jpg'))
+          ..writeAsBytesSync(<int>[4, 5, 6]);
+
+        final int removed = await store.cleanupOrphanPhotos(
+          <String>{activeFile.path},
+          minAge: Duration.zero,
+        );
+        expect(removed, 1);
+        expect(activeFile.existsSync(), isTrue);
+        expect(orphanFile.existsSync(), isFalse);
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test('stage LRU cache bounds resident high-res textures on Android', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_lru_');
+      try {
+        final img.Image raw = img.Image(width: 640, height: 480);
+        img.fill(raw, color: img.ColorRgb8(120, 160, 200));
+        final Uint8List jpgBytes = Uint8List.fromList(img.encodeJpg(raw));
+
+        final List<String> paths = <String>[];
+        for (int i = 0; i < 8; i++) {
+          final File f = File(p.join(tmp.path, 'big_$i.jpg'))
+            ..writeAsBytesSync(jpgBytes);
+          paths.add(f.path);
+        }
+
+        final FakeAppPlatform androidFake = FakeAppPlatform(
+          isAndroid: true,
+          isWindows: false,
+          usesGallery: true,
+          dataDirectory: p.join(tmp.path, 'data'),
+          exportDirectory: p.join(tmp.path, 'exports'),
+        );
+        final GearLabController ctrl = GearLabController(androidFake);
+        await ctrl.initialize();
+        await ctrl.addPaths(paths);
+
+        expect(ctrl.photos.length, 8);
+        expect(ctrl.photos.first.sourceWidth, 640);
+        expect(ctrl.photos.first.sourceHeight, 480);
+        expect(ctrl.photos.first.previewThumbnail.width, lessThanOrEqualTo(320));
+        expect(ctrl.photos.first.hasStageImage, isTrue);
+
+        // Selecting all 8 photos one by one keeps resident stage textures <= 6.
+        for (int i = 0; i < ctrl.photos.length; i++) {
+          ctrl.selectPhoto(i);
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+        }
+        expect(ctrl.residentStageImageCount, lessThanOrEqualTo(6));
+        expect(ctrl.selectedPhoto!.hasStageImage, isTrue);
+        ctrl.dispose();
       } finally {
         tmp.deleteSync(recursive: true);
       }

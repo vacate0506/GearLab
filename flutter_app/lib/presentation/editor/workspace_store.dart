@@ -124,6 +124,42 @@ class WorkspaceStore {
     }
   }
 
+  /// Removes unreferenced files left behind in the managed `photos/` directory
+  /// (e.g. after a crash). Skips files modified within [minAge] to avoid racing
+  /// with an in-flight import.
+  Future<int> cleanupOrphanPhotos(
+    Set<String> activePaths, {
+    Duration minAge = const Duration(seconds: 60),
+  }) async {
+    try {
+      final Directory? library = _libraryDir;
+      if (library == null || !await library.exists()) return 0;
+      final Set<String> normalizedActive = activePaths
+          .map((String path) => p.normalize(path).toLowerCase())
+          .toSet();
+      final DateTime cutoff = DateTime.now().subtract(minAge);
+      int removed = 0;
+      await for (final FileSystemEntity entity in library.list(
+        followLinks: false,
+      )) {
+        if (entity is! File) continue;
+        final String normalized = p.normalize(entity.path).toLowerCase();
+        if (normalizedActive.contains(normalized)) continue;
+        try {
+          final FileStat stat = await entity.stat();
+          if (stat.modified.isAfter(cutoff)) continue;
+          await entity.delete();
+          removed++;
+        } catch (_) {
+          // Best-effort cleanup only.
+        }
+      }
+      return removed;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   static Map<String, dynamic> styleToJson(StyleSettings style) {
     final WatermarkSettings wm = style.watermark;
     return <String, dynamic>{

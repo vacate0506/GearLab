@@ -689,4 +689,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openGitHub => 'Open GitHub';
+
+  @override
+  String get watermarkEditField => 'Edit text';
+
+  @override
+  String get watermarkResetExif => 'Restore EXIF';
+
+  @override
+  String get watermarkModelHint => 'e.g. Nikon Z5II / Leica M6';
+
+  @override
+  String get watermarkParamsHint => 'e.g. 35mm  f/2.0  1/500s  ISO 100';
+
+  @override
+  String get watermarkLensHint => 'e.g. NIKKOR Z 35mm f/1.8 S';
+
+  @override
+  String get watermarkDateHint => 'e.g. 2026.12.01 18:30';
+
+  @override
+  String get watermarkExifEdited => 'Edited';
 }

@@ -123,4 +123,7 @@ class FakeAppPlatform implements AppPlatform {
     required int quality,
     required String path,
   }) async => false;
+
+  @override
+  Future<void> cleanupStaleCache() async {}
 }

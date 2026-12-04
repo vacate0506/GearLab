@@ -20,7 +20,7 @@ class _StagePane extends StatelessWidget {
     final bool isCollage = mode == ComposeMode.collage;
     final String dimensions = photo == null
         ? '—'
-        : '${photo.image.width} × ${photo.image.height}';
+        : '${photo.sourceWidth} × ${photo.sourceHeight}';
     final Widget stageBody = photo == null
         ? GlEmptyState(
             icon: Icons.camera_outlined,
@@ -215,6 +215,61 @@ class _PosterStage extends StatefulWidget {
 class _PosterStageState extends State<_PosterStage> {
   bool _hover = false;
 
+  ui.Image? _blurredBackdrop;
+  int? _blurredPhotoId;
+  ({int photoId, int aspectKey, int blurKey})? _blurredKey;
+  ({int photoId, int aspectKey, int blurKey})? _inFlightBlurKey;
+  int _blurSeq = 0;
+
+  @override
+  void dispose() {
+    _clearBlurredBackdrop();
+    super.dispose();
+  }
+
+  void _clearBlurredBackdrop() {
+    _blurSeq++;
+    _inFlightBlurKey = null;
+    _blurredKey = null;
+    _blurredPhotoId = null;
+    _blurredBackdrop?.dispose();
+    _blurredBackdrop = null;
+  }
+
+  void _ensureBlurredBackdrop({
+    required ui.Image photo,
+    required WatermarkPlan plan,
+    required double bgBlur,
+  }) {
+    final ({int photoId, int aspectKey, int blurKey}) key = (
+      photoId: identityHashCode(photo),
+      aspectKey: (plan.aspect * 1000).round(),
+      blurKey: (bgBlur * 100).round(),
+    );
+    if (_blurredKey == key || _inFlightBlurKey == key) return;
+    _inFlightBlurKey = key;
+    final int seq = ++_blurSeq;
+    buildBlurredWatermarkBackdrop(
+      photo: photo,
+      plan: plan,
+      bgBlur: bgBlur,
+    ).then((ui.Image rendered) {
+      if (!mounted || seq != _blurSeq) {
+        rendered.dispose();
+        return;
+      }
+      final ui.Image? previous = _blurredBackdrop;
+      _blurredBackdrop = rendered;
+      _blurredPhotoId = key.photoId;
+      _blurredKey = key;
+      _inFlightBlurKey = null;
+      previous?.dispose();
+      setState(() {});
+    }).catchError((Object _) {
+      if (_inFlightBlurKey == key) _inFlightBlurKey = null;
+    });
+  }
+
   void _step(int delta) {
     final int total = widget.controller.photos.length;
     if (total == 0) return;
@@ -229,7 +284,10 @@ class _PosterStageState extends State<_PosterStage> {
     final GlPalette p = context.gl;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final PhotoItem? photo = widget.controller.selectedPhoto;
-    if (photo == null) return const SizedBox.shrink();
+    if (photo == null) {
+      if (_blurredBackdrop != null) _clearBlurredBackdrop();
+      return const SizedBox.shrink();
+    }
     final StyleSettings style = widget.controller.currentStyle;
     final ComposeMode mode = style.mode;
     final double aspect = photo.aspect;
@@ -244,6 +302,7 @@ class _PosterStageState extends State<_PosterStage> {
         ? collageItems.map((PhotoItem item) => item.image).toList(growable: false)
         : const <ui.Image>[];
     final double stageAspect;
+    WatermarkPlan? watermarkProbe;
     switch (mode) {
       case ComposeMode.watermark:
         final List<String> lines = resolveWatermarkTextLines(
@@ -251,13 +310,13 @@ class _PosterStageState extends State<_PosterStage> {
           exif: photo.exif,
           fallbackTemplate: widget.controller.template,
         );
-        final WatermarkPlan plan = WatermarkPlan.compute(
+        watermarkProbe = WatermarkPlan.compute(
           outputWidth: 1000.0,
           photoAspect: aspect,
           settings: style.watermark,
           lineCount: lines.length,
         );
-        stageAspect = plan.aspect;
+        stageAspect = watermarkProbe.aspect;
       case ComposeMode.collage:
         final List<double> aspects = collageItems
             .map((PhotoItem item) => item.aspect)
@@ -271,6 +330,25 @@ class _PosterStageState extends State<_PosterStage> {
       case ComposeMode.camera:
         stageAspect = aspect / 2;
     }
+
+    final bool wantsBlurBackdrop =
+        mode == ComposeMode.watermark &&
+        style.watermark.bgStyle == WatermarkBgStyle.blur &&
+        watermarkProbe != null;
+    if (wantsBlurBackdrop) {
+      _ensureBlurredBackdrop(
+        photo: photo.image,
+        plan: watermarkProbe,
+        bgBlur: style.watermark.bgBlur,
+      );
+    } else if (_blurredBackdrop != null) {
+      _clearBlurredBackdrop();
+    }
+    final ui.Image? activeBlurredBackdrop =
+        wantsBlurBackdrop && _blurredPhotoId == identityHashCode(photo.image)
+        ? _blurredBackdrop
+        : null;
+
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool wideStrip =
@@ -311,6 +389,7 @@ class _PosterStageState extends State<_PosterStage> {
                         exif: photo.exif,
                         fallbackTemplate: widget.controller.template,
                         photo: photo.image,
+                        preblurredBackdrop: activeBlurredBackdrop,
                         fontFamily: defaultText.fontFamily,
                         fontFamilyFallback: defaultText.fontFamilyFallback,
                       ),

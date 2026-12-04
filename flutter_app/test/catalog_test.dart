@@ -5,7 +5,7 @@ import 'package:gearlab/domain/models.dart';
 void main() {
   test('catalog contains digital back-view and film front-view templates', () {
     final ids = CameraCatalog.all.map((template) => template.id).toSet();
-    expect(CameraCatalog.all.length, 48);
+    expect(CameraCatalog.all.length, 49);
     expect(ids.length, CameraCatalog.all.length);
     expect(ids, isNot(contains('nikon-fe')));
     expect(ids, contains('ricoh-gr4'));
@@ -15,6 +15,7 @@ void main() {
     expect(ids, contains('nikon-z5ii-c'));
     expect(ids, contains('nikon-z9'));
     expect(ids, contains('sony-zv-e10'));
+    expect(ids, contains('sony-a6700'));
     expect(ids, contains('lumix-s5'));
     expect(ids, contains('lumix-s5ii'));
     expect(ids, contains('lumix-s1r2'));
@@ -64,10 +65,11 @@ void main() {
     }
   });
 
-  test('α7C II, S9, S5, S1R2, S1M2 and Z9 keep edge-to-edge screens', () {
+  test('α7C II, α6700, S9, S5, S1R2, S1M2 and Z9 keep edge-to-edge screens', () {
     for (final id in <String>[
       'sony-a7c2',
       'sony-a7c2-s',
+      'sony-a6700',
       'lumix-s9',
       'lumix-s9-s',
       'lumix-s5',

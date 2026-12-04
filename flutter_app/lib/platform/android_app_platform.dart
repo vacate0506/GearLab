@@ -211,4 +211,36 @@ class AndroidAppPlatform implements AppPlatform {
       }
     }
   }
+
+  @override
+  Future<void> cleanupStaleCache() async {
+    try {
+      final Directory base = await getTemporaryDirectory();
+      final Directory target = Directory(p.join(base.path, 'GearLab'));
+      if (!await target.exists()) return;
+      final DateTime jpgCutoff = DateTime.now().subtract(
+        const Duration(hours: 24),
+      );
+      final DateTime tmpCutoff = DateTime.now().subtract(
+        const Duration(minutes: 10),
+      );
+      await for (final FileSystemEntity entity in target.list(
+        followLinks: false,
+      )) {
+        if (entity is! File) continue;
+        try {
+          final FileStat stat = await entity.stat();
+          final bool isTemp = entity.path.endsWith('.rgba.tmp');
+          final DateTime cutoff = isTemp ? tmpCutoff : jpgCutoff;
+          if (stat.modified.isBefore(cutoff)) {
+            await entity.delete();
+          }
+        } catch (_) {
+          // Ignore locked or already-removed cache entries.
+        }
+      }
+    } catch (_) {
+      // Cache cleanup is best-effort only.
+    }
+  }
 }

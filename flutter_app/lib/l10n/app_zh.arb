@@ -211,5 +211,12 @@
   "updateUpToDate": "当前已是最新版本",
   "updateCheckFailed": "检查更新失败，可前往 GitHub 查看",
   "githubStarPrompt": "如果觉得 GearLab 不错，欢迎到 GitHub 点个 Star 支持一下",
-  "openGitHub": "访问 GitHub"
+  "openGitHub": "访问 GitHub",
+  "watermarkEditField": "编辑文字",
+  "watermarkResetExif": "恢复原图 EXIF",
+  "watermarkModelHint": "例如：Nikon Z5II / Leica M6",
+  "watermarkParamsHint": "例如：35mm  f/2.0  1/500s  ISO 100",
+  "watermarkLensHint": "例如：NIKKOR Z 35mm f/1.8 S",
+  "watermarkDateHint": "例如：2026.12.01 18:30",
+  "watermarkExifEdited": "已编辑"
 }

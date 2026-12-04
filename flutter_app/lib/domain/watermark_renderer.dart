@@ -26,6 +26,17 @@ Color effectiveWatermarkInk(WatermarkSettings settings) {
   return darkBackdrop ? const Color(0xFFF7F6F2) : const Color(0xFF171411);
 }
 
+/// Returns true when [exif] has a manual user override for [field].
+bool hasWatermarkFieldOverride(WatermarkField field, PhotoExif exif) {
+  return switch (field) {
+    WatermarkField.model => exif.hasCustomModel,
+    WatermarkField.params => exif.hasCustomParams,
+    WatermarkField.lens => exif.hasCustomLens,
+    WatermarkField.date => exif.hasCustomDate,
+    WatermarkField.custom => false,
+  };
+}
+
 /// Resolves the text value of a single [WatermarkField] for a photo.
 String resolveWatermarkFieldValue({
   required WatermarkField field,
@@ -35,13 +46,19 @@ String resolveWatermarkFieldValue({
 }) {
   return switch (field) {
     WatermarkField.model =>
-      exif.fullCameraTitle.isNotEmpty
-          ? exif.fullCameraTitle
-          : fallbackTemplate.displayName,
+      exif.hasCustomModel
+          ? exif.customModel!.trim()
+          : (exif.fullCameraTitle.isNotEmpty
+                ? exif.fullCameraTitle
+                : fallbackTemplate.displayName),
     WatermarkField.params =>
-      exif.formatExposureSummary(use35mmFocal: settings.use35mmFocal),
-    WatermarkField.lens => exif.lensModel.trim(),
-    WatermarkField.date => exif.formattedDate,
+      exif.hasCustomParams
+          ? exif.customParams!.trim()
+          : exif.formatExposureSummary(use35mmFocal: settings.use35mmFocal),
+    WatermarkField.lens =>
+      exif.hasCustomLens ? exif.customLens!.trim() : exif.lensModel.trim(),
+    WatermarkField.date =>
+      exif.hasCustomDate ? exif.customDate!.trim() : exif.formattedDate,
     WatermarkField.custom => settings.customText.trim(),
   };
 }
@@ -448,7 +465,10 @@ TextPainter _buildLinePainter({
   return painter;
 }
 
-Future<ui.Image> _buildBlurredBackdrop({
+/// Pre-renders a compact (`<= 360px`) Gaussian-blurred backdrop for [photo] so
+/// both live preview and off-screen export avoid recomputing full-resolution
+/// blurs on every frame. Caller owns and must dispose the returned [ui.Image].
+Future<ui.Image> buildBlurredWatermarkBackdrop({
   required ui.Image photo,
   required WatermarkPlan plan,
   required double bgBlur,
@@ -506,7 +526,7 @@ Future<ui.Image> renderWatermark({
 }) async {
   ui.Image? blurredBackdrop;
   if (settings.bgStyle == WatermarkBgStyle.blur) {
-    blurredBackdrop = await _buildBlurredBackdrop(
+    blurredBackdrop = await buildBlurredWatermarkBackdrop(
       photo: photo,
       plan: plan,
       bgBlur: settings.bgBlur,
@@ -553,20 +573,72 @@ Rect _coverSource(Size src, Size dst) {
 
 class WatermarkPainter extends CustomPainter {
   WatermarkPainter({
-    required this.settings,
+    required WatermarkSettings settings,
     required this.exif,
     required this.fallbackTemplate,
     required this.photo,
+    this.preblurredBackdrop,
     this.fontFamily,
     this.fontFamilyFallback,
-  });
+  }) : settings = settings.clone(),
+       _signature = _computeSignature(
+         settings: settings,
+         exif: exif,
+         fallbackTemplateId: fallbackTemplate.id,
+         photo: photo,
+         preblurredBackdrop: preblurredBackdrop,
+         fontFamily: fontFamily,
+         fontFamilyFallback: fontFamilyFallback,
+       );
 
   final WatermarkSettings settings;
   final PhotoExif exif;
   final CameraTemplate fallbackTemplate;
   final ui.Image? photo;
+  final ui.Image? preblurredBackdrop;
   final String? fontFamily;
   final List<String>? fontFamilyFallback;
+  final int _signature;
+
+  static int _computeSignature({
+    required WatermarkSettings settings,
+    required PhotoExif exif,
+    required String fallbackTemplateId,
+    required ui.Image? photo,
+    required ui.Image? preblurredBackdrop,
+    required String? fontFamily,
+    required List<String>? fontFamilyFallback,
+  }) {
+    return Object.hashAll(<Object?>[
+      settings.bgStyle,
+      settings.bgColor.toARGB32(),
+      settings.bgBlur,
+      settings.aspect,
+      settings.photoWidthRatio,
+      settings.showRadius,
+      settings.cornerRadius,
+      settings.showShadow,
+      settings.shadowBlur,
+      Object.hashAll(settings.fieldOrder),
+      Object.hashAll(
+        WatermarkField.values.map(
+          (WatermarkField f) => settings.enabledFields.contains(f),
+        ),
+      ),
+      settings.customText,
+      settings.textColor?.toARGB32(),
+      settings.use35mmFocal,
+      settings.textScale,
+      settings.bold,
+      settings.italic,
+      exif,
+      fallbackTemplateId,
+      identityHashCode(photo),
+      identityHashCode(preblurredBackdrop),
+      fontFamily,
+      fontFamilyFallback == null ? null : Object.hashAll(fontFamilyFallback),
+    ]);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -591,11 +663,15 @@ class WatermarkPainter extends CustomPainter {
       exif: exif,
       fallbackTemplate: fallbackTemplate,
       photo: photo,
+      preblurredBackdrop: preblurredBackdrop,
       fontFamily: fontFamily,
       fontFamilyFallback: fontFamilyFallback,
     );
   }
 
   @override
-  bool shouldRepaint(covariant WatermarkPainter oldDelegate) => true;
+  bool shouldRepaint(covariant WatermarkPainter oldDelegate) =>
+      oldDelegate._signature != _signature ||
+      !identical(oldDelegate.photo, photo) ||
+      !identical(oldDelegate.preblurredBackdrop, preblurredBackdrop);
 }

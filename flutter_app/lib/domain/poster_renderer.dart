@@ -322,13 +322,27 @@ Future<ui.Image> renderPoster({
 
 class PosterPainter extends CustomPainter {
   PosterPainter({
-    required this.style,
+    required StyleSettings style,
     required this.template,
     required this.photo,
     required this.camera,
     this.fontFamily,
     this.fontFamilyFallback,
-  });
+  }) : style = style.clone(),
+       _signature = Object.hashAll(<Object?>[
+         template.id,
+         style.cameraScale,
+         style.showTitle,
+         style.title,
+         style.subtitle,
+         style.screenFit,
+         style.screenGlare,
+         style.topColor.toARGB32(),
+         identityHashCode(photo),
+         identityHashCode(camera),
+         fontFamily,
+         fontFamilyFallback == null ? null : Object.hashAll(fontFamilyFallback),
+       ]);
 
   final StyleSettings style;
   final CameraTemplate template;
@@ -336,6 +350,7 @@ class PosterPainter extends CustomPainter {
   final ui.Image? camera;
   final String? fontFamily;
   final List<String>? fontFamilyFallback;
+  final int _signature;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -354,5 +369,8 @@ class PosterPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant PosterPainter oldDelegate) => true;
+  bool shouldRepaint(covariant PosterPainter oldDelegate) =>
+      oldDelegate._signature != _signature ||
+      !identical(oldDelegate.photo, photo) ||
+      !identical(oldDelegate.camera, camera);
 }
