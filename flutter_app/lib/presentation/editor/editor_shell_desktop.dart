@@ -1,0 +1,359 @@
+part of 'editor_page.dart';
+
+// ---------------------------------------------------------------------------
+// Shell
+// ---------------------------------------------------------------------------
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.controller,
+    required this.compact,
+    required this.onImport,
+    required this.onExport,
+    required this.onPreferences,
+  });
+
+  final GearLabController controller;
+  final bool compact;
+  final VoidCallback onImport;
+  final ValueChanged<ExportScope?> onExport;
+  final VoidCallback onPreferences;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final double width = MediaQuery.sizeOf(context).width;
+    final bool showNote = width >= 960;
+    final bool showMenus = !compact;
+    return Container(
+      height: compact ? GlSize.topBarCompact : GlSize.topBar,
+      padding: EdgeInsets.symmetric(horizontal: compact ? GlSpace.md : GlSpace.xl),
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
+      child: Row(
+        children: <Widget>[
+          _Brand(compact: compact),
+          if (showNote) ...<Widget>[
+            const SizedBox(width: GlSpace.xl),
+            Expanded(
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(Icons.lock_outline, size: 13, color: p.ink3),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        l10n.localOnlyNote,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GlType.caption.copyWith(color: p.ink3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else
+            const Spacer(),
+          if (showMenus) ...<Widget>[
+            _ThemeMenu(controller: controller),
+            const SizedBox(width: 2),
+            _LanguageMenu(controller: controller),
+            const SizedBox(width: 2),
+            GlIconButton(
+              icon: Icons.tune,
+              tooltip: l10n.preferences,
+              onPressed: onPreferences,
+            ),
+            const SizedBox(width: GlSpace.sm),
+          ] else
+            GlIconButton(
+              icon: Icons.more_horiz,
+              tooltip: l10n.preferences,
+              onPressed: onPreferences,
+            ),
+          if (compact)
+            GlIconButton(
+              icon: Icons.add_photo_alternate_outlined,
+              tooltip: l10n.importPhotos,
+              onPressed: onImport,
+            )
+          else ...<Widget>[
+            GlButton(
+              label: l10n.importPhotos,
+              icon: Icons.add_photo_alternate_outlined,
+              onPressed: onImport,
+            ),
+            const SizedBox(width: GlSpace.sm),
+            GlButton(
+              label: l10n.exportWork,
+              icon: Icons.download_outlined,
+              onPressed: controller.photos.isEmpty ? null : () => onExport(null),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Brand extends StatelessWidget {
+  const _Brand({required this.compact});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final double iconSize = compact ? 24 : 28;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        ClipRRect(
+          borderRadius: BorderRadius.circular(GlRadius.sm),
+          child: Image.asset(
+            'assets/app_icon.png',
+            width: iconSize,
+            height: iconSize,
+            fit: BoxFit.cover,
+          ),
+        ),
+        const SizedBox(width: GlSpace.sm),
+        Text(
+          'GEARLAB',
+          style: GlType.wordmark.copyWith(
+            color: p.ink,
+            fontSize: compact ? 13 : 15,
+          ),
+        ),
+        if (!compact) ...<Widget>[
+          const SizedBox(width: GlSpace.md),
+          Container(width: 1, height: 13, color: p.line),
+          const SizedBox(width: GlSpace.md),
+          Text(
+            l10n.brandSubtitle,
+            style: GlType.caption.copyWith(color: p.ink3),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ThemeMenu extends StatelessWidget {
+  const _ThemeMenu({required this.controller});
+
+  final GearLabController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    return PopupMenuButton<GlThemePreference>(
+      tooltip: l10n.theme,
+      padding: EdgeInsets.zero,
+      onSelected: controller.setThemePreference,
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<GlThemePreference>>[
+        CheckedPopupMenuItem<GlThemePreference>(
+          value: GlThemePreference.system,
+          checked: controller.preferences.value.theme == GlThemePreference.system,
+          child: Text(l10n.themeSystem),
+        ),
+        CheckedPopupMenuItem<GlThemePreference>(
+          value: GlThemePreference.light,
+          checked: controller.preferences.value.theme == GlThemePreference.light,
+          child: Text(l10n.themeLight),
+        ),
+        CheckedPopupMenuItem<GlThemePreference>(
+          value: GlThemePreference.dark,
+          checked: controller.preferences.value.theme == GlThemePreference.dark,
+          child: Text(l10n.themeDark),
+        ),
+      ],
+      child: SizedBox(
+        width: 32,
+        height: 32,
+        child: Icon(
+          dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+          size: 18,
+          color: p.ink2,
+        ),
+      ),
+    );
+  }
+}
+
+class _LanguageMenu extends StatelessWidget {
+  const _LanguageMenu({required this.controller});
+
+  final GearLabController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final String? code = controller.preferences.value.localeCode;
+    return PopupMenuButton<String>(
+      tooltip: l10n.language,
+      padding: EdgeInsets.zero,
+      onSelected: (String value) {
+        controller.setLocaleCode(value == 'system' ? null : value);
+      },
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+        CheckedPopupMenuItem<String>(
+          value: 'system',
+          checked: code == null,
+          child: Text(l10n.languageSystem),
+        ),
+        CheckedPopupMenuItem<String>(
+          value: 'zh',
+          checked: code == 'zh',
+          child: Text(l10n.languageZh),
+        ),
+        CheckedPopupMenuItem<String>(
+          value: 'en',
+          checked: code == 'en',
+          child: Text(l10n.languageEn),
+        ),
+      ],
+      child: SizedBox(
+        width: 32,
+        height: 32,
+        child: Icon(Icons.translate, size: 18, color: p.ink2),
+      ),
+    );
+  }
+}
+
+class _DesktopLayout extends StatelessWidget {
+  const _DesktopLayout({
+    required this.controller,
+    required this.titleController,
+    required this.subtitleController,
+    required this.titleFocus,
+    required this.subtitleFocus,
+    required this.wmCustomController,
+    required this.wmCustomFocus,
+    required this.collageHeaderController,
+    required this.collageHeaderFocus,
+    required this.medium,
+    required this.onImport,
+    required this.onExport,
+    required this.onReset,
+    required this.onClear,
+    required this.onPreferences,
+  });
+
+  final GearLabController controller;
+  final TextEditingController titleController;
+  final TextEditingController subtitleController;
+  final FocusNode titleFocus;
+  final FocusNode subtitleFocus;
+  final TextEditingController wmCustomController;
+  final FocusNode wmCustomFocus;
+  final TextEditingController collageHeaderController;
+  final FocusNode collageHeaderFocus;
+  final bool medium;
+  final VoidCallback onImport;
+  final ValueChanged<ExportScope?> onExport;
+  final VoidCallback onReset;
+  final VoidCallback onClear;
+  final VoidCallback onPreferences;
+
+  @override
+  Widget build(BuildContext context) {
+    final double width = MediaQuery.sizeOf(context).width;
+    final double libraryWidth = width >= 1440 ? GlSize.libraryLarge : GlSize.library;
+    final double inspectorWidth = width >= 1440
+        ? GlSize.inspectorLarge
+        : (medium ? GlSize.inspectorMedium : GlSize.inspector);
+    Widget inspector() => _InspectorPane(
+      controller: controller,
+      titleController: titleController,
+      subtitleController: subtitleController,
+      titleFocus: titleFocus,
+      subtitleFocus: subtitleFocus,
+      wmCustomController: wmCustomController,
+      wmCustomFocus: wmCustomFocus,
+      collageHeaderController: collageHeaderController,
+      collageHeaderFocus: collageHeaderFocus,
+      onReset: onReset,
+      onExport: onExport,
+      onPreferences: onPreferences,
+    );
+    if (medium) {
+      return Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              children: <Widget>[
+                _PhotoStripHeader(
+                  controller: controller,
+                  onImport: onImport,
+                  onClear: onClear,
+                ),
+                _PhotoStrip(controller: controller),
+                Expanded(child: _StagePane(controller: controller)),
+              ],
+            ),
+          ),
+          SizedBox(width: inspectorWidth, child: inspector()),
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          width: libraryWidth,
+          child: _LibraryPane(
+            controller: controller,
+            onImport: onImport,
+            onClear: onClear,
+          ),
+        ),
+        Expanded(child: _StagePane(controller: controller)),
+        SizedBox(width: inspectorWidth, child: inspector()),
+      ],
+    );
+  }
+}
+
+class _ModeSwitcher extends StatelessWidget {
+  const _ModeSwitcher({required this.controller, this.compact = false});
+
+  final GearLabController controller;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return GlSegmentedControl<ComposeMode>(
+      value: controller.currentStyle.mode,
+      onChanged: controller.setComposeMode,
+      options: <GlSegmentedOption<ComposeMode>>[
+        GlSegmentedOption<ComposeMode>(
+          value: ComposeMode.camera,
+          label: l10n.modeCameraShort,
+          icon: compact ? null : Icons.photo_camera_outlined,
+        ),
+        GlSegmentedOption<ComposeMode>(
+          value: ComposeMode.watermark,
+          label: l10n.modeWatermarkShort,
+          icon: compact ? null : Icons.branding_watermark_outlined,
+        ),
+        GlSegmentedOption<ComposeMode>(
+          value: ComposeMode.collage,
+          label: l10n.modeCollage,
+          icon: compact ? null : Icons.grid_view_outlined,
+        ),
+      ],
+    );
+  }
+}

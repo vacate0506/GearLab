@@ -1,7 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-const String kAppVersion = '1.1.3';
+/// App version injected by release builds via `--dart-define=APP_VERSION=...`.
+/// The default value should stay aligned with `flutter_app/pubspec.yaml`.
+const String kAppVersion = String.fromEnvironment(
+  'APP_VERSION',
+  defaultValue: '1.1.3',
+);
 const String kGitHubRepoUrl = 'https://github.com/vacate0506/GearLab';
 const String kGitHubReleasesUrl =
     'https://github.com/vacate0506/GearLab/releases';

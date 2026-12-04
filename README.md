@@ -134,8 +134,12 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 
 常用参数：
 
-- `-Only windows` / `-Only android`：仅构建指定平台
+- `-Only windows` / `-Only android`：仅构建指定平台（保留另一平台的已打包产物并更新 `SHA256SUMS.txt`）
 - `-NoAnalyze` / `-NoTest`：跳过静态检查或单元测试
+- `-Clean`：构建前执行 `flutter clean`
+- `-RequireReleaseSigning`：Android 正式发版时强制校验签名配置，防止误打 debug 签名包
+- `-RequireCleanGit`：要求 Git 工作区无未提交改动才允许打包
+- `-CheckOnly`：仅执行前置环境、版本号与签名校验，不触发实际构建
 - `-Out <目录>`：自定义产物输出目录（默认为根目录 `dist/`）
 
 ### 手动构建

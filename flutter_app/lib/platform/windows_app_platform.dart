@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../domain/app_update.dart';
 import 'app_platform.dart';
 import 'export_utils.dart' as utils;
 
@@ -12,10 +13,8 @@ import 'export_utils.dart' as utils;
 /// beside the executable; every OS-specific operation is contained here.
 class WindowsAppPlatform implements AppPlatform {
   WindowsAppPlatform() {
-    // Startup marker: this line in %TEMP%\gearlab.log proves that the running
-    // exe was built from this source tree. Bump the stamp when diagnosing a
-    // build that keeps showing old behaviour.
-    utils.gearlabLog('app-start build=2026-11-30-1.1.3');
+    // Startup marker in %TEMP%\gearlab.log showing the running app version.
+    utils.gearlabLog('app-start version=$kAppVersion');
   }
 
   static const MethodChannel _dropChannel = MethodChannel('gearlab/drag_drop');

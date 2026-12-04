@@ -1,8 +1,39 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+}
+
+fun signingProp(propKey: String, envKey: String): String? {
+    val fromFile = keystoreProperties.getProperty(propKey)?.trim()
+    if (!fromFile.isNullOrEmpty()) return fromFile
+    val fromEnv = System.getenv(envKey)?.trim()
+    if (!fromEnv.isNullOrEmpty()) return fromEnv
+    return null
+}
+
+val releaseStoreFilePath = signingProp("storeFile", "GEARLAB_KEYSTORE_PATH")
+val releaseStorePassword = signingProp("storePassword", "GEARLAB_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingProp("keyAlias", "GEARLAB_KEY_ALIAS")
+val releaseKeyPassword = signingProp("keyPassword", "GEARLAB_KEY_PASSWORD")
+val releaseStoreFile = releaseStoreFilePath?.let { path ->
+    val candidate = file(path)
+    if (candidate.isAbsolute) candidate else rootProject.file(path)
+}
+val hasReleaseSigning = releaseStoreFile != null &&
+    releaseStoreFile.exists() &&
+    !releaseStorePassword.isNullOrEmpty() &&
+    !releaseKeyAlias.isNullOrEmpty() &&
+    !releaseKeyPassword.isNullOrEmpty()
 
 android {
     namespace = "com.gearlab.gearlab"
@@ -15,25 +46,37 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.gearlab.gearlab"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // versionCode comes from pubspec.yaml (`1.1.0+1001000`). It is
-        // deliberately large: Android refuses to install a package whose
-        // versionCode is not greater than the installed one, and the v1.0
-        // release that is already out there ships with versionCode 1.
+        // Driven by pubspec.yaml (`version: <versionName>+<versionCode>`).
+        // Keep versionCode strictly increasing across releases for in-place upgrades.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.lifecycle(
+                    "GearLab: android/key.properties (or GEARLAB_KEYSTORE_* env) not configured; " +
+                        "falling back to debug signing for release build."
+                )
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

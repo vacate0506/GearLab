@@ -1,0 +1,152 @@
+import 'dart:io';
+import 'dart:ui' show Color;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gearlab/domain/catalog.dart';
+import 'package:gearlab/domain/models.dart';
+import 'package:gearlab/platform/fake_app_platform.dart';
+import 'package:gearlab/presentation/editor/workspace_store.dart';
+
+void main() {
+  group('WorkspaceStore serialization', () {
+    test('styleToJson and styleFromJson round-trip all modes and clamp values', () {
+      final StyleSettings original = StyleSettings(
+        mode: ComposeMode.watermark,
+        cameraId: 'nikon-z5ii',
+        cameraScale: 0.62,
+        showTitle: false,
+        title: 'My Camera',
+        subtitle: '35mm f/1.8',
+        screenFit: ScreenFitMode.fit,
+        screenGlare: true,
+        topColor: const Color(0xFF1A1C1E),
+        watermark: WatermarkSettings(
+          bgStyle: WatermarkBgStyle.solid,
+          bgColor: const Color(0xFFF5F2EC),
+          bgBlur: 0.65,
+          aspect: WatermarkAspect.r4x5,
+          photoWidthRatio: 0.84,
+          showRadius: false,
+          cornerRadius: 3.2,
+          showShadow: false,
+          shadowBlur: 4.5,
+          fieldOrder: const <WatermarkField>[
+            WatermarkField.params,
+            WatermarkField.model,
+            WatermarkField.custom,
+            WatermarkField.lens,
+            WatermarkField.date,
+          ],
+          enabledFields: const <WatermarkField>{
+            WatermarkField.params,
+            WatermarkField.custom,
+          },
+          customText: 'Shot in Kyoto',
+          textColor: const Color(0xFFC9A96E),
+          use35mmFocal: false,
+          textScale: 1.2,
+          bold: false,
+          italic: true,
+        ),
+        collage: CollageSettings(
+          template: CollageTemplate.grid9Numbered,
+          aspect: CollageAspect.r3x4,
+          bgColor: const Color(0xFFFAF7F2),
+          outerPadding: 0.06,
+          spacing: 0.02,
+          cornerRadius: 0.03,
+          showHeader: true,
+          headerTitle: 'AUTUMN',
+          showNumbers: true,
+          showBeforeAfterLabels: true,
+        ),
+      );
+
+      final Map<String, dynamic> encoded = WorkspaceStore.styleToJson(original);
+      final StyleSettings restored = WorkspaceStore.styleFromJson(encoded);
+
+      expect(restored.mode, ComposeMode.watermark);
+      expect(restored.cameraId, 'nikon-z5ii');
+      expect(restored.cameraScale, closeTo(0.62, 0.001));
+      expect(restored.showTitle, isFalse);
+      expect(restored.title, 'My Camera');
+      expect(restored.subtitle, '35mm f/1.8');
+      expect(restored.screenFit, ScreenFitMode.fit);
+      expect(restored.screenGlare, isTrue);
+      expect(restored.topColor, const Color(0xFF1A1C1E));
+
+      expect(restored.watermark.bgStyle, WatermarkBgStyle.solid);
+      expect(restored.watermark.bgColor, const Color(0xFFF5F2EC));
+      expect(restored.watermark.aspect, WatermarkAspect.r4x5);
+      expect(restored.watermark.fieldOrder.first, WatermarkField.params);
+      expect(restored.watermark.enabledFields, <WatermarkField>{
+        WatermarkField.params,
+        WatermarkField.custom,
+      });
+      expect(restored.watermark.customText, 'Shot in Kyoto');
+      expect(restored.watermark.textColor, const Color(0xFFC9A96E));
+      expect(restored.watermark.use35mmFocal, isFalse);
+      expect(restored.watermark.bold, isFalse);
+      expect(restored.watermark.italic, isTrue);
+
+      expect(restored.collage.template, CollageTemplate.grid9Numbered);
+      expect(restored.collage.aspect, CollageAspect.r3x4);
+      expect(restored.collage.showHeader, isTrue);
+      expect(restored.collage.headerTitle, 'AUTUMN');
+      expect(restored.collage.showNumbers, isTrue);
+      expect(restored.collage.showBeforeAfterLabels, isTrue);
+    });
+
+    test('migrates legacy grid9Dark template and clamps out-of-range fields', () {
+      final StyleSettings restored = WorkspaceStore.styleFromJson(
+        <String, dynamic>{
+          'cameraId': 'non-existent-body',
+          'cameraScale': 9.9,
+          'collage': <String, dynamic>{
+            'template': 'grid9Dark',
+            'outerPadding': -1.0,
+            'spacing': 5.0,
+          },
+        },
+      );
+      expect(restored.cameraId, CameraCatalog.all.first.id);
+      expect(restored.cameraScale, 0.72);
+      expect(restored.collage.template, CollageTemplate.grid9);
+      expect(restored.collage.outerPadding, 0.0);
+      expect(restored.collage.spacing, 0.06);
+    });
+
+    test('cameraIdsFrom keeps only known unique IDs', () {
+      final List<String> ids = WorkspaceStore.cameraIdsFrom(<dynamic>[
+        'nikon-z5ii',
+        'unknown-camera',
+        'nikon-z5ii',
+        42,
+        'leica-m6-film',
+      ]);
+      expect(ids, <String>['nikon-z5ii', 'leica-m6-film']);
+    });
+
+    test('readState and writeState persist atomically to disk', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_store_');
+      try {
+        final FakeAppPlatform fake = FakeAppPlatform(
+          dataDirectory: tmp.path,
+          exportDirectory: tmp.path,
+        );
+        final WorkspaceStore store = WorkspaceStore(fake);
+        expect(await store.readState(), isNull);
+
+        await store.writeState(
+          () => <String, dynamic>{'version': 2, 'exportWidth': 4096},
+        );
+        final Map<String, dynamic>? loaded = await store.readState();
+        expect(loaded, isNotNull);
+        expect(loaded!['version'], 2);
+        expect(loaded['exportWidth'], 4096);
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+  });
+}

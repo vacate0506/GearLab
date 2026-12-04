@@ -1,14 +1,37 @@
 <#
 .SYNOPSIS
-    One-click release packaging script for GearLab (Windows + Android).
+    Release build and packaging script for GearLab (Windows + Android).
 .DESCRIPTION
-    Runs static analysis, unit/widget tests, builds Windows and/or Android
-    release artifacts, and packages them into the top-level dist/ directory
-    along with SHA256SUMS.txt.
+    Performs pre-flight validation (toolchain, semantic version, version sync,
+    git state, Android signing), runs flutter pub get / analyze / test, builds
+    Windows and/or Android release artifacts with APP_VERSION injected, stages
+    clean release packages in dist/, and writes a GNU-compatible SHA256SUMS.txt
+    (UTF-8 without BOM, LF line endings).
+.PARAMETER Only
+    Target platform(s) to build: 'all' (default), 'windows', or 'android'.
+.PARAMETER NoAnalyze
+    Skip `flutter analyze`.
+.PARAMETER NoTest
+    Skip `flutter test`.
+.PARAMETER Clean
+    Run `flutter clean` before fetching dependencies and building.
+.PARAMETER RequireCleanGit
+    Fail pre-flight if the Git working tree contains uncommitted changes.
+.PARAMETER RequireReleaseSigning
+    Fail pre-flight when building Android if release keystore signing is not
+    configured via `flutter_app/android/key.properties` or `GEARLAB_KEYSTORE_*`.
+.PARAMETER CheckOnly
+    Run pre-flight checks only and exit without executing Flutter builds.
+.PARAMETER Out
+    Custom output directory for packaged artifacts (defaults to `<repo>/dist`).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+.EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -Only windows
-    powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -Only android -NoTest
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -Only android -RequireReleaseSigning -RequireCleanGit
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\package.ps1 -CheckOnly
 #>
 [CmdletBinding()]
 param(
@@ -16,119 +39,439 @@ param(
     [string]$Only = 'all',
     [switch]$NoAnalyze,
     [switch]$NoTest,
+    [switch]$Clean,
+    [switch]$RequireCleanGit,
+    [switch]$RequireReleaseSigning,
+    [switch]$CheckOnly,
     [string]$Out = ''
 )
 
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$FlutterDir = Join-Path $RepoRoot 'flutter_app'
-$PubspecPath = Join-Path $FlutterDir 'pubspec.yaml'
-$DistDir = if ([string]::IsNullOrWhiteSpace($Out)) {
-    Join-Path $RepoRoot 'dist'
-} else {
-    $Out
+$TotalTimer = [System.Diagnostics.Stopwatch]::StartNew()
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Write-Step {
+    param([Parameter(Mandatory = $true)][string]$Message)
+    Write-Host "`n==> $Message" -ForegroundColor Cyan
 }
 
-function Invoke-Checked {
+function Write-Detail {
     param(
-        [string]$Label,
-        [scriptblock]$Action
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$Value
     )
-    Write-Host "`n==> $Label" -ForegroundColor Cyan
+    Write-Host ("  {0,-12}: {1}" -f $Label, $Value)
+}
+
+function Invoke-CheckedCommand {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][scriptblock]$Action
+    )
+    Write-Step $Label
+    $stepTimer = [System.Diagnostics.Stopwatch]::StartNew()
+    $global:LASTEXITCODE = 0
     & $Action
-    if ($LASTEXITCODE -ne 0) {
-        throw "$Label failed with exit code $LASTEXITCODE"
+    $code = $LASTEXITCODE
+    $stepTimer.Stop()
+    if ($code -ne 0) {
+        throw "'$Label' failed with exit code $code (after $([Math]::Round($stepTimer.Elapsed.TotalSeconds, 1))s)."
+    }
+    Write-Host ("    Done in {0:N1}s" -f $stepTimer.Elapsed.TotalSeconds) -ForegroundColor DarkGray
+}
+
+function Resolve-OutputDirectory {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepoRoot,
+        [string]$CustomOut
+    )
+    if ([string]::IsNullOrWhiteSpace($CustomOut)) {
+        return (Join-Path $RepoRoot 'dist')
+    }
+    if ([System.IO.Path]::IsPathRooted($CustomOut)) {
+        return [System.IO.Path]::GetFullPath($CustomOut)
+    }
+    return [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $CustomOut))
+}
+
+function Get-PubspecVersion {
+    param([Parameter(Mandatory = $true)][string]$PubspecPath)
+
+    if (-not (Test-Path -LiteralPath $PubspecPath -PathType Leaf)) {
+        throw "Cannot find pubspec.yaml at '$PubspecPath'."
+    }
+    $versionLine = Select-String -LiteralPath $PubspecPath -Pattern '^\s*version:\s*([^\s#]+)' |
+        Select-Object -First 1
+    if (-not $versionLine) {
+        throw "Failed to parse version field from '$PubspecPath'."
+    }
+    $raw = $versionLine.Matches[0].Groups[1].Value.Trim()
+    if ($raw -notmatch '^(\d+\.\d+\.\d+)\+(\d+)$') {
+        throw "Invalid pubspec.yaml version '$raw'. Expected '<major>.<minor>.<patch>+<buildNumber>' (e.g. 1.1.3+3)."
+    }
+    return [PSCustomObject]@{
+        Raw         = $raw
+        Version     = $Matches[1]
+        BuildNumber = [int]$Matches[2]
     }
 }
 
-# 1. Read version from pubspec.yaml
-if (-not (Test-Path $PubspecPath)) {
-    throw "Cannot find pubspec.yaml at $PubspecPath"
+function Get-GitInfo {
+    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+
+    $gitCmd = Get-Command git -ErrorAction SilentlyContinue
+    if (-not $gitCmd) {
+        return [PSCustomObject]@{
+            Available = $false
+            Commit    = 'unknown'
+            Branch    = 'unknown'
+            Dirty     = $false
+        }
+    }
+    $commit = (& git -C $RepoRoot rev-parse --short HEAD 2>$null)
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($commit)) {
+        return [PSCustomObject]@{
+            Available = $false
+            Commit    = 'unknown'
+            Branch    = 'unknown'
+            Dirty     = $false
+        }
+    }
+    $branch = (& git -C $RepoRoot rev-parse --abbrev-ref HEAD 2>$null)
+    $status = @(& git -C $RepoRoot status --porcelain 2>$null)
+    return [PSCustomObject]@{
+        Available = $true
+        Commit    = $commit.Trim()
+        Branch    = if ($branch) { $branch.Trim() } else { 'detached' }
+        Dirty     = ($status.Count -gt 0)
+    }
 }
-$VersionLine = Select-String -Path $PubspecPath -Pattern '^\s*version:\s*([^\s#]+)' | Select-Object -First 1
-if (-not $VersionLine) {
-    throw "Failed to parse version from $PubspecPath"
+
+function Test-AndroidSigning {
+    param([Parameter(Mandatory = $true)][string]$FlutterDir)
+
+    $androidDir = Join-Path $FlutterDir 'android'
+    $keyPropsPath = Join-Path $androidDir 'key.properties'
+    $props = @{}
+
+    if (Test-Path -LiteralPath $keyPropsPath -PathType Leaf) {
+        foreach ($line in [System.IO.File]::ReadAllLines($keyPropsPath)) {
+            $trimmed = $line.Trim()
+            if ([string]::IsNullOrEmpty($trimmed) -or $trimmed.StartsWith('#')) {
+                continue
+            }
+            $sep = $trimmed.IndexOf('=')
+            if ($sep -gt 0) {
+                $k = $trimmed.Substring(0, $sep).Trim()
+                $v = $trimmed.Substring($sep + 1).Trim()
+                $props[$k] = $v
+            }
+        }
+    }
+
+    function Get-SigningValue([string]$propKey, [string]$envKey) {
+        if ($props.ContainsKey($propKey) -and -not [string]::IsNullOrWhiteSpace($props[$propKey])) {
+            return $props[$propKey]
+        }
+        $envVal = [System.Environment]::GetEnvironmentVariable($envKey)
+        if (-not [string]::IsNullOrWhiteSpace($envVal)) {
+            return $envVal.Trim()
+        }
+        return $null
+    }
+
+    $storeFile = Get-SigningValue 'storeFile' 'GEARLAB_KEYSTORE_PATH'
+    $storePassword = Get-SigningValue 'storePassword' 'GEARLAB_KEYSTORE_PASSWORD'
+    $keyAlias = Get-SigningValue 'keyAlias' 'GEARLAB_KEY_ALIAS'
+    $keyPassword = Get-SigningValue 'keyPassword' 'GEARLAB_KEY_PASSWORD'
+
+    $anyConfigured = (-not [string]::IsNullOrWhiteSpace($storeFile)) -or
+        (-not [string]::IsNullOrWhiteSpace($storePassword)) -or
+        (-not [string]::IsNullOrWhiteSpace($keyAlias)) -or
+        (-not [string]::IsNullOrWhiteSpace($keyPassword))
+
+    if (-not $anyConfigured) {
+        return [PSCustomObject]@{
+            Configured = $false
+            Source     = 'debug fallback'
+            Error      = $null
+        }
+    }
+
+    if ($storePassword -eq 'CHANGE_ME' -or $keyPassword -eq 'CHANGE_ME') {
+        return [PSCustomObject]@{
+            Configured = $false
+            Source     = 'invalid'
+            Error      = "Android signing contains placeholder 'CHANGE_ME' values in android/key.properties."
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($storeFile) -or
+        [string]::IsNullOrWhiteSpace($storePassword) -or
+        [string]::IsNullOrWhiteSpace($keyAlias) -or
+        [string]::IsNullOrWhiteSpace($keyPassword)) {
+        return [PSCustomObject]@{
+            Configured = $false
+            Source     = 'incomplete'
+            Error      = 'Incomplete Android signing configuration: storeFile, storePassword, keyAlias, and keyPassword are all required.'
+        }
+    }
+
+    $resolvedKeystore = if ([System.IO.Path]::IsPathRooted($storeFile)) {
+        $storeFile
+    } else {
+        Join-Path $androidDir $storeFile
+    }
+    if (-not (Test-Path -LiteralPath $resolvedKeystore -PathType Leaf)) {
+        return [PSCustomObject]@{
+            Configured = $false
+            Source     = 'missing keystore'
+            Error      = "Android keystore file not found at '$resolvedKeystore'."
+        }
+    }
+
+    $source = if (Test-Path -LiteralPath $keyPropsPath -PathType Leaf) {
+        'android/key.properties'
+    } else {
+        'GEARLAB_KEYSTORE_* env'
+    }
+    return [PSCustomObject]@{
+        Configured = $true
+        Source     = $source
+        Error      = $null
+    }
 }
-$RawVersion = $VersionLine.Matches[0].Groups[1].Value.Trim()
-$Version = ($RawVersion -split '\+')[0]
 
-Write-Host "GearLab Release Packager" -ForegroundColor Green
-Write-Host "  Version : $Version ($RawVersion)"
-Write-Host "  Targets : $Only"
-Write-Host "  Output  : $DistDir"
+function New-CleanWindowsZip {
+    param(
+        [Parameter(Mandatory = $true)][string]$ReleaseDir,
+        [Parameter(Mandatory = $true)][string]$ZipPath
+    )
 
-# 2. Prepare dist/ folder (replace only generated package files so any
-#    user-extracted test folders inside dist/ are not disturbed).
-New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
-Get-ChildItem -Path $DistDir -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -like 'GearLab-Windows-*.zip' -or $_.Name -like 'GearLab-Android-*.apk' -or $_.Name -eq 'SHA256SUMS.txt' } |
-    Remove-Item -Force -ErrorAction SilentlyContinue
+    $requiredFiles = @('gearlab.exe', 'flutter_windows.dll')
+    foreach ($req in $requiredFiles) {
+        $reqPath = Join-Path $ReleaseDir $req
+        if (-not (Test-Path -LiteralPath $reqPath -PathType Leaf)) {
+            throw "Windows release deliverable missing: '$reqPath'."
+        }
+    }
+    $assetsDir = Join-Path $ReleaseDir 'data\flutter_assets'
+    if (-not (Test-Path -LiteralPath $assetsDir -PathType Container)) {
+        throw "Windows release assets directory missing: '$assetsDir'."
+    }
 
-$Artifacts = New-Object System.Collections.Generic.List[string]
+    $excludedDirs = @('userdata', 'exports')
+    $excludedExts = @('.pdb', '.exp', '.lib', '.ilk', '.log')
+    $stageDir = Join-Path ([System.IO.Path]::GetTempPath()) ("gearlab-win-stage-" + [Guid]::NewGuid().ToString('N'))
 
-Push-Location $FlutterDir
+    New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+    try {
+        foreach ($entry in (Get-ChildItem -LiteralPath $ReleaseDir -Force)) {
+            if ($entry.PSIsContainer) {
+                if ($excludedDirs -contains $entry.Name.ToLowerInvariant()) {
+                    continue
+                }
+                Copy-Item -LiteralPath $entry.FullName -Destination (Join-Path $stageDir $entry.Name) -Recurse -Force
+            } else {
+                if ($excludedExts -contains $entry.Extension.ToLowerInvariant()) {
+                    continue
+                }
+                Copy-Item -LiteralPath $entry.FullName -Destination (Join-Path $stageDir $entry.Name) -Force
+            }
+        }
+
+        if (Test-Path -LiteralPath $ZipPath) {
+            Remove-Item -LiteralPath $ZipPath -Force
+        }
+        $stageItems = @(Get-ChildItem -LiteralPath $stageDir -Force | ForEach-Object { $_.FullName })
+        if ($stageItems.Count -eq 0) {
+            throw "Windows staging directory '$stageDir' is empty."
+        }
+        Compress-Archive -Path $stageItems -DestinationPath $ZipPath -CompressionLevel Optimal -Force
+    } finally {
+        if (Test-Path -LiteralPath $stageDir) {
+            Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Write-ChecksumFile {
+    param(
+        [Parameter(Mandatory = $true)][string]$DistDir,
+        [Parameter(Mandatory = $true)][string]$Version
+    )
+
+    $candidates = @(
+        "GearLab-Windows-$Version.zip",
+        "GearLab-Android-$Version.apk"
+    )
+    $existing = New-Object System.Collections.Generic.List[string]
+    foreach ($name in $candidates) {
+        $full = Join-Path $DistDir $name
+        if (Test-Path -LiteralPath $full -PathType Leaf) {
+            $existing.Add($full)
+        }
+    }
+    if ($existing.Count -eq 0) {
+        return @()
+    }
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $summary = New-Object System.Collections.Generic.List[object]
+    foreach ($file in $existing) {
+        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        $leaf = Split-Path -Leaf $file
+        $lines.Add("$hash  $leaf")
+        $info = Get-Item -LiteralPath $file
+        $summary.Add([PSCustomObject]@{
+            Name   = $leaf
+            SizeMB = [Math]::Round($info.Length / 1MB, 2)
+            Sha256 = $hash
+        })
+    }
+
+    $checksumPath = Join-Path $DistDir 'SHA256SUMS.txt'
+    $content = ($lines -join "`n") + "`n"
+    [System.IO.File]::WriteAllText($checksumPath, $content, $Utf8NoBom)
+    return $summary
+}
+
 try {
-    Invoke-Checked 'flutter pub get' { flutter pub get }
+    $RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+    $FlutterDir = Join-Path $RepoRoot 'flutter_app'
+    $PubspecPath = Join-Path $FlutterDir 'pubspec.yaml'
+    $DistDir = Resolve-OutputDirectory -RepoRoot $RepoRoot -CustomOut $Out
 
-    if (-not $NoAnalyze) {
-        Invoke-Checked 'flutter analyze' { flutter analyze }
+    $BuildWindows = ($Only -eq 'all' -or $Only -eq 'windows')
+    $BuildAndroid = ($Only -eq 'all' -or $Only -eq 'android')
+
+    # 1. Pre-flight checks
+    $flutterCmd = Get-Command flutter -ErrorAction SilentlyContinue
+    if (-not $flutterCmd) {
+        throw 'Flutter CLI not found in PATH. Install Flutter and ensure it is available in PATH.'
     }
 
-    if (-not $NoTest) {
-        Invoke-Checked 'flutter test' { flutter test }
+    $VersionInfo = Get-PubspecVersion -PubspecPath $PubspecPath
+    $Version = $VersionInfo.Version
+    $RawVersion = $VersionInfo.Raw
+
+    $AppUpdatePath = Join-Path $FlutterDir 'lib\domain\app_update.dart'
+    if (Test-Path -LiteralPath $AppUpdatePath -PathType Leaf) {
+        $defaultVerMatch = Select-String -LiteralPath $AppUpdatePath -Pattern "defaultValue:\s*'([^']+)'" |
+            Select-Object -First 1
+        if ($defaultVerMatch -and $defaultVerMatch.Matches[0].Groups[1].Value -ne $Version) {
+            Write-Warning "lib/domain/app_update.dart defaultValue ($($defaultVerMatch.Matches[0].Groups[1].Value)) differs from pubspec.yaml ($Version). Build will inject APP_VERSION=$Version."
+        }
     }
 
-    # 3. Build & package Windows
-    if ($Only -eq 'all' -or $Only -eq 'windows') {
-        Invoke-Checked 'flutter build windows --release' { flutter build windows --release }
+    $GitInfo = Get-GitInfo -RepoRoot $RepoRoot
+    if ($RequireCleanGit -and $GitInfo.Available -and $GitInfo.Dirty) {
+        throw 'Git working tree has uncommitted changes. Commit or stash changes before packaging with -RequireCleanGit.'
+    }
 
-        $WinReleaseDir = Join-Path $FlutterDir 'build\windows\x64\runner\Release'
-        $WinExe = Join-Path $WinReleaseDir 'gearlab.exe'
-        if (-not (Test-Path $WinExe)) {
-            throw "Windows release binary not found: $WinExe"
+    $SigningStatus = $null
+    if ($BuildAndroid) {
+        $SigningStatus = Test-AndroidSigning -FlutterDir $FlutterDir
+        if ($SigningStatus.Error) {
+            throw $SigningStatus.Error
+        }
+        if (-not $SigningStatus.Configured) {
+            if ($RequireReleaseSigning) {
+                throw 'Android release signing is required (-RequireReleaseSigning), but neither android/key.properties nor GEARLAB_KEYSTORE_* env vars are configured.'
+            }
+            Write-Warning 'android/key.properties not found; Android APK will use debug signing fallback.'
+        }
+    }
+
+    Write-Host 'GearLab Release Packager' -ForegroundColor Green
+    Write-Detail 'Version' "$Version ($RawVersion)"
+    if ($GitInfo.Available) {
+        $dirtyTag = if ($GitInfo.Dirty) { ' (dirty)' } else { ' (clean)' }
+        Write-Detail 'Commit' "$($GitInfo.Commit) [$($GitInfo.Branch)]$dirtyTag"
+    }
+    Write-Detail 'Targets' $Only
+    if ($BuildAndroid -and $SigningStatus) {
+        Write-Detail 'Signing' $SigningStatus.Source
+    }
+    Write-Detail 'Output' $DistDir
+
+    if ($CheckOnly) {
+        Write-Host "`nPre-flight checks passed (-CheckOnly)." -ForegroundColor Green
+        exit 0
+    }
+
+    # 2. Prepare dist/ directory (clean only artifacts for the selected target(s))
+    New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
+    $removePatterns = New-Object System.Collections.Generic.List[string]
+    if ($BuildWindows) { $removePatterns.Add('GearLab-Windows-*.zip') }
+    if ($BuildAndroid) { $removePatterns.Add('GearLab-Android-*.apk') }
+    foreach ($pattern in $removePatterns) {
+        Get-ChildItem -LiteralPath $DistDir -File -Filter $pattern -ErrorAction SilentlyContinue |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+    }
+
+    # 3. Build inside flutter_app/
+    Push-Location -LiteralPath $FlutterDir
+    try {
+        if ($Clean) {
+            Invoke-CheckedCommand 'flutter clean' { flutter clean }
         }
 
-        $ZipName = "GearLab-Windows-$Version.zip"
-        $ZipPath = Join-Path $DistDir $ZipName
-        Write-Host "`n==> Packing $ZipName" -ForegroundColor Cyan
+        Invoke-CheckedCommand 'flutter pub get' { flutter pub get }
 
-        # Pack release files directly at archive root (no redundant outer folder).
-        $Items = Get-ChildItem -Path $WinReleaseDir -Force | ForEach-Object { $_.FullName }
-        Compress-Archive -Path $Items -DestinationPath $ZipPath -CompressionLevel Optimal -Force
-        $Artifacts.Add($ZipPath)
-    }
-
-    # 4. Build & package Android
-    if ($Only -eq 'all' -or $Only -eq 'android') {
-        Invoke-Checked 'flutter build apk --release' { flutter build apk --release }
-
-        $ApkSource = Join-Path $FlutterDir 'build\app\outputs\flutter-apk\app-release.apk'
-        if (-not (Test-Path $ApkSource)) {
-            throw "Android release APK not found: $ApkSource"
+        if (-not $NoAnalyze) {
+            Invoke-CheckedCommand 'flutter analyze' { flutter analyze }
         }
 
-        $ApkName = "GearLab-Android-$Version.apk"
-        $ApkPath = Join-Path $DistDir $ApkName
-        Write-Host "`n==> Copying $ApkName" -ForegroundColor Cyan
-        Copy-Item -Path $ApkSource -Destination $ApkPath -Force
-        $Artifacts.Add($ApkPath)
+        if (-not $NoTest) {
+            Invoke-CheckedCommand 'flutter test' { flutter test }
+        }
+
+        if ($BuildWindows) {
+            Invoke-CheckedCommand 'flutter build windows --release' {
+                flutter build windows --release "--dart-define=APP_VERSION=$Version"
+            }
+
+            $WinReleaseDir = Join-Path $FlutterDir 'build\windows\x64\runner\Release'
+            $ZipName = "GearLab-Windows-$Version.zip"
+            $ZipPath = Join-Path $DistDir $ZipName
+            Write-Step "Packing $ZipName"
+            New-CleanWindowsZip -ReleaseDir $WinReleaseDir -ZipPath $ZipPath
+        }
+
+        if ($BuildAndroid) {
+            Invoke-CheckedCommand 'flutter build apk --release' {
+                flutter build apk --release "--dart-define=APP_VERSION=$Version"
+            }
+
+            $ApkSource = Join-Path $FlutterDir 'build\app\outputs\flutter-apk\app-release.apk'
+            if (-not (Test-Path -LiteralPath $ApkSource -PathType Leaf)) {
+                throw "Android release APK not found at '$ApkSource'."
+            }
+            $ApkName = "GearLab-Android-$Version.apk"
+            $ApkPath = Join-Path $DistDir $ApkName
+            Write-Step "Copying $ApkName"
+            Copy-Item -LiteralPath $ApkSource -Destination $ApkPath -Force
+        }
+    } finally {
+        Pop-Location
     }
-} finally {
-    Pop-Location
-}
 
-# 5. Generate SHA256SUMS.txt
-$ChecksumPath = Join-Path $DistDir 'SHA256SUMS.txt'
-$ChecksumLines = foreach ($File in $Artifacts) {
-    $Hash = (Get-FileHash -Path $File -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$Hash  $(Split-Path -Leaf $File)"
-}
-Set-Content -Path $ChecksumPath -Value $ChecksumLines -Encoding UTF8
+    # 4. Generate GNU-compatible SHA256SUMS.txt (UTF-8 without BOM, LF)
+    Write-Step 'Generating SHA256SUMS.txt'
+    $Summary = @(Write-ChecksumFile -DistDir $DistDir -Version $Version)
 
-# 6. Print summary
-Write-Host "`nPackaging complete:" -ForegroundColor Green
-Get-ChildItem -Path $DistDir -File | ForEach-Object {
-    $SizeMB = [Math]::Round($_.Length / 1MB, 2)
-    Write-Host ("  - {0,-34} {1,7:N2} MB" -f $_.Name, $SizeMB)
+    $TotalTimer.Stop()
+    Write-Host ("`nPackaging complete in {0:N1}s:" -f $TotalTimer.Elapsed.TotalSeconds) -ForegroundColor Green
+    foreach ($item in $Summary) {
+        Write-Host ("  - {0,-32} {1,7:N2} MB  sha256:{2}..." -f $item.Name, $item.SizeMB, $item.Sha256.Substring(0, 12))
+    }
+    Write-Host ("  - {0,-32} ({1} entries, UTF-8 no-BOM LF)" -f 'SHA256SUMS.txt', $Summary.Count)
+} catch {
+    $TotalTimer.Stop()
+    Write-Host "`nPackaging failed: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
 }
