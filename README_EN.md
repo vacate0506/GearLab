@@ -1,0 +1,176 @@
+# GearLab
+
+[中文](README.md) | **English**
+
+> Frame your photo inside the camera, print EXIF beneath the light, and bind your stories into a gallery.
+
+GearLab is a local-first photography framing and layout studio for **Windows** and **Android**. Every photo read, layout render, and export runs 100% offline on your device — no uploads, no accounts (network access is only used when you manually tap **Check updates** to query GitHub Releases).
+
+If you enjoy GearLab, consider giving it a ⭐ **Star** on GitHub: https://github.com/vacate0506/GearLab
+
+---
+
+## Three Creation Modes at a Glance
+
+- **Camera Framing (Digital + Film)**: Built-in **49 lossless transparent camera body templates** (41 digital rear-view bodies + 8 classic 35mm film front-view bodies) that compose a crisp 1:1 top/bottom "Gear + Photo" poster — digital bodies automatically embed your photo into the rear LCD screen, film bodies showcase their iconic front silhouettes, and the bottom half preserves your full photo uncropped and unstretched.
+- **Photo Watermark (Gallery Frame / EXIF)**: Automatically extracts EXIF metadata (camera model, lens, focal length, aperture, shutter speed, ISO, shooting date) with **inline per-photo editing and one-tap restore**, **Centered / Split Bar** dual layouts, **curated typography** (System / Sans / Serif / Mono), 5 toggleable & reorderable fields, frosted-blur or solid gallery borders, 8 canvas aspect ratios, and corner radius & shadow controls for both landscape and portrait shots.
+- **Collage & Social Slicing**: Includes **9 multi-photo collage templates** (3×3 Grid, Numbered 9, 2×2 Grid, 2×3 Grid, Triptych, Vertical/Horizontal non-cropping strips, Side-by-side & Top/Bottom Before/After comparisons with customizable labels) plus **3 single-photo social slicing templates** (3×3 Slice, 1×3 Strip, 2×2 Slice exporting seamless individual JPG tiles), with **direct in-canvas drag-to-pan crop focus adjustment and double-tap reset**.
+
+---
+
+## Interface Preview
+
+### Windows Desktop (Three-Pane Studio)
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/examples/ui-windows-camera.jpg" alt="Windows Camera Mode UI" /><br /><sub><b>Camera Mode</b> (Landscape + Nikon Z5II)</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-windows-watermark.jpg" alt="Windows Watermark Mode UI" /><br /><sub><b>Watermark Mode</b> (Blur Backdrop + EXIF Ordering)</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-windows-collage.jpg" alt="Windows Collage Mode UI" /><br /><sub><b>Collage Mode</b> (3×3 Grid + Drag Reorder)</sub></td>
+  </tr>
+</table>
+
+### Android Mobile (Full-Bleed Stage + Bottom Sheet)
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/examples/ui-android-camera.jpg" alt="Android Camera Mode UI" /><br /><sub><b>Camera Mode</b> (Landscape + Leica M6 Film)</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-android-watermark.jpg" alt="Android Watermark Mode UI" /><br /><sub><b>Watermark Mode</b> (Portrait Blur + Backdrop Sheet)</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-android-collage.jpg" alt="Android Collage Mode UI" /><br /><sub><b>Collage Mode</b> (3×3 Grid + Horizontal Filmstrip)</sub></td>
+  </tr>
+</table>
+
+---
+
+## Sample Outputs
+
+### 1. Camera Framing (Digital Rear-View + Film Front-View)
+
+<table>
+  <tr>
+    <td width="25%" align="center"><img src="docs/examples/camera-digital-GRIV.jpg" alt="Ricoh GR IV digital camera sample" /><br /><sub><b>RICOH GR IV</b></sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-digital-nikon-z5ii.jpg" alt="Nikon Z5II digital camera sample" /><br /><sub><b>Nikon Z5II</b></sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-film-nikon-fm2.jpg" alt="Nikon FM2 film camera sample" /><br /><sub><b>Nikon FM2</b></sub></td>
+  </tr>
+</table>
+
+### 2. Photo Watermark (Landscape & Portrait · Frosted Blur / Solid Gallery Frame)
+
+<table>
+  <tr>
+    <td width="40%" align="center"><img src="docs/examples/watermark-landscape-blur.jpg" alt="Landscape frosted blur watermark sample" /><br /><sub><b>Landscape · Frosted Blur + EXIF</b></sub></td>
+    <td width="30%" align="center"><img src="docs/examples/watermark-portrait-blur.jpg" alt="Portrait frosted blur watermark sample" /><br /><sub><b>Portrait · Frosted Blur</b></sub></td>
+    <td width="30%" align="center"><img src="docs/examples/watermark-portrait-solid.jpg" alt="Portrait solid border watermark sample" /><br /><sub><b>Portrait · Warm Gallery Frame</b></sub></td>
+  </tr>
+</table>
+
+### 3. Multi-Photo Collage (Mixed Aspect · Grid / Triptych / Horizontal Strip)
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/examples/collage-grid9.jpg" alt="3x3 grid collage sample" /><br /><sub><b>3×3 Grid (White Default)</b></sub></td>
+    <td width="33%" align="center"><img src="docs/examples/collage-grid9-numbered.jpg" alt="Numbered 3x3 grid sample" /><br /><sub><b>Numbered 9 (01–09 + Header)</b></sub></td>
+    <td width="33%" align="center"><img src="docs/examples/collage-triptych.jpg" alt="Cinematic triptych sample" /><br /><sub><b>Triptych</b></sub></td>
+  </tr>
+  <tr>
+    <td colspan="3" align="center"><img src="docs/examples/collage-long-horizontal.jpg" alt="Horizontal long strip sample" /><br /><sub><b>Horizontal Strip (Mixed Orientations, Zero Cropping)</b></sub></td>
+  </tr>
+</table>
+
+### 4. Built-In Camera Lineup
+
+![Built-In Camera Lineup](docs/examples/camera-lineup.jpg)
+
+---
+
+## Download & Install
+
+Grab the latest release from [GitHub Releases](https://github.com/vacate0506/GearLab/releases), or check directly inside the app via **Preferences → Check updates**:
+
+- **Windows**: `GearLab-Windows-<version>.zip` — Portable build; extract and run `gearlab.exe` (no installer required).
+- **Android**: `GearLab-Android-<version>.apk` — Requires Android 7.0 (API 24)+ (64-bit `arm64-v8a` default build).
+
+---
+
+## Feature Details
+
+### Camera Framing Mode (49 Templates)
+- **41 Digital Rear-View Bodies**: Ricoh (GR IV), Fujifilm (X100VI / X-M5 / X-T5 / X-T50 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF), Nikon (Z5II / Z5II C / Z6III / Z8 / Z9 / ZR / Z30 / Z50II / Zf / Zfc), Sony (α7C II Black/Silver / ZV-E10 / α7 IV / α6700), Lumix (S9 Black/Silver / S5 / S5II / S1R2 / S1M2), and Canon (EOS 6D / R5 / R5 Mark II / R6 Mark III / R6 V / R8 / R8 Mark II).
+- **8 Classic 35mm Film Front-View Bodies**: Canon AE-1, Contax T2, Nikon F3 HP, Leica M6, Nikon FM2, Olympus OM-1, Nikon FE, and Nikon F80.
+- **Fast Camera Discovery**: Digital / Film category tabs, brand grouping, bilingual fuzzy search (e.g. `a6700` / `α6700`), favorites, and recently exported bodies; Android uses a vertical brand rail + 2-column thumbnail grid bottom sheet for effortless one-handed browsing.
+
+### Photo Watermark Mode
+- **Auto EXIF Extraction & Inline Editing**: Automatically parses camera model, exposure parameters, lens, and shooting date from JPG / TIFF files; supports per-photo inline editing, one-click restore to original EXIF, field toggles & reordering, and custom signature text synced across photos.
+- **Dual Layouts & Curated Fonts**: Switch between classic **Centered** layout and **Split Bar** bottom bar (left: model & date; right: hairline divider + exposure & lens), paired with four built-in typography styles: System, Sans (Montserrat), Serif (Lora), and Mono (JetBrains Mono).
+- **Fine Visual Controls**: Live preview for blur intensity, solid border swatches + HSV color picker, auto/custom ink color, 35mm-equivalent focal length toggle, font scale/bold/italic, photo width ratio (72%–96%), corner radius, and drop shadow.
+
+### Collage & Social Slicing Mode
+- **9 Multi-Photo Collage Templates**: 3×3 Grid (default white 1:1), Numbered 9 (01–09), 2×2 Grid, 2×3 Grid, Triptych, Vertical Strip, Horizontal Strip, Side-by-Side, and Top/Bottom comparison (with toggleable and customizable Before / After badges).
+- **3 Single-Photo Social Slicing Templates**: 3×3 Slice (9 tiles), 1×3 Strip (3 tiles), and 2×2 Slice (4 tiles) with high-contrast optical guide lines & `01–09` tile badges on preview, exporting seamless individual JPG files in one click.
+- **In-Canvas Crop Focus Panning & Reordering**: Drag directly inside any grid cell or slice preview to fine-tune framing, double-tap to reset a cell, or reset all with one click; long-strip templates support pinch/wheel zoom & pan; both Windows and Android support drag-and-drop photo reordering.
+
+### Fast Native Export & Low-Memory Stability
+- **Streaming Native JPG Encoding**: Supports `1440` (2K), `2160` (HD, default), and `4096` (4K) output widths with configurable JPG quality (default 90) and remembered export preferences.
+  - Windows uses native WIC 64-row streaming encoding; Android uses native `Bitmap.compress` (libjpeg-turbo) 64-row streaming encoding to minimize peak memory and export time.
+- **On-Demand Decoding & Bounded LRU Texture Cache**: Both camera templates and high-res stage photos use lightweight thumbnails + bounded LRU full-resolution GPU decoding for instant cold start and low memory footprint; all 49 camera assets are packaged as 100% lossless transparent WebP for zero quality loss and compact downloads.
+- **Serial Queue + Cooperative Cancel**: Batch exports and multi-tile slices process strictly one file at a time with immediate GPU texture disposal, and can be cancelled cleanly mid-run while keeping completed outputs.
+- **In-App Update Check**: Preferences displays the running version, links directly to GitHub, and checks for new releases on demand.
+
+---
+
+## Building from Source & Packaging
+
+The Flutter project lives in [`flutter_app/`](flutter_app/).
+
+Prerequisites:
+
+- Flutter 3.50+ / Dart 3.14+
+- Windows: Visual Studio 2022 (Desktop development with C++)
+- Android: Android SDK 36, JDK 17+
+
+### One-Command Packaging (Recommended)
+
+Run [`scripts/package.ps1`](scripts/package.ps1) from the repository root to execute `flutter pub get`, `flutter analyze`, `flutter test`, Windows + Android Release builds, stage clean packages in `dist/`, and generate `SHA256SUMS.txt`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+```
+
+Common options:
+
+- `-Only windows` / `-Only android`: Build a single target platform while keeping the other platform's artifact and refreshing `SHA256SUMS.txt`
+- `-AndroidAbi arm64|universal|split`: Android ABI packaging mode (defaults to compact `arm64`; optionally `universal` or per-ABI `split`)
+- `-NoAnalyze` / `-NoTest`: Skip static analysis or unit tests
+- `-Clean`: Run `flutter clean` before building
+- `-RequireReleaseSigning`: Enforce Android release keystore signing (blocks debug signing fallback)
+- `-RequireCleanGit`: Require a clean Git working tree before packaging
+- `-CheckOnly`: Run pre-flight environment, version, and signing checks without building
+- `-Out <dir>`: Custom output directory (defaults to `<repo>/dist`)
+
+### Manual Build
+
+```powershell
+cd flutter_app
+flutter pub get
+flutter build windows --release
+flutter build apk --release
+```
+
+## Project Structure
+
+```text
+GearLab/
+  flutter_app/          Flutter source, 49 lossless camera templates (41 digital + 8 film), watermark/collage & tests
+  scripts/              Release packaging script (package.ps1)
+  docs/examples/        Desktop & Android UI screenshots, sample outputs, and camera lineup preview
+  dist/                 Packaged artifacts (Windows ZIP, Android APK, SHA256SUMS.txt)
+  README.md             Chinese documentation
+  README_EN.md          English documentation
+  LICENSES.md
+```
+
+## Open Source & Licenses
+
+- Repository: https://github.com/vacate0506/GearLab
+- If GearLab helps your photography workflow, feel free to ⭐ **Star** the repo or open an Issue / PR!
+- Camera silhouettes are sourced from public/user-contributed imagery; all camera brand trademarks belong to their respective owners. See [`LICENSES.md`](LICENSES.md) for code, font, and icon license details.

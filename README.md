@@ -1,5 +1,7 @@
 # GearLab 器材研究所
 
+**中文** | [English](README_EN.md)
+
 > 把照片装进相机里，把 EXIF 印在光影下，把故事拼成画册。
 
 GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows** 与 **Android** 双端版本。所有照片读取、排版渲染与导出均在设备本地离线完成，不上传原片、无需注册账号（仅在手动点击「检查更新」时访问 GitHub Releases 获取最新版本信息）。
@@ -162,7 +164,8 @@ GearLab/
   scripts/              一键打包脚本 (package.ps1)
   docs/examples/        双端界面截图、示例作品图与 48 款机身阵容图
   dist/                 构建产物（Windows ZIP、Android APK、SHA256SUMS.txt）
-  README.md
+  README.md             中文说明文档
+  README_EN.md          English documentation
   LICENSES.md
 ```
 
