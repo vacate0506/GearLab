@@ -179,48 +179,53 @@ class _TemplateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(GlRadius.md),
-      child: AnimatedContainer(
-        duration: GlDuration.fast,
-        curve: GlCurve.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? p.accentSoft : p.raised,
-          borderRadius: BorderRadius.circular(GlRadius.md),
-          border: Border.all(
-            color: selected ? p.accent : p.line,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(GlRadius.md),
+        child: AnimatedContainer(
+          duration: context.glDuration(GlDuration.fast),
+          curve: GlCurve.standard,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? p.accentSoft : p.raised,
+            borderRadius: BorderRadius.circular(GlRadius.md),
+            border: Border.all(
+              color: selected ? p.accent : p.line,
+            ),
           ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            SizedBox(
-              width: 34,
-              height: 34,
-              child: CustomPaint(
-                painter: _TemplateGlyphPainter(
-                  template: template,
-                  fg: selected ? p.accent : p.ink2,
-                  bg: p.surface,
-                  border: selected ? p.accent : p.lineStrong,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: CustomPaint(
+                  painter: _TemplateGlyphPainter(
+                    template: template,
+                    fg: selected ? p.accent : p.ink2,
+                    bg: p.surface,
+                    border: selected ? p.accent : p.lineStrong,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: GlType.caption.copyWith(
-                fontSize: 10.5,
-                color: selected ? p.accentText : p.ink2,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: GlType.caption.copyWith(
+                  fontSize: 10.5,
+                  color: selected ? p.accentText : p.ink2,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -340,7 +345,8 @@ class _TemplateGlyphPainter extends CustomPainter {
   bool shouldRepaint(covariant _TemplateGlyphPainter oldDelegate) =>
       oldDelegate.template != template ||
       oldDelegate.fg != fg ||
-      oldDelegate.bg != bg;
+      oldDelegate.bg != bg ||
+      oldDelegate.border != border;
 }
 
 class _CollageLayoutSection extends StatelessWidget {
@@ -385,7 +391,7 @@ class _CollageLayoutSection extends StatelessWidget {
                 runSpacing: 5,
                 children: CollageAspect.values.map((CollageAspect aspect) {
                   final bool selected = col.aspect == aspect;
-                  return _CollagePill(
+                  return GlChoicePill(
                     label: _aspectLabel(l10n, aspect),
                     selected: selected,
                     onTap: () => controller.setCollageAspect(aspect),
@@ -520,8 +526,10 @@ class _CollageStyleSection extends StatelessWidget {
             border: Border.all(color: p.lineStrong),
           ),
           child: Text(
-            _hex(col.bgColor),
-            style: GlType.numeric.copyWith(color: _labelOn(col.bgColor)),
+            GlColorFormat.hex(col.bgColor),
+            style: GlType.numeric.copyWith(
+              color: GlColorFormat.contrastLabelOn(col.bgColor),
+            ),
           ),
         ),
       ),
@@ -587,22 +595,15 @@ class _CollageStyleSection extends StatelessWidget {
   }
 
   Future<void> _pickColor(BuildContext context) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final Color? picked = await showDialog<Color>(
       context: context,
-      builder: (BuildContext context) =>
-          GlColorPickerDialog(initial: controller.currentStyle.collage.bgColor),
+      builder: (BuildContext context) => GlColorPickerDialog(
+        initial: controller.currentStyle.collage.bgColor,
+        title: l10n.collageSectionStyle,
+      ),
     );
     if (picked != null) controller.setCollageBgColor(picked);
-  }
-
-  static String _hex(Color color) {
-    return '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
-  }
-
-  static Color _labelOn(Color background) {
-    return background.computeLuminance() > 0.5
-        ? GlPalette.light.ink
-        : GlPalette.light.raised;
   }
 }
 
@@ -676,44 +677,6 @@ class _BeforeAfterLabelInputsState extends State<_BeforeAfterLabelInputs> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _CollagePill extends StatelessWidget {
-  const _CollagePill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(GlRadius.sm),
-      child: AnimatedContainer(
-        duration: GlDuration.fast,
-        curve: GlCurve.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: selected ? p.ink : p.raised,
-          borderRadius: BorderRadius.circular(GlRadius.sm),
-          border: Border.all(color: selected ? p.ink : p.line),
-        ),
-        child: Text(
-          label,
-          style: GlType.caption.copyWith(
-            color: selected ? p.surface : p.ink2,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ),
     );
   }
 }

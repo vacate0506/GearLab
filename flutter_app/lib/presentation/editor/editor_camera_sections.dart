@@ -218,9 +218,14 @@ class _CameraStripState extends State<_CameraStrip> {
       0.0,
       _scroll.position.maxScrollExtent,
     );
+    final Duration duration = context.glDuration(GlDuration.normal);
+    if (duration == Duration.zero) {
+      _scroll.jumpTo(target);
+      return;
+    }
     _scroll.animateTo(
       target,
-      duration: GlDuration.normal,
+      duration: duration,
       curve: Curves.easeOutCubic,
     );
   }
@@ -252,9 +257,14 @@ class _CameraStripState extends State<_CameraStrip> {
       0.0,
       _scroll.position.maxScrollExtent,
     );
+    final Duration duration = context.glDuration(GlDuration.normal);
+    if (duration == Duration.zero) {
+      _scroll.jumpTo(target);
+      return;
+    }
     _scroll.animateTo(
       target,
-      duration: GlDuration.normal,
+      duration: duration,
       curve: Curves.easeOutCubic,
     );
   }
@@ -282,85 +292,88 @@ class _CameraStripState extends State<_CameraStrip> {
           ],
         ),
         const SizedBox(height: GlSpace.sm),
-        SizedBox(
-          height: GlSize.cameraStrip + 24,
-          child: Column(
-            children: <Widget>[
-              SizedBox(
-                height: GlSize.cameraStrip,
-                child: Listener(
-                  onPointerSignal: (PointerSignalEvent event) {
-                    if (event is PointerScrollEvent && _scroll.hasClients) {
-                      _scroll.jumpTo(
-                        (_scroll.offset + event.scrollDelta.dy).clamp(
-                          0.0,
-                          _scroll.position.maxScrollExtent,
-                        ),
-                      );
-                    }
+        Column(
+          children: <Widget>[
+            SizedBox(
+              height: GlSize.cameraStrip,
+              child: Listener(
+                onPointerSignal: (PointerSignalEvent event) {
+                  if (event is PointerScrollEvent && _scroll.hasClients) {
+                    _scroll.jumpTo(
+                      (_scroll.offset + event.scrollDelta.dy).clamp(
+                        0.0,
+                        _scroll.position.maxScrollExtent,
+                      ),
+                    );
+                  }
+                },
+                child: ListView.separated(
+                  controller: _scroll,
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  itemCount: templates.length,
+                  separatorBuilder: (BuildContext context, int index) =>
+                      const SizedBox(width: GlSpace.sm),
+                  itemBuilder: (BuildContext context, int index) {
+                    final CameraTemplate template = templates[index];
+                    final String? finishLabel = switch (template.finish) {
+                      CameraFinish.black => l10n.cameraFinishBlack,
+                      CameraFinish.silver => l10n.cameraFinishSilver,
+                      null => null,
+                    };
+                    return GlCameraCard(
+                      assetPath: template.asset,
+                      brand: template.brand,
+                      model: template.model,
+                      selected: template.id == selected,
+                      width: GlSize.cameraCard,
+                      stageHeight: 48,
+                      showBrand: true,
+                      finishBadge: finishLabel == null
+                          ? null
+                          : GlCameraFinishBadge(
+                              label: finishLabel,
+                              silver: template.finish == CameraFinish.silver,
+                              compact: true,
+                            ),
+                      onTap: () => _select(template.id),
+                    );
                   },
-                  child: ListView.separated(
-                    controller: _scroll,
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    itemCount: templates.length,
-                    separatorBuilder: (BuildContext context, int index) =>
-                        const SizedBox(width: GlSpace.sm),
-                    itemBuilder: (BuildContext context, int index) {
-                      final CameraTemplate template = templates[index];
-                      final String? finishLabel = switch (template.finish) {
-                        CameraFinish.black => l10n.cameraFinishBlack,
-                        CameraFinish.silver => l10n.cameraFinishSilver,
-                        null => null,
-                      };
-                      return GlCameraCard(
-                        assetPath: template.asset,
-                        brand: template.brand,
-                        model: template.model,
-                        selected: template.id == selected,
-                        width: GlSize.cameraCard,
-                        stageHeight: 48,
-                        showBrand: true,
-                        finishBadge: finishLabel == null
-                            ? null
-                            : GlCameraFinishBadge(
-                                label: finishLabel,
-                                silver: template.finish == CameraFinish.silver,
-                                compact: true,
-                              ),
-                        onTap: () => _select(template.id),
-                      );
-                    },
-                  ),
                 ),
               ),
-              SizedBox(
-                height: 24,
-                child: Row(
-                  children: <Widget>[
-                    _StripArrow(
-                      icon: Icons.chevron_left,
-                      enabled: _canBack,
-                      onPressed: () => _page(-1),
-                    ),
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          l10n.cameraHint,
-                          style: GlType.caption.copyWith(color: context.gl.ink3),
-                        ),
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: context.density.touch ? 36 : 24,
+              ),
+              child: Row(
+                children: <Widget>[
+                  _StripArrow(
+                    icon: Icons.chevron_left,
+                    tooltip: l10n.previousPhoto,
+                    enabled: _canBack,
+                    onPressed: () => _page(-1),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        l10n.cameraHint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GlType.caption.copyWith(color: context.gl.ink3),
                       ),
                     ),
-                    _StripArrow(
-                      icon: Icons.chevron_right,
-                      enabled: _canForward,
-                      onPressed: () => _page(1),
-                    ),
-                  ],
-                ),
+                  ),
+                  _StripArrow(
+                    icon: Icons.chevron_right,
+                    tooltip: l10n.nextPhoto,
+                    enabled: _canForward,
+                    onPressed: () => _page(1),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ],
     );
@@ -370,24 +383,28 @@ class _CameraStripState extends State<_CameraStrip> {
 class _StripArrow extends StatelessWidget {
   const _StripArrow({
     required this.icon,
+    required this.tooltip,
     required this.enabled,
     required this.onPressed,
   });
 
   final IconData icon;
+  final String tooltip;
   final bool enabled;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
+    final double box = context.density.touch ? 36 : 24;
     return SizedBox(
-      width: 24,
-      height: 24,
+      width: box,
+      height: box,
       child: IconButton(
         onPressed: enabled ? onPressed : null,
+        tooltip: tooltip,
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+        constraints: BoxConstraints(minWidth: box, minHeight: box),
         icon: Icon(
           icon,
           size: 16,
@@ -426,19 +443,27 @@ class _TextSection extends StatelessWidget {
       title: l10n.sectionText,
       padding: padding,
       showHeader: showHeader,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Text(l10n.showTitle, style: GlType.label.copyWith(color: p.ink3)),
-          Transform.scale(
-            scale: 0.74,
-            child: Switch(
-              value: style.showTitle,
-              onChanged: controller.setShowTitle,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
+      trailing: Semantics(
+        toggled: style.showTitle,
+        label: l10n.showTitle,
+        child: InkWell(
+          onTap: () => controller.setShowTitle(!style.showTitle),
+          borderRadius: BorderRadius.circular(GlRadius.sm),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(l10n.showTitle, style: GlType.label.copyWith(color: p.ink3)),
+              Transform.scale(
+                scale: 0.74,
+                child: Switch(
+                  value: style.showTitle,
+                  onChanged: controller.setShowTitle,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -549,8 +574,10 @@ class _BackgroundSection extends StatelessWidget {
             border: Border.all(color: p.line),
           ),
           child: Text(
-            _hex(color),
-            style: GlType.numeric.copyWith(color: _labelOn(color)),
+            GlColorFormat.hex(color),
+            style: GlType.numeric.copyWith(
+              color: GlColorFormat.contrastLabelOn(color),
+            ),
           ),
         ),
       ),
@@ -594,19 +621,6 @@ class _BackgroundSection extends StatelessWidget {
       ),
     );
     if (color != null) controller.setTopColor(color);
-  }
-
-  static String _hex(Color color) {
-    return '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
-  }
-
-  /// The swatch IS the selected band colour, so the label has to stay readable
-  /// on it. That colour comes from the photo, not from the theme, which is why
-  /// the absolute ink/paper pair is used instead of the active palette.
-  static Color _labelOn(Color background) {
-    return background.computeLuminance() > 0.5
-        ? GlPalette.light.ink
-        : GlPalette.light.raised;
   }
 }
 

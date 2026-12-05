@@ -334,7 +334,10 @@ class ExportProgressDialog extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(GlSpace.xl),
             child: AnimatedBuilder(
-              animation: controller,
+              animation: Listenable.merge(<Listenable>[
+                controller.exportProgress,
+                controller,
+              ]),
               builder: (BuildContext context, Widget? child) {
                 final ExportProgress progress = controller.progress;
                 final bool cancelling = controller.exportCancelling;
@@ -444,7 +447,7 @@ class ExportResultDialog extends StatelessWidget {
         if (controller.platform.supportsShare && result.files.isNotEmpty)
           GlButton(
             label: l10n.exportShare,
-            icon: Icons.ios_share,
+            icon: Icons.share_outlined,
             onPressed: () async {
               await controller.shareFiles(result.files);
             },
@@ -498,7 +501,7 @@ class ExportResultDialog extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
-                  error,
+                  _localizeExportError(l10n, error),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: GlType.caption.copyWith(color: p.danger),
@@ -513,5 +516,20 @@ class ExportResultDialog extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static String _localizeExportError(AppLocalizations l10n, String raw) {
+    if (raw == 'export already in progress') {
+      return l10n.exportErrorInProgress;
+    }
+    if (raw.startsWith('create folder:')) {
+      return l10n.exportErrorCreateFolder;
+    }
+    const String gallerySuffix = ': gallery save failed';
+    if (raw.endsWith(gallerySuffix)) {
+      final String name = raw.substring(0, raw.length - gallerySuffix.length);
+      return '$name: ${l10n.exportErrorGallerySave}';
+    }
+    return raw;
   }
 }

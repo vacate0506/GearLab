@@ -3,11 +3,13 @@ part of 'editor_page.dart';
 class _StagePane extends StatelessWidget {
   const _StagePane({
     required this.controller,
+    required this.onImport,
     this.compact = false,
     this.minimalChrome = false,
   });
 
   final GearLabController controller;
+  final VoidCallback onImport;
   final bool compact;
   final bool minimalChrome;
 
@@ -33,7 +35,7 @@ class _StagePane extends StatelessWidget {
               label: l10n.importPhotos,
               icon: Icons.add_photo_alternate_outlined,
               variant: GlButtonVariant.primary,
-              onPressed: _importFromStage(context),
+              onPressed: onImport,
             ),
           )
         : _PosterStage(
@@ -168,7 +170,7 @@ class _StagePane extends StatelessWidget {
                     ),
                     const SizedBox(width: GlSpace.md),
                     Text(
-                      l10n.stageFooterWidth(2160),
+                      l10n.stageFooterWidth(controller.exportWidth),
                       style: GlType.numeric.copyWith(color: p.ink3),
                     ),
                   ],
@@ -178,12 +180,6 @@ class _StagePane extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  VoidCallback _importFromStage(BuildContext context) {
-    final _EditorPageState? state =
-        context.findAncestorStateOfType<_EditorPageState>();
-    return state != null ? state._import : () {};
   }
 }
 
@@ -324,11 +320,6 @@ class _PosterStageState extends State<_PosterStage> {
     final List<ui.Image> collageImages = mode == ComposeMode.collage
         ? collageItems.map((PhotoItem item) => item.image).toList(growable: false)
         : const <ui.Image>[];
-    final List<Offset> collageAlignments = mode == ComposeMode.collage
-        ? collageItems
-              .map((PhotoItem item) => style.collage.cropAlignFor(item.path))
-              .toList(growable: false)
-        : const <Offset>[];
     final List<double> collageAspects = mode == ComposeMode.collage
         ? collageItems.map((PhotoItem item) => item.aspect).toList(growable: false)
         : const <double>[];
@@ -412,10 +403,18 @@ class _PosterStageState extends State<_PosterStage> {
           return null;
         }
 
-        Widget canvasWidget = ValueListenableBuilder<int>(
-          valueListenable: CameraCatalog.revision,
-          builder: (BuildContext context, int _, Widget? child) {
+        Widget canvasWidget = AnimatedBuilder(
+          animation: Listenable.merge(<Listenable>[
+            CameraCatalog.revision,
+            widget.controller.stageRevision,
+          ]),
+          builder: (BuildContext context, Widget? child) {
             final TextStyle defaultText = DefaultTextStyle.of(context).style;
+            final List<Offset> liveCollageAlignments = mode == ComposeMode.collage
+                ? collageItems
+                      .map((PhotoItem item) => style.collage.cropAlignFor(item.path))
+                      .toList(growable: false)
+                : const <Offset>[];
             return CustomPaint(
               painter: switch (mode) {
                 ComposeMode.watermark => WatermarkPainter(
@@ -430,7 +429,7 @@ class _PosterStageState extends State<_PosterStage> {
                 ComposeMode.collage => CollagePainter(
                   settings: style.collage,
                   photos: collageImages,
-                  cellAlignments: collageAlignments,
+                  cellAlignments: liveCollageAlignments,
                   activeCellIndex: supportsCellPan ? _draggingCellIndex : null,
                   fontFamily: defaultText.fontFamily,
                   fontFamilyFallback: defaultText.fontFamilyFallback,
@@ -636,45 +635,57 @@ class _StageArrowState extends State<_StageArrow> {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
+    final bool touch = context.density.touch;
+    final double size = touch ? 44 : 36;
     final bool shown = widget.visible && widget.enabled;
     return IgnorePointer(
       ignoring: !shown,
       child: AnimatedOpacity(
         opacity: shown ? 1 : 0,
-        duration: GlDuration.fast,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
-          child: Tooltip(
-            message: widget.tooltip,
-            waitDuration: const Duration(milliseconds: 450),
-            child: GestureDetector(
-              onTap: widget.onPressed,
-              child: AnimatedContainer(
-                duration: GlDuration.fast,
-                curve: GlCurve.standard,
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: p.raised,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: _hover ? p.lineStrong : p.line,
-                  ),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: p.shadow,
-                      blurRadius: 12,
-                      spreadRadius: -4,
-                      offset: const Offset(0, 4),
+        duration: context.glDuration(GlDuration.fast),
+        child: Semantics(
+          button: true,
+          enabled: shown,
+          label: widget.tooltip,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: Tooltip(
+              message: widget.tooltip,
+              waitDuration: const Duration(milliseconds: 450),
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: widget.onPressed,
+                  customBorder: const CircleBorder(),
+                  child: AnimatedContainer(
+                    duration: context.glDuration(GlDuration.fast),
+                    curve: GlCurve.standard,
+                    width: size,
+                    height: size,
+                    decoration: BoxDecoration(
+                      color: p.raised,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _hover ? p.lineStrong : p.line,
+                      ),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: p.shadow,
+                          blurRadius: 12,
+                          spreadRadius: -4,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: Icon(
-                  widget.icon,
-                  size: 18,
-                  color: _hover ? p.ink : p.ink2,
+                    child: Icon(
+                      widget.icon,
+                      size: 18,
+                      color: _hover ? p.ink : p.ink2,
+                    ),
+                  ),
                 ),
               ),
             ),

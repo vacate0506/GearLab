@@ -75,13 +75,11 @@ class _EditorPageState extends State<EditorPage> {
       text: controller.currentStyle.collage.headerTitle,
     );
     controller.addListener(_onControllerChanged);
-    controller.preferences.addListener(_onControllerChanged);
   }
 
   @override
   void dispose() {
     controller.removeListener(_onControllerChanged);
-    controller.preferences.removeListener(_onControllerChanged);
     _titleController.dispose();
     _subtitleController.dispose();
     _wmCustomController.dispose();
@@ -143,17 +141,20 @@ class _EditorPageState extends State<EditorPage> {
 
   Future<void> _import() async {
     if (controller.busy) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     try {
-      final int count = await controller.pickImages();
+      final int count = await controller.pickImages(
+        dialogTitle: l10n.importPhotos,
+      );
       if (!mounted || count <= 0) return;
       _announce(
         count == 1
-            ? AppLocalizations.of(context).importedCountOne
-            : AppLocalizations.of(context).importedCount(count),
+            ? l10n.importedCountOne
+            : l10n.importedCount(count),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
-      _announce('$error');
+      _announce(l10n.importFailed);
     }
   }
 
@@ -225,9 +226,30 @@ class _EditorPageState extends State<EditorPage> {
     controller.selectPhoto(index);
   }
 
+  void _removePhotoWithUndo(int index) {
+    final RemovedPhotoEntry? entry = controller.removePhotoUndoable(index);
+    if (entry == null || !mounted) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> snack =
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(l10n.photoRemoved(entry.photo.name)),
+            action: SnackBarAction(
+              label: l10n.undo,
+              onPressed: () => controller.restoreRemovedPhoto(entry),
+            ),
+          ),
+        );
+    snack.closed.then((SnackBarClosedReason _) {
+      controller.finalizeRemovedPhoto(entry);
+    });
+  }
+
   void _removeSelected() {
     if (controller.selectedIndex >= 0) {
-      controller.removePhoto(controller.selectedIndex);
+      _removePhotoWithUndo(controller.selectedIndex);
     }
   }
 
@@ -287,9 +309,6 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     final bool touch = context.isTouchPlatform;
-    final double width = MediaQuery.sizeOf(context).width;
-    final bool compact = width < 720;
-    final bool medium = width < 1100;
     final int? activeSheet = _mobileSheet == null
         ? null
         : (_mobileSheet! < 0
@@ -304,48 +323,63 @@ class _EditorPageState extends State<EditorPage> {
           _handleKeyEvent(node, event, touch),
       child: Scaffold(
         backgroundColor: p.canvas,
-        body: compact
-            ? _AndroidScheme2Shell(
-                controller: controller,
-                titleController: _titleController,
-                subtitleController: _subtitleController,
-                titleFocus: _titleFocus,
-                subtitleFocus: _subtitleFocus,
-                wmCustomController: _wmCustomController,
-                wmCustomFocus: _wmCustomFocus,
-                collageHeaderController: _collageHeaderController,
-                collageHeaderFocus: _collageHeaderFocus,
-                activeSheet: activeSheet,
-                onToggleSheet: (int index) {
-                  setState(() {
-                    _mobileSheet = _mobileSheet == index ? null : index;
-                  });
+        body: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double width = constraints.maxWidth;
+            final bool compact = width < 720;
+            final bool medium = width < 1100;
+            if (compact) {
+              return PopScope(
+                canPop: activeSheet == null,
+                onPopInvokedWithResult: (bool didPop, Object? _) {
+                  if (!didPop && activeSheet != null) {
+                    setState(() => _mobileSheet = null);
+                  }
                 },
-                onCollapseSheet: () => setState(() => _mobileSheet = null),
-                onImport: _import,
-                onExport: _openExport,
-                onReset: _confirmReset,
-                onClear: _confirmClear,
-                onPreferences: _showPreferences,
-              )
-            : Column(
-                children: <Widget>[
-                  ColoredBox(
-                    color: p.surface,
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: MediaQuery.paddingOf(context).top,
-                      ),
-                      child: _TopBar(
-                        controller: controller,
-                        compact: false,
-                        onImport: _import,
-                        onExport: _openExport,
-                        onPreferences: _showPreferences,
-                      ),
+                child: _AndroidScheme2Shell(
+                  controller: controller,
+                  titleController: _titleController,
+                  subtitleController: _subtitleController,
+                  titleFocus: _titleFocus,
+                  subtitleFocus: _subtitleFocus,
+                  wmCustomController: _wmCustomController,
+                  wmCustomFocus: _wmCustomFocus,
+                  collageHeaderController: _collageHeaderController,
+                  collageHeaderFocus: _collageHeaderFocus,
+                  activeSheet: activeSheet,
+                  onToggleSheet: (int index) {
+                    setState(() {
+                      _mobileSheet = _mobileSheet == index ? null : index;
+                    });
+                  },
+                  onCollapseSheet: () => setState(() => _mobileSheet = null),
+                  onImport: _import,
+                  onExport: _openExport,
+                  onReset: _confirmReset,
+                  onClear: _confirmClear,
+                  onRemovePhoto: _removePhotoWithUndo,
+                  onPreferences: _showPreferences,
+                ),
+              );
+            }
+            return Column(
+              children: <Widget>[
+                ColoredBox(
+                  color: p.surface,
+                  child: SafeArea(
+                    bottom: false,
+                    child: _TopBar(
+                      controller: controller,
+                      compact: false,
+                      onImport: _import,
+                      onExport: _openExport,
+                      onPreferences: _showPreferences,
                     ),
                   ),
-                  Expanded(
+                ),
+                Expanded(
+                  child: SafeArea(
+                    top: false,
                     child: _DesktopLayout(
                       controller: controller,
                       titleController: _titleController,
@@ -361,11 +395,15 @@ class _EditorPageState extends State<EditorPage> {
                       onExport: _openExport,
                       onReset: _confirmReset,
                       onClear: _confirmClear,
+                      onRemovePhoto: _removePhotoWithUndo,
                       onPreferences: _showPreferences,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

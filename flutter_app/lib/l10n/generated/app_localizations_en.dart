@@ -455,7 +455,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutLocal =>
-      'Everything is processed on this device. No network, no upload.';
+      'All photo processing stays on this device; photos are never uploaded.';
 
   @override
   String get watermarkSectionText => 'Watermark & EXIF';
@@ -808,4 +808,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stageFooterSlice => 'Social slice';
+
+  @override
+  String get undo => 'Undo';
+
+  @override
+  String photoRemoved(Object name) {
+    return 'Removed $name';
+  }
+
+  @override
+  String get importFailed =>
+      'Could not import photos. Check file format or permissions.';
+
+  @override
+  String get exportErrorCreateFolder => 'Could not create export folder';
+
+  @override
+  String get exportErrorGallerySave => 'Could not save to system gallery';
+
+  @override
+  String get exportErrorInProgress => 'An export is already in progress';
 }

@@ -137,7 +137,7 @@
   "importedCount": "{count} imported",
   "importedCountOne": "1 imported",
   "preferencesNote": "Preferences are saved on this device and restored next launch.",
-  "aboutLocal": "Everything is processed on this device. No network, no upload.",
+  "aboutLocal": "All photo processing stays on this device; photos are never uploaded.",
   "watermarkSectionText": "Watermark & EXIF",
   "watermarkSectionBackdrop": "Backdrop & aspect",
   "watermarkSectionFrame": "Photo frame",
@@ -248,5 +248,11 @@
   "collageResetCrop": "Reset crop",
   "collageBeforeHint": "Before label",
   "collageAfterHint": "After label",
-  "stageFooterSlice": "Social slice"
+  "stageFooterSlice": "Social slice",
+  "undo": "Undo",
+  "photoRemoved": "Removed {name}",
+  "importFailed": "Could not import photos. Check file format or permissions.",
+  "exportErrorCreateFolder": "Could not create export folder",
+  "exportErrorGallerySave": "Could not save to system gallery",
+  "exportErrorInProgress": "An export is already in progress"
 }

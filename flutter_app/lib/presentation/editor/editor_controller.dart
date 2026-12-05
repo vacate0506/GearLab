@@ -16,6 +16,23 @@ import 'export_service.dart';
 import 'recent_cameras.dart';
 import 'workspace_store.dart';
 
+/// Snapshot of a photo removed via the UI so an Undo Snackbar can restore it
+/// intact before its GPU textures and managed file are released.
+class RemovedPhotoEntry {
+  RemovedPhotoEntry({
+    required this.photo,
+    required this.index,
+    required this.previousSelectedIndex,
+    required this.cropAlign,
+  });
+
+  final PhotoItem photo;
+  final int index;
+  final int previousSelectedIndex;
+  final Offset? cropAlign;
+  bool _settled = false;
+}
+
 class GearLabController extends ChangeNotifier {
   GearLabController(this.platform)
     : _store = WorkspaceStore(platform),
@@ -29,7 +46,19 @@ class GearLabController extends ChangeNotifier {
   int selectedIndex = -1;
   bool syncAll = true;
   bool busy = false;
-  ExportProgress progress = const ExportProgress();
+
+  /// Transient export progress updates isolated from full workspace persistence.
+  final ValueNotifier<ExportProgress> exportProgress =
+      ValueNotifier<ExportProgress>(const ExportProgress());
+
+  /// Lightweight revision counter for high-frequency stage-only interactions
+  /// (e.g. collage cell crop panning) that do not require rebuilding the
+  /// library or inspector panes on every frame.
+  final ValueNotifier<int> stageRevision = ValueNotifier<int>(0);
+
+  ExportProgress get progress => exportProgress.value;
+  set progress(ExportProgress value) => exportProgress.value = value;
+
   StyleSettings currentStyle = StyleSettings();
   String exportFolder = '';
   int exportWidth = 2160;
@@ -75,6 +104,7 @@ class GearLabController extends ChangeNotifier {
   /// GPU texture (`PhotoItem.hasStageImage == true`), oldest at index 0.
   final List<PhotoItem> _stageLru = <PhotoItem>[];
   final Set<PhotoItem> _stageLoading = <PhotoItem>{};
+  final Set<RemovedPhotoEntry> _pendingRemoved = <RemovedPhotoEntry>{};
 
   @visibleForTesting
   int get residentStageImageCount =>
@@ -86,7 +116,7 @@ class GearLabController extends ChangeNotifier {
   void cancelExport() {
     if (!busy || _exportCancelRequested) return;
     _exportCancelRequested = true;
-    notifyListeners();
+    _notifyTransient();
   }
 
   CameraTemplate get template => CameraCatalog.find(currentStyle.cameraId);
@@ -122,12 +152,21 @@ class GearLabController extends ChangeNotifier {
     unawaited(platform.cleanupStaleCache());
   }
 
+  void _scheduleSave() {
+    if (_restoring || _disposed) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 350), persistNow);
+  }
+
+  void _notifyTransient() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
   @override
   void notifyListeners() {
     super.notifyListeners();
-    if (_restoring) return;
-    _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 350), persistNow);
+    _scheduleSave();
   }
 
   Future<void> persistNow() async {
@@ -399,8 +438,10 @@ class GearLabController extends ChangeNotifier {
     }
   }
 
-  Future<int> pickImages() async {
-    final List<String> paths = await platform.pickImagePaths();
+  Future<int> pickImages({String? dialogTitle}) async {
+    final List<String> paths = await platform.pickImagePaths(
+      dialogTitle: dialogTitle,
+    );
     if (paths.isEmpty) return 0;
     return addPaths(paths);
   }
@@ -493,16 +534,25 @@ class GearLabController extends ChangeNotifier {
   }
 
   void removePhoto(int index) {
-    if (index < 0 || index >= photos.length) return;
+    final RemovedPhotoEntry? entry = removePhotoUndoable(index);
+    if (entry != null) finalizeRemovedPhoto(entry);
+  }
+
+  /// Removes the photo at [index] from the active library while keeping its
+  /// textures and managed file alive until [finalizeRemovedPhoto] or
+  /// [restoreRemovedPhoto] is invoked.
+  RemovedPhotoEntry? removePhotoUndoable(int index) {
+    if (index < 0 || index >= photos.length) return null;
+    final int previousSelected = selectedIndex;
     final PhotoItem removed = photos.removeAt(index);
     _stageLru.remove(removed);
     _stageLoading.remove(removed);
-    currentStyle.collage.cellCropAlign.remove(removed.path);
+    final Offset? savedCrop = currentStyle.collage.cellCropAlign.remove(
+      removed.path,
+    );
     for (final PhotoItem item in photos) {
       item.style.collage.cellCropAlign.remove(removed.path);
     }
-    _store.deleteManagedFile(removed);
-    removed.dispose();
     if (photos.isEmpty) {
       selectedIndex = -1;
     } else if (selectedIndex >= photos.length) {
@@ -520,10 +570,61 @@ class GearLabController extends ChangeNotifier {
     if (selectedPhoto != null) {
       unawaited(_ensureStageImage(selectedPhoto!));
     }
+    final RemovedPhotoEntry entry = RemovedPhotoEntry(
+      photo: removed,
+      index: index,
+      previousSelectedIndex: previousSelected,
+      cropAlign: savedCrop,
+    );
+    _pendingRemoved.add(entry);
     notifyListeners();
+    return entry;
+  }
+
+  /// Restores a photo previously removed with [removePhotoUndoable].
+  bool restoreRemovedPhoto(RemovedPhotoEntry entry) {
+    if (_disposed || entry._settled || !_pendingRemoved.remove(entry)) {
+      return false;
+    }
+    entry._settled = true;
+    final int insertAt = entry.index.clamp(0, photos.length).toInt();
+    photos.insert(insertAt, entry.photo);
+    if (entry.cropAlign != null) {
+      currentStyle.collage.cellCropAlign[entry.photo.path] = entry.cropAlign!;
+      for (final PhotoItem item in photos) {
+        item.style.collage.cellCropAlign[entry.photo.path] = entry.cropAlign!;
+      }
+    }
+    if (syncAll) {
+      entry.photo.style.copyFrom(currentStyle);
+    }
+    selectedIndex = entry.previousSelectedIndex.clamp(0, photos.length - 1).toInt();
+    if (!syncAll && selectedPhoto != null) {
+      currentStyle.copyFrom(selectedPhoto!.style);
+    }
+    if (entry.photo.hasStageImage) {
+      _touchStageLru(entry.photo);
+      _evictOverflowStageImages();
+    } else if (selectedPhoto == entry.photo) {
+      unawaited(_ensureStageImage(entry.photo));
+    }
+    notifyListeners();
+    return true;
+  }
+
+  /// Permanently disposes textures and deletes the managed file for [entry].
+  void finalizeRemovedPhoto(RemovedPhotoEntry entry) {
+    if (entry._settled) return;
+    entry._settled = true;
+    _pendingRemoved.remove(entry);
+    _store.deleteManagedFile(entry.photo);
+    entry.photo.dispose();
   }
 
   void clearPhotos() {
+    for (final RemovedPhotoEntry entry in _pendingRemoved.toList()) {
+      finalizeRemovedPhoto(entry);
+    }
     _stageLru.clear();
     _stageLoading.clear();
     currentStyle.collage.cellCropAlign.clear();
@@ -866,6 +967,7 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setCollageCellCropAlign(String photoPath, Offset align) {
+    final bool hadCustomBefore = currentStyle.collage.hasCustomCropAlign;
     final double dx = align.dx.clamp(-1.0, 1.0).toDouble();
     final double dy = align.dy.clamp(-1.0, 1.0).toDouble();
     final bool cleared = dx.abs() <= 0.001 && dy.abs() <= 0.001;
@@ -896,7 +998,12 @@ class GearLabController extends ChangeNotifier {
         }
       }
     }
-    notifyListeners();
+    stageRevision.value++;
+    if (hadCustomBefore != currentStyle.collage.hasCustomCropAlign) {
+      notifyListeners();
+    } else {
+      _scheduleSave();
+    }
   }
 
   void resetCollageCropAligns() {
@@ -950,7 +1057,7 @@ class GearLabController extends ChangeNotifier {
     busy = true;
     _exportCancelRequested = false;
     progress = const ExportProgress(total: 0);
-    notifyListeners();
+    _notifyTransient();
 
     try {
       final List<ExportJob> jobs = <ExportJob>[];
@@ -975,7 +1082,7 @@ class GearLabController extends ChangeNotifier {
             isCancelled: () => _exportCancelRequested,
             onProgress: (ExportProgress next) {
               progress = next;
-              notifyListeners();
+              _notifyTransient();
             },
           );
       _rememberExportedCameras(outcome.exportedCameras);
@@ -998,7 +1105,7 @@ class GearLabController extends ChangeNotifier {
       done: 0,
       total: isSlice ? currentStyle.collage.template.sliceCount : 1,
     );
-    notifyListeners();
+    _notifyTransient();
 
     try {
       return await _exporter.exportCollage(
@@ -1008,13 +1115,12 @@ class GearLabController extends ChangeNotifier {
         isCancelled: () => _exportCancelRequested,
         onProgress: (ExportProgress next) {
           progress = next;
-          notifyListeners();
         },
       );
     } finally {
       busy = false;
       _exportCancelRequested = false;
-      if (!_disposed) notifyListeners();
+      if (!_disposed) _notifyTransient();
     }
   }
 
@@ -1075,11 +1181,16 @@ class GearLabController extends ChangeNotifier {
     _disposed = true;
     _saveTimer?.cancel();
     _store.writeStateSync(_stateToJson());
+    for (final RemovedPhotoEntry entry in _pendingRemoved.toList()) {
+      finalizeRemovedPhoto(entry);
+    }
     _stageLru.clear();
     _stageLoading.clear();
     for (final PhotoItem photo in photos) {
       photo.dispose();
     }
+    exportProgress.dispose();
+    stageRevision.dispose();
     preferences.dispose();
     recentCameras.dispose();
     favoriteCameras.dispose();

@@ -923,7 +923,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutLocal.
   ///
   /// In zh, this message translates to:
-  /// **'全部处理都在本机完成，不联网、不上传。'**
+  /// **'照片处理全部在本机完成，不上传。'**
   String get aboutLocal;
 
   /// No description provided for @watermarkSectionText.
@@ -1591,6 +1591,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'社交切图'**
   String get stageFooterSlice;
+
+  /// No description provided for @undo.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销'**
+  String get undo;
+
+  /// No description provided for @photoRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除 {name}'**
+  String photoRemoved(Object name);
+
+  /// No description provided for @importFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入照片失败，请检查文件格式或访问权限。'**
+  String get importFailed;
+
+  /// No description provided for @exportErrorCreateFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法创建导出目录'**
+  String get exportErrorCreateFolder;
+
+  /// No description provided for @exportErrorGallerySave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存到系统相册失败'**
+  String get exportErrorGallerySave;
+
+  /// No description provided for @exportErrorInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有导出任务正在进行'**
+  String get exportErrorInProgress;
 }
 
 class _AppLocalizationsDelegate

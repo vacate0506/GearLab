@@ -62,7 +62,8 @@ class FakeAppPlatform implements AppPlatform {
   Future<bool> canWriteFolder(String path) async => true;
 
   @override
-  Future<List<String>> pickImagePaths() async => const <String>[];
+  Future<List<String>> pickImagePaths({String? dialogTitle}) async =>
+      const <String>[];
 
   @override
   Future<String?> pickExportFolder({

@@ -9,11 +9,13 @@ class _LibraryPane extends StatelessWidget {
     required this.controller,
     required this.onImport,
     required this.onClear,
+    required this.onRemovePhoto,
   });
 
   final GearLabController controller;
   final VoidCallback onImport;
   final VoidCallback onClear;
+  final ValueChanged<int> onRemovePhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +95,7 @@ class _LibraryPane extends StatelessWidget {
                         photo: photo,
                         orderNumber: orderPos >= 0 ? orderPos + 1 : null,
                         onToggle: () => controller.toggleCollagePhoto(index),
-                        onRemove: () => controller.removePhoto(index),
+                        onRemove: () => onRemovePhoto(index),
                       );
                     },
                   )
@@ -130,7 +132,7 @@ class _LibraryPane extends StatelessWidget {
                         ),
                         selected: index == controller.selectedIndex,
                         onTap: () => controller.selectPhoto(index),
-                        onRemove: () => controller.removePhoto(index),
+                        onRemove: () => onRemovePhoto(index),
                         removeTooltip: l10n.deletePhoto,
                       );
                     },
@@ -209,26 +211,34 @@ class _CollagePhotoRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 2),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onToggle,
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: active ? p.accent : p.raised,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: active ? p.accent : p.lineStrong,
-                    ),
-                  ),
-                  child: Text(
-                    active ? '$orderNumber' : '',
-                    style: GlType.numeric.copyWith(
-                      fontSize: 10.5,
-                      color: p.onAccent,
-                      fontWeight: FontWeight.w700,
+              Semantics(
+                button: true,
+                selected: active,
+                label: photo.name,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onToggle,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: active ? p.accent : p.raised,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: active ? p.accent : p.lineStrong,
+                        ),
+                      ),
+                      child: Text(
+                        active ? '$orderNumber' : '',
+                        style: GlType.numeric.copyWith(
+                          fontSize: 10.5,
+                          color: p.onAccent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -335,59 +345,89 @@ class _CollageFilmstripCard extends StatelessWidget {
                         fit: BoxFit.cover,
                       ),
                       Positioned(
-                        top: 5,
-                        left: 5,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onToggle,
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: active ? p.accent : p.raised,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: active ? p.accent : p.lineStrong,
-                                width: 1.5,
-                              ),
-                              boxShadow: const <BoxShadow>[
-                                BoxShadow(
-                                  color: Color(0x4D000000),
-                                  blurRadius: 4,
-                                  offset: Offset(0, 1),
+                        top: 0,
+                        left: 0,
+                        child: Semantics(
+                          button: true,
+                          selected: active,
+                          label: photo.name,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onToggle,
+                            child: SizedBox(
+                              width: 34,
+                              height: 34,
+                              child: Align(
+                                alignment: Alignment.topLeft,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 5, left: 5),
+                                  child: Container(
+                                    width: 22,
+                                    height: 22,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: active ? p.accent : p.raised,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: active ? p.accent : p.lineStrong,
+                                        width: 1.5,
+                                      ),
+                                      boxShadow: const <BoxShadow>[
+                                        BoxShadow(
+                                          color: Color(0x4D000000),
+                                          blurRadius: 4,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Text(
+                                      active ? '$orderNumber' : '',
+                                      style: GlType.numeric.copyWith(
+                                        fontSize: 10.5,
+                                        color: p.onAccent,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ],
-                            ),
-                            child: Text(
-                              active ? '$orderNumber' : '',
-                              style: GlType.numeric.copyWith(
-                                fontSize: 10.5,
-                                color: p.onAccent,
-                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                         ),
                       ),
                       Positioned(
-                        top: 5,
-                        right: 5,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onRemove,
-                          child: Container(
-                            width: 20,
-                            height: 20,
-                            alignment: Alignment.center,
-                            decoration: const BoxDecoration(
-                              color: Color(0x8C171411),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.close,
-                              size: 12,
-                              color: Colors.white,
+                        top: 0,
+                        right: 0,
+                        child: Semantics(
+                          button: true,
+                          label: AppLocalizations.of(context).deletePhoto,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onRemove,
+                            child: const SizedBox(
+                              width: 34,
+                              height: 34,
+                              child: Align(
+                                alignment: Alignment.topRight,
+                                child: Padding(
+                                  padding: EdgeInsets.only(top: 5, right: 5),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: Color(0x8C171411),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: Icon(
+                                        Icons.close,
+                                        size: 13,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -424,11 +464,13 @@ class _PhotoStripHeader extends StatelessWidget {
     required this.controller,
     required this.onImport,
     this.onClear,
+    this.onRemovePhoto,
   });
 
   final GearLabController controller;
   final VoidCallback onImport;
   final VoidCallback? onClear;
+  final ValueChanged<int>? onRemovePhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -458,7 +500,12 @@ class _PhotoStripHeader extends StatelessWidget {
                 switch (action) {
                   case _LibraryAction.removeCurrent:
                     if (controller.selectedPhoto != null) {
-                      controller.removePhoto(controller.selectedIndex);
+                      final ValueChanged<int>? remove = onRemovePhoto;
+                      if (remove != null) {
+                        remove(controller.selectedIndex);
+                      } else {
+                        controller.removePhoto(controller.selectedIndex);
+                      }
                     }
                   case _LibraryAction.clearAll:
                     onClear?.call();

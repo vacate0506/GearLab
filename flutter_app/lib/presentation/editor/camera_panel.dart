@@ -19,8 +19,7 @@ Future<void> showCameraPanel(
   BuildContext context,
   GearLabController controller,
 ) {
-  final bool compact =
-      context.isTouchPlatform || MediaQuery.sizeOf(context).width < 720;
+  final bool compact = MediaQuery.sizeOf(context).width < 720;
   if (compact) {
     return showModalBottomSheet<void>(
       context: context,
@@ -28,13 +27,19 @@ Future<void> showCameraPanel(
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) {
-        final double height = MediaQuery.sizeOf(sheetContext).height * 0.90;
-        return SizedBox(
-          height: height,
-          child: CameraPanel(
-            controller: controller,
-            autofocusSearch: false,
-            compactSheet: true,
+        final double screenHeight = MediaQuery.sizeOf(sheetContext).height;
+        final double keyboardInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
+        final double maxHeight =
+            (screenHeight - keyboardInset) * (keyboardInset > 0 ? 0.94 : 0.90);
+        return Padding(
+          padding: EdgeInsets.only(bottom: keyboardInset),
+          child: SizedBox(
+            height: maxHeight.clamp(220.0, screenHeight * 0.92),
+            child: CameraPanel(
+              controller: controller,
+              autofocusSearch: false,
+              compactSheet: true,
+            ),
           ),
         );
       },
@@ -44,7 +49,7 @@ Future<void> showCameraPanel(
     context: context,
     builder: (BuildContext context) => CameraPanel(
       controller: controller,
-      autofocusSearch: true,
+      autofocusSearch: !context.isTouchPlatform,
     ),
   );
 }
@@ -75,7 +80,9 @@ class _CameraPanelState extends State<CameraPanel> {
   final FocusNode _searchFocus = FocusNode();
   final ScrollController _scrollController = ScrollController();
 
-  // Desktop modal uses a single flat filter chip state.
+  // Desktop modal separates category (All / Digital / Film) from brand /
+  // personal bucket filters to avoid an unstructured 19-chip wall.
+  String _desktopCategory = '';
   String _filter = '';
 
   // Compact / Android sheet splits category (top segmented bar) and brand
@@ -103,9 +110,27 @@ class _CameraPanelState extends State<CameraPanel> {
     super.dispose();
   }
 
+  void _setDesktopCategory(String value) {
+    if (_desktopCategory == value) return;
+    setState(() {
+      _desktopCategory = value;
+      if (_filter.isNotEmpty &&
+          _filter != _recentKey &&
+          _filter != _favoriteKey) {
+        final bool exists = _categoryPool(
+          value,
+        ).any((CameraTemplate t) => t.brand == _filter);
+        if (!exists) _filter = '';
+      }
+    });
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+  }
+
   void _setFilter(String value) {
-    if (_filter == value) return;
-    setState(() => _filter = value);
+    final String next = _filter == value ? '' : value;
+    setState(() => _filter = next);
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
     }
@@ -174,9 +199,11 @@ class _CameraPanelState extends State<CameraPanel> {
     List<String> favorites,
     AppLocalizations l10n,
   ) {
+    final List<CameraTemplate> pool = _categoryPool(
+      _desktopCategory,
+    ).toList(growable: false);
     final Map<String, CameraTemplate> index = <String, CameraTemplate>{
-      for (final CameraTemplate template in CameraCatalog.all)
-        template.id: template,
+      for (final CameraTemplate template in pool) template.id: template,
     };
     Iterable<CameraTemplate> list;
     switch (_filter) {
@@ -186,18 +213,10 @@ class _CameraPanelState extends State<CameraPanel> {
         list = favorites
             .map((String id) => index[id])
             .whereType<CameraTemplate>();
-      case _digitalKey:
-        list = CameraCatalog.all.where(
-          (CameraTemplate template) => !template.isFilm,
-        );
-      case _filmKey:
-        list = CameraCatalog.all.where(
-          (CameraTemplate template) => template.isFilm,
-        );
       case '':
-        list = CameraCatalog.all;
+        list = pool;
       default:
-        list = CameraCatalog.all.where(
+        list = pool.where(
           (CameraTemplate template) => template.brand == _filter,
         );
     }
@@ -264,14 +283,17 @@ class _CameraPanelState extends State<CameraPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final bool useCompactRail =
-        widget.compactSheet ||
-        context.isTouchPlatform ||
-        MediaQuery.sizeOf(context).width < 720;
-    if (useCompactRail) {
+    if (widget.compactSheet) {
       return _buildCompactSheet(context);
     }
-    return _buildDesktopDialog(context);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        if (constraints.maxWidth < 720) {
+          return _buildCompactSheet(context);
+        }
+        return _buildDesktopDialog(context);
+      },
+    );
   }
 
   Widget _buildCompactSheet(BuildContext context) {
@@ -584,17 +606,33 @@ class _CameraPanelState extends State<CameraPanel> {
           final List<String> recent = widget.controller.recentCameras.value;
           final List<String> favorites =
               widget.controller.favoriteCameras.value;
+          final List<CameraTemplate> pool = _categoryPool(
+            _desktopCategory,
+          ).toList(growable: false);
+          final Set<String> poolIds = <String>{
+            for (final CameraTemplate item in pool) item.id,
+          };
+          final int favoriteCount = favorites
+              .where((String id) => poolIds.contains(id))
+              .length;
+          final int recentCount = recent
+              .where((String id) => poolIds.contains(id))
+              .length;
+          final List<String> availableBrands = _brands
+              .where(
+                (String brand) =>
+                    pool.any((CameraTemplate item) => item.brand == brand),
+              )
+              .toList(growable: false);
           final List<CameraTemplate> items = _desktopItems(
             recent,
             favorites,
             l10n,
           );
-          final bool groupedByBrand =
-              (_filter.isEmpty || _filter == _digitalKey) && _query.isEmpty;
+          final bool groupedByBrand = _filter.isEmpty && _query.isEmpty;
           final bool showCardBrand =
               _filter == _recentKey ||
               _filter == _favoriteKey ||
-              _filter == _filmKey ||
               _query.isNotEmpty;
 
           return Column(
@@ -608,41 +646,54 @@ class _CameraPanelState extends State<CameraPanel> {
                     setState(() => _query = value.trim()),
               ),
               const SizedBox(height: GlSpace.md),
-              Wrap(
-                spacing: GlSpace.xs + 2,
-                runSpacing: GlSpace.xs + 2,
+              Row(
                 children: <Widget>[
-                  _FilterChip(
-                    label: l10n.filterAll,
-                    selected: _filter.isEmpty,
-                    onTap: () => _setFilter(''),
+                  Expanded(
+                    child: GlSegmentedControl<String>(
+                      value: _desktopCategory,
+                      options: <GlSegmentedOption<String>>[
+                        GlSegmentedOption<String>(
+                          value: '',
+                          label: l10n.filterAll,
+                        ),
+                        GlSegmentedOption<String>(
+                          value: _digitalKey,
+                          label: l10n.cameraCategoryDigital,
+                        ),
+                        GlSegmentedOption<String>(
+                          value: _filmKey,
+                          label: l10n.cameraCategoryFilm,
+                        ),
+                      ],
+                      onChanged: _setDesktopCategory,
+                    ),
                   ),
-                  _FilterChip(
-                    label: l10n.cameraCategoryDigital,
-                    selected: _filter == _digitalKey,
-                    onTap: () => _setFilter(_digitalKey),
-                  ),
-                  _FilterChip(
-                    label: l10n.cameraCategoryFilm,
-                    icon: Icons.camera_roll_outlined,
-                    selected: _filter == _filmKey,
-                    onTap: () => _setFilter(_filmKey),
-                  ),
-                  if (favorites.isNotEmpty)
+                  if (favoriteCount > 0) ...<Widget>[
+                    const SizedBox(width: GlSpace.sm),
                     _FilterChip(
-                      label: '${l10n.filterFavorites} ${favorites.length}',
+                      label: '${l10n.filterFavorites} $favoriteCount',
                       icon: Icons.star_rounded,
                       selected: _filter == _favoriteKey,
                       onTap: () => _setFilter(_favoriteKey),
                     ),
-                  if (recent.isNotEmpty)
+                  ],
+                  if (recentCount > 0) ...<Widget>[
+                    const SizedBox(width: GlSpace.xs + 2),
                     _FilterChip(
-                      label: '${l10n.filterRecent} ${recent.length}',
+                      label: '${l10n.filterRecent} $recentCount',
                       icon: Icons.history,
                       selected: _filter == _recentKey,
                       onTap: () => _setFilter(_recentKey),
                     ),
-                  for (final String brand in _brands)
+                  ],
+                ],
+              ),
+              const SizedBox(height: GlSpace.sm),
+              Wrap(
+                spacing: GlSpace.xs + 2,
+                runSpacing: GlSpace.xs + 2,
+                children: <Widget>[
+                  for (final String brand in availableBrands)
                     _FilterChip(
                       label: brand,
                       selected: _filter == brand,
@@ -799,11 +850,15 @@ class _BrandRailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    return InkWell(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: GlDuration.fast,
-        constraints: const BoxConstraints(minHeight: 42),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: context.glDuration(GlDuration.fast),
+          constraints: BoxConstraints(minHeight: context.density.touch ? 48 : 42),
         decoration: BoxDecoration(
           color: selected ? p.surface : Colors.transparent,
           border: Border(
@@ -842,7 +897,8 @@ class _BrandRailItem extends StatelessWidget {
           ],
         ),
       ),
-    );
+    ),
+  );
   }
 }
 
@@ -916,45 +972,58 @@ class _FilterChipState extends State<_FilterChip> {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
+    final bool touch = context.density.touch;
     final Color border = widget.selected
         ? p.accent
         : (_hover ? p.lineStrong : p.line);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: GlDuration.fast,
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: widget.selected ? p.accentSoft : p.raised,
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: widget.onTap,
             borderRadius: BorderRadius.circular(GlRadius.pill),
-            border: Border.all(color: border),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (widget.icon != null) ...<Widget>[
-                Icon(
-                  widget.icon,
-                  size: 12,
-                  color: widget.selected ? p.accentText : p.ink3,
-                ),
-                const SizedBox(width: 4),
-              ],
-              Text(
-                widget.label,
-                style: GlType.caption.copyWith(
-                  color: widget.selected ? p.accentText : p.ink2,
-                  fontWeight: widget.selected
-                      ? FontWeight.w600
-                      : FontWeight.w500,
-                ),
+            child: AnimatedContainer(
+              duration: context.glDuration(GlDuration.fast),
+              constraints: BoxConstraints(minHeight: touch ? 36 : 26),
+              padding: EdgeInsets.symmetric(
+                horizontal: touch ? 12 : 10,
+                vertical: touch ? 6 : 3,
               ),
-            ],
+              decoration: BoxDecoration(
+                color: widget.selected ? p.accentSoft : p.raised,
+                borderRadius: BorderRadius.circular(GlRadius.pill),
+                border: Border.all(color: border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (widget.icon != null) ...<Widget>[
+                    Icon(
+                      widget.icon,
+                      size: 12,
+                      color: widget.selected ? p.accentText : p.ink3,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    widget.label,
+                    style: GlType.caption.copyWith(
+                      color: widget.selected ? p.accentText : p.ink2,
+                      fontWeight: widget.selected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1018,30 +1087,43 @@ class _PanelCardState extends State<_PanelCard> {
           opacity: showStar
               ? (widget.favorite || _hover ? 1.0 : 0.68)
               : 0.0,
-          duration: GlDuration.fast,
+          duration: context.glDuration(GlDuration.fast),
           child: IgnorePointer(
             ignoring: !showStar,
-            child: Tooltip(
-              message: widget.favoriteTooltip,
-              waitDuration: const Duration(milliseconds: 400),
-              child: GestureDetector(
-                onTap: widget.onToggleFavorite,
-                child: Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: p.raised.withValues(alpha: 0.94),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: widget.favorite ? p.accent : p.line,
+            child: Semantics(
+              button: true,
+              selected: widget.favorite,
+              label: widget.favoriteTooltip,
+              child: Tooltip(
+                message: widget.favoriteTooltip,
+                waitDuration: const Duration(milliseconds: 400),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onToggleFavorite,
+                  child: SizedBox(
+                    width: touch ? 36 : 24,
+                    height: touch ? 36 : 24,
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: Container(
+                        width: touch ? 24 : 20,
+                        height: touch ? 24 : 20,
+                        decoration: BoxDecoration(
+                          color: p.raised.withValues(alpha: 0.94),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: widget.favorite ? p.accent : p.line,
+                          ),
+                        ),
+                        child: Icon(
+                          widget.favorite
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          size: touch ? 15 : 13,
+                          color: widget.favorite ? p.accent : p.ink3,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Icon(
-                    widget.favorite
-                        ? Icons.star_rounded
-                        : Icons.star_border_rounded,
-                    size: 13,
-                    color: widget.favorite ? p.accent : p.ink3,
                   ),
                 ),
               ),

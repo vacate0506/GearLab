@@ -445,7 +445,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get preferencesNote => '偏好会保存到本机，并在下次启动时恢复。';
 
   @override
-  String get aboutLocal => '全部处理都在本机完成，不联网、不上传。';
+  String get aboutLocal => '照片处理全部在本机完成，不上传。';
 
   @override
   String get watermarkSectionText => '水印文字与 EXIF';
@@ -793,4 +793,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get stageFooterSlice => '社交切图';
+
+  @override
+  String get undo => '撤销';
+
+  @override
+  String photoRemoved(Object name) {
+    return '已移除 $name';
+  }
+
+  @override
+  String get importFailed => '导入照片失败，请检查文件格式或访问权限。';
+
+  @override
+  String get exportErrorCreateFolder => '无法创建导出目录';
+
+  @override
+  String get exportErrorGallerySave => '保存到系统相册失败';
+
+  @override
+  String get exportErrorInProgress => '已有导出任务正在进行';
 }

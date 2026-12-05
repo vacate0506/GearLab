@@ -137,7 +137,7 @@
   "importedCount": "{count} 张已导入",
   "importedCountOne": "1 张已导入",
   "preferencesNote": "偏好会保存到本机，并在下次启动时恢复。",
-  "aboutLocal": "全部处理都在本机完成，不联网、不上传。",
+  "aboutLocal": "照片处理全部在本机完成，不上传。",
   "watermarkSectionText": "水印文字与 EXIF",
   "watermarkSectionBackdrop": "背景与画幅",
   "watermarkSectionFrame": "照片框样式",
@@ -248,5 +248,11 @@
   "collageResetCrop": "复位构图",
   "collageBeforeHint": "左侧/上方（默认 Before）",
   "collageAfterHint": "右侧/下方（默认 After）",
-  "stageFooterSlice": "社交切图"
+  "stageFooterSlice": "社交切图",
+  "undo": "撤销",
+  "photoRemoved": "已移除 {name}",
+  "importFailed": "导入照片失败，请检查文件格式或访问权限。",
+  "exportErrorCreateFolder": "无法创建导出目录",
+  "exportErrorGallerySave": "保存到系统相册失败",
+  "exportErrorInProgress": "已有导出任务正在进行"
 }

@@ -8,9 +8,14 @@ import '../../design/tokens.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 class GlColorPickerDialog extends StatefulWidget {
-  const GlColorPickerDialog({super.key, required this.initial});
+  const GlColorPickerDialog({
+    super.key,
+    required this.initial,
+    this.title,
+  });
 
   final Color initial;
+  final String? title;
 
   @override
   State<GlColorPickerDialog> createState() => _GlColorPickerDialogState();
@@ -59,22 +64,37 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
     });
   }
 
-  void _onHexSubmitted(String value) {
+  Color? _parseHex(String value) {
     final String raw = value.replaceAll('#', '').trim();
-    if (raw.length != 6 && raw.length != 8) return;
+    if (raw.length != 6 && raw.length != 8) return null;
     final int? parsed = int.tryParse(raw, radix: 16);
-    if (parsed == null) return;
+    if (parsed == null) return null;
     final int argb = raw.length == 6 ? (0xFF000000 | parsed) : parsed;
-    _setColor(Color(argb));
-    _hexController.text = _hex(Color(argb));
+    return Color(argb);
   }
+
+  void _onHexChanged(String value) {
+    final Color? parsed = _parseHex(value);
+    if (parsed == null) return;
+    _setColor(parsed, syncHex: false);
+  }
+
+  void _onHexSubmitted(String value) {
+    final Color? parsed = _parseHex(value);
+    if (parsed == null) return;
+    _setColor(parsed);
+  }
+
+  Color _resolveDoneColor() => _parseHex(_hexController.text) ?? _color;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
+    final bool touch = context.density.touch;
+    final double sliderHitHeight = touch ? 44 : 24;
     return GlDialogFrame(
-      title: l10n.backgroundLabel,
+      title: widget.title ?? l10n.backgroundLabel,
       maxWidth: 390,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
@@ -85,7 +105,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
         GlButton(
           label: l10n.done,
           variant: GlButtonVariant.primary,
-          onPressed: () => Navigator.pop(context, _color),
+          onPressed: () => Navigator.pop(context, _resolveDoneColor()),
         ),
       ],
       child: Column(
@@ -104,33 +124,38 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
               },
             ),
           ),
-          const SizedBox(height: GlSpace.md),
+          SizedBox(height: touch ? GlSpace.xs : GlSpace.sm),
           _SliderField(
-            height: 14,
+            barHeight: 16,
+            hitHeight: sliderHitHeight,
+            semanticLabel: 'Hue',
+            semanticValue: '${_hsv.hue.round()}°',
             painter: _HuePainter(_hsv.hue),
             onChanged: (double value) {
               _setHsv(
                 HSVColor.fromAHSV(
                   1,
-                  value.clamp(0, 1),
+                  value.clamp(0.0, 1.0) * 360.0,
                   _hsv.saturation,
                   _hsv.value,
                 ),
               );
             },
           ),
-          const SizedBox(height: GlSpace.sm),
           _SliderField(
-            height: 14,
+            barHeight: 16,
+            hitHeight: sliderHitHeight,
+            semanticLabel: 'Opacity',
+            semanticValue: '${(_alpha * 100).round()}%',
             painter: _AlphaPainter(_hsv.withAlpha(1).toColor(), _alpha),
             onChanged: _setAlpha,
           ),
-          const SizedBox(height: GlSpace.lg),
+          const SizedBox(height: GlSpace.md),
           Row(
             children: <Widget>[
               Container(
                 width: 34,
-                height: 32,
+                height: context.density.controlHeight,
                 decoration: BoxDecoration(
                   color: _color,
                   borderRadius: BorderRadius.circular(GlRadius.sm),
@@ -143,6 +168,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
                   controller: _hexController,
                   hint: '#FFFFFF',
                   textInputAction: TextInputAction.done,
+                  onChanged: _onHexChanged,
                   onSubmitted: _onHexSubmitted,
                 ),
               ),
@@ -214,42 +240,61 @@ class _SaturationValueField extends StatelessWidget {
 
 class _SliderField extends StatelessWidget {
   const _SliderField({
-    required this.height,
+    required this.barHeight,
+    required this.hitHeight,
+    required this.semanticLabel,
+    required this.semanticValue,
     required this.painter,
     required this.onChanged,
   });
 
-  final double height;
+  final double barHeight;
+  final double hitHeight;
+  final String semanticLabel;
+  final String semanticValue;
   final CustomPainter painter;
   final ValueChanged<double> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    return SizedBox(
-      height: height,
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          return GestureDetector(
-            onPanDown: (DragDownDetails details) =>
-                onChanged((details.localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0)),
-            onPanUpdate: (DragUpdateDetails details) =>
-                onChanged((details.localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0)),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(GlRadius.pill),
-              child: CustomPaint(
-                painter: painter,
-                foregroundPainter: null,
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: p.line),
+    return Semantics(
+      slider: true,
+      label: semanticLabel,
+      value: semanticValue,
+      child: SizedBox(
+        height: hitHeight,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double width = math.max(1.0, constraints.maxWidth);
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanDown: (DragDownDetails details) =>
+                  onChanged((details.localPosition.dx / width).clamp(0.0, 1.0)),
+              onPanUpdate: (DragUpdateDetails details) =>
+                  onChanged((details.localPosition.dx / width).clamp(0.0, 1.0)),
+              child: Center(
+                child: SizedBox(
+                  height: barHeight,
+                  width: double.infinity,
+                  child: ClipRRect(
                     borderRadius: BorderRadius.circular(GlRadius.pill),
+                    child: CustomPaint(
+                      painter: painter,
+                      foregroundPainter: null,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: p.line),
+                          borderRadius: BorderRadius.circular(GlRadius.pill),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -329,7 +374,7 @@ class _HuePainter extends CustomPainter {
         ],
       ).createShader(rect);
     canvas.drawRect(rect, paint);
-    _drawHandle(canvas, size, hue);
+    _drawHandle(canvas, size, hue / 360.0);
   }
 
   @override

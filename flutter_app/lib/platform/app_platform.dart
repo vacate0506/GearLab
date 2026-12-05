@@ -16,7 +16,7 @@ abstract interface class AppPlatform {
   Future<String> appDataDirectory();
   Future<String> defaultExportFolder();
   Future<bool> canWriteFolder(String path);
-  Future<List<String>> pickImagePaths();
+  Future<List<String>> pickImagePaths({String? dialogTitle});
   Future<String?> pickExportFolder({
     String? initialDirectory,
     String? dialogTitle,

@@ -187,8 +187,8 @@ class _ThemeMenu extends StatelessWidget {
         ),
       ],
       child: SizedBox(
-        width: 32,
-        height: 32,
+        width: context.density.iconButtonSize,
+        height: context.density.iconButtonSize,
         child: Icon(
           dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
           size: 18,
@@ -233,8 +233,8 @@ class _LanguageMenu extends StatelessWidget {
         ),
       ],
       child: SizedBox(
-        width: 32,
-        height: 32,
+        width: context.density.iconButtonSize,
+        height: context.density.iconButtonSize,
         child: Icon(Icons.translate, size: 18, color: p.ink2),
       ),
     );
@@ -257,6 +257,7 @@ class _DesktopLayout extends StatelessWidget {
     required this.onExport,
     required this.onReset,
     required this.onClear,
+    required this.onRemovePhoto,
     required this.onPreferences,
   });
 
@@ -274,63 +275,79 @@ class _DesktopLayout extends StatelessWidget {
   final ValueChanged<ExportScope?> onExport;
   final VoidCallback onReset;
   final VoidCallback onClear;
+  final ValueChanged<int> onRemovePhoto;
   final VoidCallback onPreferences;
 
   @override
   Widget build(BuildContext context) {
-    final double width = MediaQuery.sizeOf(context).width;
-    final double libraryWidth = width >= 1440 ? GlSize.libraryLarge : GlSize.library;
-    final double inspectorWidth = width >= 1440
-        ? GlSize.inspectorLarge
-        : (medium ? GlSize.inspectorMedium : GlSize.inspector);
-    Widget inspector() => _InspectorPane(
-      controller: controller,
-      titleController: titleController,
-      subtitleController: subtitleController,
-      titleFocus: titleFocus,
-      subtitleFocus: subtitleFocus,
-      wmCustomController: wmCustomController,
-      wmCustomFocus: wmCustomFocus,
-      collageHeaderController: collageHeaderController,
-      collageHeaderFocus: collageHeaderFocus,
-      onReset: onReset,
-      onExport: onExport,
-      onPreferences: onPreferences,
-    );
-    if (medium) {
-      return Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              children: <Widget>[
-                _PhotoStripHeader(
-                  controller: controller,
-                  onImport: onImport,
-                  onClear: onClear,
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double width = constraints.maxWidth;
+        final double libraryWidth = width >= 1440
+            ? GlSize.libraryLarge
+            : GlSize.library;
+        final double inspectorWidth = width >= 1440
+            ? GlSize.inspectorLarge
+            : (medium ? GlSize.inspectorMedium : GlSize.inspector);
+        Widget inspector() => _InspectorPane(
+          controller: controller,
+          titleController: titleController,
+          subtitleController: subtitleController,
+          titleFocus: titleFocus,
+          subtitleFocus: subtitleFocus,
+          wmCustomController: wmCustomController,
+          wmCustomFocus: wmCustomFocus,
+          collageHeaderController: collageHeaderController,
+          collageHeaderFocus: collageHeaderFocus,
+          onReset: onReset,
+          onExport: onExport,
+          onPreferences: onPreferences,
+        );
+        if (medium) {
+          return Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  children: <Widget>[
+                    _PhotoStripHeader(
+                      controller: controller,
+                      onImport: onImport,
+                      onClear: onClear,
+                      onRemovePhoto: onRemovePhoto,
+                    ),
+                    _PhotoStrip(controller: controller),
+                    Expanded(
+                      child: _StagePane(
+                        controller: controller,
+                        onImport: onImport,
+                      ),
+                    ),
+                  ],
                 ),
-                _PhotoStrip(controller: controller),
-                Expanded(child: _StagePane(controller: controller)),
-              ],
+              ),
+              SizedBox(width: inspectorWidth, child: inspector()),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(
+              width: libraryWidth,
+              child: _LibraryPane(
+                controller: controller,
+                onImport: onImport,
+                onClear: onClear,
+                onRemovePhoto: onRemovePhoto,
+              ),
             ),
-          ),
-          SizedBox(width: inspectorWidth, child: inspector()),
-        ],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        SizedBox(
-          width: libraryWidth,
-          child: _LibraryPane(
-            controller: controller,
-            onImport: onImport,
-            onClear: onClear,
-          ),
-        ),
-        Expanded(child: _StagePane(controller: controller)),
-        SizedBox(width: inspectorWidth, child: inspector()),
-      ],
+            Expanded(
+              child: _StagePane(controller: controller, onImport: onImport),
+            ),
+            SizedBox(width: inspectorWidth, child: inspector()),
+          ],
+        );
+      },
     );
   }
 }

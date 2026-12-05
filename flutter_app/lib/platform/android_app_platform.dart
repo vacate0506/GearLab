@@ -77,10 +77,10 @@ class AndroidAppPlatform implements AppPlatform {
   }
 
   @override
-  Future<List<String>> pickImagePaths() async {
+  Future<List<String>> pickImagePaths({String? dialogTitle}) async {
     final List<PlatformFile> result = await FilePicker.pickFiles(
       type: FileType.image,
-      dialogTitle: 'Import photos',
+      dialogTitle: dialogTitle ?? 'Import photos',
     );
     return result
         .map((PlatformFile file) => file.path)

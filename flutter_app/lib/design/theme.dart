@@ -36,6 +36,10 @@ extension GlThemeContext on BuildContext {
   TextStyle glStyle(TextStyle base, {Color? color, FontWeight? weight}) =>
       base.copyWith(color: color ?? gl.ink, fontWeight: weight);
 
+  /// Respects OS Reduce Motion / disableAnimations accessibility settings.
+  Duration glDuration(Duration duration) =>
+      MediaQuery.disableAnimationsOf(this) ? Duration.zero : duration;
+
   bool get isCompactLayout => MediaQuery.sizeOf(this).width < 720;
 
   bool get isTouchPlatform =>
@@ -224,12 +228,14 @@ abstract final class GlTheme {
         Size(density.iconButtonSize, density.iconButtonSize),
       ),
       maximumSize: WidgetStatePropertyAll<Size>(
-        Size(density.iconButtonSize, density.iconButtonSize),
+        Size(density.tapTarget, density.tapTarget),
       ),
       shape: WidgetStatePropertyAll<OutlinedBorder>(
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(GlRadius.md)),
       ),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      tapTargetSize: density.touch
+          ? MaterialTapTargetSize.padded
+          : MaterialTapTargetSize.shrinkWrap,
     );
 
     OutlineInputBorder border(Color color, {double width = 1}) =>

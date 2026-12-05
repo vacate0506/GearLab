@@ -78,16 +78,34 @@ class _InspectorPaneState extends State<_InspectorPane> {
                 ),
                 const Spacer(),
                 if (mode != ComposeMode.collage) ...<Widget>[
-                  Text(
-                    l10n.syncAll,
-                    style: GlType.caption.copyWith(color: p.ink3),
-                  ),
-                  Transform.scale(
-                    scale: 0.78,
-                    child: Switch(
-                      value: widget.controller.syncAll,
-                      onChanged: widget.controller.setSyncAll,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  Semantics(
+                    toggled: widget.controller.syncAll,
+                    label: l10n.syncAll,
+                    child: InkWell(
+                      onTap: () =>
+                          widget.controller.setSyncAll(!widget.controller.syncAll),
+                      borderRadius: BorderRadius.circular(GlRadius.sm),
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Text(
+                              l10n.syncAll,
+                              style: GlType.caption.copyWith(color: p.ink3),
+                            ),
+                            Transform.scale(
+                              scale: 0.78,
+                              child: Switch(
+                                value: widget.controller.syncAll,
+                                onChanged: widget.controller.setSyncAll,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
