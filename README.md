@@ -12,7 +12,7 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows** �
 
 ## 三大创作模式一览
 
-- **机身排版（数码 + 胶片）**：内置 **49 款无损透明底机身模板**（41 款数码背部机身 + 8 款经典 35mm 胶片正面机身），生成上下严格 1:1 的「器材 + 成片」海报——数码机身自动把照片嵌进后背屏幕，胶片机身纯净呈现经典正面外观，下方完整保留原片不裁切、不拉伸。
+- **机身排版（数码 + 胶片）**：内置 **65 款无损透明底机身模板**（51 款数码背部机身 + 14 款经典胶片正面机身），生成上下严格 1:1 的「器材 + 成片」海报——数码机身自动把照片嵌进后背屏幕，胶片机身纯净呈现经典正面外观，下方完整保留原片不裁切、不拉伸。
 - **照片水印（印框 / EXIF）**：自动解析照片 EXIF（机身型号、镜头、焦距、光圈、快门、ISO、拍摄日期）并支持**逐项在线编辑与一键还原**，支持**居中 / 左右分栏**双排版、**精选字体**（系统 / 无衬线 / 衬线 / 等宽）、5 项字段独立开关与排序、毛玻璃模糊与纯色画廊印框、8 种画幅比例、圆角与阴影调节，横竖图均可优雅成片。
 - **多图拼图 & 社交切图**：内置 **9 套多图拼图模板**（九宫格、编号九宫格、四宫格、六宫格、电影三联、竖拼/横拼长图、左右/上下对比，支持自定义 Before/After 标识）与 **3 套单图社交切图模板**（九宫格切图 3×3、三联横切 1×3、四宫格切图 2×2，无缝导出多张独立 JPG），并支持**画布内单格构图拖拽微调与双击复位**。
 
@@ -94,9 +94,9 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows** �
 
 ## 核心功能详解
 
-### 机身排版模式（49 款模板）
-- **41 款数码背部机身**：覆盖 Ricoh（GR IV）、Fujifilm（X100VI / X-M5 / X-T5 / X-T50 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF）、Nikon（Z5II / Z5II C / Z6III / Z8 / Z9 / ZR / Z30 / Z50II / Zf / Zfc）、Sony（α7C II 黑/银 / ZV-E10 / α7 IV / α6700）、Lumix（S9 黑/银 / S5 / S5II / S1R2 / S1M2）、Canon（EOS 6D / R5 / R5 Mark II / R6 Mark III / R6 V / R8 / R8 Mark II）。
-- **8 款经典 35mm 胶片正面机身**：Canon AE-1、Contax T2、Nikon F3 HP、Leica M6、Nikon FM2、Olympus OM-1、Nikon FE、Nikon F80。
+### 机身排版模式（65 款模板）
+- **51 款数码背部机身**：覆盖 Ricoh（GR IV / GR IIIx）、Fujifilm（X100VI / X-M5 / X-T5 / X-T50 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF）、Nikon（Z5II / Z5II C / Z6III / Z8 / Z9 / ZR / Z30 / Z50II / Zf / Zfc）、Sony（α7C II 黑/银 / ZV-E10 / α7 IV / α7 V / α7R V / α6700）、Lumix（S9 黑/银 / S5 / S5II / S1R2 / S1M2）、Canon（EOS 6D / R5 / R5 Mark II / R5 C / R6 Mark II / R6 Mark III / R6 V / R8 / R8 Mark II / PowerShot V1 / PowerShot SX220 HS）、Leica（Q3）、Olympus（OM-D E-M5 Mark II）、OM System（OM-3）。
+- **14 款经典胶片正面机身**：Canon AE-1、Contax G1、Contax T2、Nikon F3 HP、Leica M6、Nikon FM2、Olympus OM-1、Olympus μ[mju:]-II、Nikon FE、Nikon F80、Pentax 17、Rollei 35AF、Hasselblad 500C/M、Minolta X-700。
 - **高效选机体验**：支持数码 / 胶片分类筛选、品牌分组、中英文模糊搜索、收藏与最近使用；Android 端采用「左品牌竖栏 + 右侧 2 列大图网格」底部抽屉，大拇指直达不截断。
 
 ### 照片水印模式
@@ -160,7 +160,7 @@ flutter build apk --release
 
 ```text
 GearLab/
-  flutter_app/          Flutter 双端源码、49 款相机模板（41 数码 + 8 胶片）、水印/拼图与测试
+  flutter_app/          Flutter 双端源码、65 款相机模板（51 数码 + 14 胶片）、水印/拼图与测试
   scripts/              一键打包脚本 (package.ps1)
   docs/examples/        双端界面截图、示例作品图与 48 款机身阵容图
   dist/                 构建产物（Windows ZIP、Android APK、SHA256SUMS.txt）

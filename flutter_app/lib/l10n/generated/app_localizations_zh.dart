@@ -125,6 +125,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraAliasRicoh => '理光';
 
   @override
+  String get cameraAliasOlympus => '奥林巴斯 奥巴 喵兔';
+
+  @override
+  String get cameraAliasOmSystem => '奥之心 奥林巴斯 奥巴 om olympus';
+
+  @override
+  String get cameraAliasContax => '康泰时';
+
+  @override
+  String get cameraAliasLeica => '徕卡';
+
+  @override
+  String get cameraAliasPentax => '宾得';
+
+  @override
+  String get cameraAliasRollei => '禄来 禄莱';
+
+  @override
+  String get cameraAliasHasselblad => '哈苏';
+
+  @override
+  String get cameraAliasMinolta => '美能达';
+
+  @override
   String get filterAll => '全部';
 
   @override

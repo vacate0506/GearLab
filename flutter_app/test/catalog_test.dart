@@ -10,16 +10,26 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('catalog contains digital back-view and film front-view templates', () {
     final ids = CameraCatalog.all.map((template) => template.id).toSet();
-    expect(CameraCatalog.all.length, 49);
+    expect(CameraCatalog.all.length, 65);
     expect(ids.length, CameraCatalog.all.length);
     expect(ids, isNot(contains('nikon-fe')));
     expect(ids, contains('ricoh-gr4'));
+    expect(ids, contains('ricoh-gr3x'));
     expect(ids, contains('canon-eos-6d'));
+    expect(ids, contains('canon-eos-r5c'));
+    expect(ids, contains('canon-eos-r6-mark-ii'));
+    expect(ids, contains('canon-powershot-v1'));
+    expect(ids, contains('canon-sx220'));
+    expect(ids, contains('leica-q3'));
+    expect(ids, contains('olympus-em5-ii'));
+    expect(ids, contains('om-system-om3'));
     expect(ids, contains('fujifilm-x-h2'));
     expect(ids, contains('nikon-z30'));
     expect(ids, contains('nikon-z5ii-c'));
     expect(ids, contains('nikon-z9'));
     expect(ids, contains('sony-zv-e10'));
+    expect(ids, contains('sony-a7-v'));
+    expect(ids, contains('sony-a7r-v'));
     expect(ids, contains('sony-a6700'));
     expect(ids, contains('lumix-s5'));
     expect(ids, contains('lumix-s5ii'));
@@ -27,6 +37,7 @@ void main() {
     expect(ids, contains('lumix-s1m2'));
     for (final String filmId in const <String>[
       'canon-ae1-film',
+      'contax-g1-film',
       'contax-t2-film',
       'nikon-f3-film',
       'leica-m6-film',
@@ -34,6 +45,11 @@ void main() {
       'olympus-om1-film',
       'nikon-fe-film',
       'nikon-f80-film',
+      'pentax-17-film',
+      'rollei-35af-film',
+      'olympus-mju-ii-film',
+      'hasselblad-500cm-film',
+      'minolta-x700-film',
     ]) {
       expect(ids, contains(filmId));
       final CameraTemplate film = CameraCatalog.find(filmId);
@@ -81,6 +97,16 @@ void main() {
       'lumix-s1r2',
       'lumix-s1m2',
       'nikon-z9',
+      'canon-eos-r5c',
+      'canon-eos-r6-mark-ii',
+      'canon-powershot-v1',
+      'canon-sx220',
+      'sony-a7-v',
+      'sony-a7r-v',
+      'ricoh-gr3x',
+      'leica-q3',
+      'olympus-em5-ii',
+      'om-system-om3',
     ]) {
       expect(CameraCatalog.find(id).screenInset, 0, reason: id);
     }
@@ -95,9 +121,25 @@ void main() {
     }
     for (final String id in const <String>[
       'ricoh-gr4',
+      'ricoh-gr3x',
       'lumix-s9-s',
       'sony-a6700',
+      'sony-a7-v',
+      'sony-a7r-v',
+      'leica-q3',
       'leica-m6-film',
+      'olympus-em5-ii',
+      'om-system-om3',
+      'canon-eos-r5c',
+      'canon-eos-r6-mark-ii',
+      'canon-powershot-v1',
+      'canon-sx220',
+      'contax-g1-film',
+      'pentax-17-film',
+      'rollei-35af-film',
+      'olympus-mju-ii-film',
+      'hasselblad-500cm-film',
+      'minolta-x700-film',
     ]) {
       final CameraTemplate tpl = CameraCatalog.find(id);
       final Uint8List bytes = await File(tpl.asset).readAsBytes();

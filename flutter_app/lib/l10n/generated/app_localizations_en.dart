@@ -127,6 +127,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraAliasRicoh => 'ricoh';
 
   @override
+  String get cameraAliasOlympus => 'olympus om stylus epic';
+
+  @override
+  String get cameraAliasOmSystem => 'om system olympus';
+
+  @override
+  String get cameraAliasContax => 'contax';
+
+  @override
+  String get cameraAliasLeica => 'leica';
+
+  @override
+  String get cameraAliasPentax => 'pentax';
+
+  @override
+  String get cameraAliasRollei => 'rollei mint';
+
+  @override
+  String get cameraAliasHasselblad => 'hasselblad';
+
+  @override
+  String get cameraAliasMinolta => 'minolta';
+
+  @override
   String get filterAll => 'All';
 
   @override

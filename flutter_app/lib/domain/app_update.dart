@@ -5,7 +5,7 @@ import 'dart:io';
 /// The default value should stay aligned with `flutter_app/pubspec.yaml`.
 const String kAppVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '1.1.4',
+  defaultValue: '1.1.5',
 );
 const String kGitHubRepoUrl = 'https://github.com/vacate0506/GearLab';
 const String kGitHubReleasesUrl =

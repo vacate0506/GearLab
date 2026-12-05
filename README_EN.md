@@ -12,7 +12,7 @@ If you enjoy GearLab, consider giving it a ⭐ **Star** on GitHub: https://githu
 
 ## Three Creation Modes at a Glance
 
-- **Camera Framing (Digital + Film)**: Built-in **49 lossless transparent camera body templates** (41 digital rear-view bodies + 8 classic 35mm film front-view bodies) that compose a crisp 1:1 top/bottom "Gear + Photo" poster — digital bodies automatically embed your photo into the rear LCD screen, film bodies showcase their iconic front silhouettes, and the bottom half preserves your full photo uncropped and unstretched.
+- **Camera Framing (Digital + Film)**: Built-in **65 lossless transparent camera body templates** (51 digital rear-view bodies + 14 classic film front-view bodies) that compose a crisp 1:1 top/bottom "Gear + Photo" poster — digital bodies automatically embed your photo into the rear LCD screen, film bodies showcase their iconic front silhouettes, and the bottom half preserves your full photo uncropped and unstretched.
 - **Photo Watermark (Gallery Frame / EXIF)**: Automatically extracts EXIF metadata (camera model, lens, focal length, aperture, shutter speed, ISO, shooting date) with **inline per-photo editing and one-tap restore**, **Centered / Split Bar** dual layouts, **curated typography** (System / Sans / Serif / Mono), 5 toggleable & reorderable fields, frosted-blur or solid gallery borders, 8 canvas aspect ratios, and corner radius & shadow controls for both landscape and portrait shots.
 - **Collage & Social Slicing**: Includes **9 multi-photo collage templates** (3×3 Grid, Numbered 9, 2×2 Grid, 2×3 Grid, Triptych, Vertical/Horizontal non-cropping strips, Side-by-side & Top/Bottom Before/After comparisons with customizable labels) plus **3 single-photo social slicing templates** (3×3 Slice, 1×3 Strip, 2×2 Slice exporting seamless individual JPG tiles), with **direct in-canvas drag-to-pan crop focus adjustment and double-tap reset**.
 
@@ -94,9 +94,9 @@ Grab the latest release from [GitHub Releases](https://github.com/vacate0506/Gea
 
 ## Feature Details
 
-### Camera Framing Mode (49 Templates)
-- **41 Digital Rear-View Bodies**: Ricoh (GR IV), Fujifilm (X100VI / X-M5 / X-T5 / X-T50 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF), Nikon (Z5II / Z5II C / Z6III / Z8 / Z9 / ZR / Z30 / Z50II / Zf / Zfc), Sony (α7C II Black/Silver / ZV-E10 / α7 IV / α6700), Lumix (S9 Black/Silver / S5 / S5II / S1R2 / S1M2), and Canon (EOS 6D / R5 / R5 Mark II / R6 Mark III / R6 V / R8 / R8 Mark II).
-- **8 Classic 35mm Film Front-View Bodies**: Canon AE-1, Contax T2, Nikon F3 HP, Leica M6, Nikon FM2, Olympus OM-1, Nikon FE, and Nikon F80.
+### Camera Framing Mode (65 Templates)
+- **51 Digital Rear-View Bodies**: Ricoh (GR IV / GR IIIx), Fujifilm (X100VI / X-M5 / X-T5 / X-T50 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF), Nikon (Z5II / Z5II C / Z6III / Z8 / Z9 / ZR / Z30 / Z50II / Zf / Zfc), Sony (α7C II Black/Silver / ZV-E10 / α7 IV / α7 V / α7R V / α6700), Lumix (S9 Black/Silver / S5 / S5II / S1R2 / S1M2), Canon (EOS 6D / R5 / R5 Mark II / R5 C / R6 Mark II / R6 Mark III / R6 V / R8 / R8 Mark II / PowerShot V1 / PowerShot SX220 HS), Leica (Q3), Olympus (OM-D E-M5 Mark II), and OM System (OM-3).
+- **14 Classic Film Front-View Bodies**: Canon AE-1, Contax G1, Contax T2, Nikon F3 HP, Leica M6, Nikon FM2, Olympus OM-1, Olympus μ[mju:]-II, Nikon FE, Nikon F80, Pentax 17, Rollei 35AF, Hasselblad 500C/M, and Minolta X-700.
 - **Fast Camera Discovery**: Digital / Film category tabs, brand grouping, bilingual fuzzy search (e.g. `a6700` / `α6700`), favorites, and recently exported bodies; Android uses a vertical brand rail + 2-column thumbnail grid bottom sheet for effortless one-handed browsing.
 
 ### Photo Watermark Mode
@@ -112,7 +112,7 @@ Grab the latest release from [GitHub Releases](https://github.com/vacate0506/Gea
 ### Fast Native Export & Low-Memory Stability
 - **Streaming Native JPG Encoding**: Supports `1440` (2K), `2160` (HD, default), and `4096` (4K) output widths with configurable JPG quality (default 90) and remembered export preferences.
   - Windows uses native WIC 64-row streaming encoding; Android uses native `Bitmap.compress` (libjpeg-turbo) 64-row streaming encoding to minimize peak memory and export time.
-- **On-Demand Decoding & Bounded LRU Texture Cache**: Both camera templates and high-res stage photos use lightweight thumbnails + bounded LRU full-resolution GPU decoding for instant cold start and low memory footprint; all 49 camera assets are packaged as 100% lossless transparent WebP for zero quality loss and compact downloads.
+- **On-Demand Decoding & Bounded LRU Texture Cache**: Both camera templates and high-res stage photos use lightweight thumbnails + bounded LRU full-resolution GPU decoding for instant cold start and low memory footprint; all 65 camera assets are packaged as 100% lossless transparent WebP for zero quality loss and compact downloads.
 - **Serial Queue + Cooperative Cancel**: Batch exports and multi-tile slices process strictly one file at a time with immediate GPU texture disposal, and can be cancelled cleanly mid-run while keeping completed outputs.
 - **In-App Update Check**: Preferences displays the running version, links directly to GitHub, and checks for new releases on demand.
 
@@ -160,7 +160,7 @@ flutter build apk --release
 
 ```text
 GearLab/
-  flutter_app/          Flutter source, 49 lossless camera templates (41 digital + 8 film), watermark/collage & tests
+  flutter_app/          Flutter source, 65 lossless camera templates (51 digital + 14 film), watermark/collage & tests
   scripts/              Release packaging script (package.ps1)
   docs/examples/        Desktop & Android UI screenshots, sample outputs, and camera lineup preview
   dist/                 Packaged artifacts (Windows ZIP, Android APK, SHA256SUMS.txt)

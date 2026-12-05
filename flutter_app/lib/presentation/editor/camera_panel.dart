@@ -159,6 +159,14 @@ class _CameraPanelState extends State<CameraPanel> {
     'SONY': l10n.cameraAliasSony,
     'LUMIX': l10n.cameraAliasLumix,
     'RICOH': l10n.cameraAliasRicoh,
+    'OLYMPUS': l10n.cameraAliasOlympus,
+    'OM SYSTEM': l10n.cameraAliasOmSystem,
+    'CONTAX': l10n.cameraAliasContax,
+    'LEICA': l10n.cameraAliasLeica,
+    'PENTAX': l10n.cameraAliasPentax,
+    'ROLLEI': l10n.cameraAliasRollei,
+    'HASSELBLAD': l10n.cameraAliasHasselblad,
+    'MINOLTA': l10n.cameraAliasMinolta,
   };
 
   List<CameraTemplate> _desktopItems(

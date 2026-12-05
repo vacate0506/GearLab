@@ -54,19 +54,31 @@ List<String> _tokenize(String raw) {
 String _normalize(String value) => value
     .toLowerCase()
     .replaceAll('α', 'a')
-    .replaceAll(RegExp(r'[\s\-_·/.,+*]'), '');
+    .replaceAll('μ', 'u')
+    .replaceAll(RegExp(r'[\s\-_·/.,+*:\[\]]'), '');
+
+String _romanToDigits(String value) => value
+    .replaceAll(RegExp(r'iii(?=$|\s|[^a-z]|x(?=$|\s))'), '3')
+    .replaceAll(RegExp(r'ii(?=$|\s|[^a-z])'), '2')
+    .replaceAll(RegExp(r'iv(?=$|\s|[^a-z])'), '4')
+    .replaceAll(RegExp(r'vi(?=$|\s|[^a-z])'), '6')
+    .replaceAll(RegExp(r'(?:^|(?<=\s))v(?=$|\s)'), '5');
 
 bool _matches(
   CameraTemplate template,
   List<String> tokens,
   Map<String, String> aliases,
 ) {
-  final String haystack = _normalize(
-    '${template.brand}${template.model}${aliases[template.brand] ?? ''}',
-  );
+  final String raw =
+      '${template.brand} ${template.model} ${aliases[template.brand] ?? ''}';
+  final String haystack = _normalize(raw);
+  final String digitHaystack = _normalize(_romanToDigits(raw.toLowerCase()));
   for (final String token in tokens) {
-    if (haystack.contains(token)) continue;
-    if (_isSubsequence(haystack, token)) continue;
+    if (haystack.contains(token) || digitHaystack.contains(token)) continue;
+    if (_isSubsequence(haystack, token) ||
+        _isSubsequence(digitHaystack, token)) {
+      continue;
+    }
     return false;
   }
   return true;

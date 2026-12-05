@@ -12,6 +12,14 @@ void main() {
     'SONY': '索尼',
     'LUMIX': '松下',
     'RICOH': '理光',
+    'OLYMPUS': '奥林巴斯 奥巴 喵兔',
+    'OM SYSTEM': '奥之心 奥林巴斯 奥巴 om olympus',
+    'CONTAX': '康泰时',
+    'LEICA': '徕卡',
+    'PENTAX': '宾得',
+    'ROLLEI': '禄来 禄莱',
+    'HASSELBLAD': '哈苏',
+    'MINOLTA': '美能达',
   };
 
   List<String> idsFor(String query) =>
@@ -36,6 +44,24 @@ void main() {
     expect(idsFor('a6700'), contains('sony-a6700'));
     expect(idsFor('α6700'), contains('sony-a6700'));
     expect(idsFor('索尼6700'), contains('sony-a6700'));
+    expect(idsFor('奥巴e5m2'), contains('olympus-em5-ii'));
+    expect(idsFor('佳能r5c'), contains('canon-eos-r5c'));
+    expect(idsFor('佳能r62'), contains('canon-eos-r6-mark-ii'));
+    expect(idsFor('佳能v1'), contains('canon-powershot-v1'));
+    expect(idsFor('佳能sx220'), contains('canon-sx220'));
+    expect(idsFor('索尼a7r5'), contains('sony-a7r-v'));
+    expect(idsFor('索尼a75'), contains('sony-a7-v'));
+    expect(idsFor('徕卡q3'), contains('leica-q3'));
+    expect(idsFor('理光gr3x'), contains('ricoh-gr3x'));
+    expect(idsFor('奥之心om3'), contains('om-system-om3'));
+    expect(idsFor('宾得17'), contains('pentax-17-film'));
+    expect(idsFor('禄来35af'), contains('rollei-35af-film'));
+    expect(idsFor('喵兔'), contains('olympus-mju-ii-film'));
+    expect(idsFor('mju2'), contains('olympus-mju-ii-film'));
+    expect(idsFor('哈苏500cm'), contains('hasselblad-500cm-film'));
+    expect(idsFor('美能达x700'), contains('minolta-x700-film'));
+    expect(idsFor('contax g1'), contains('contax-g1-film'));
+    expect(idsFor('康泰时g1'), contains('contax-g1-film'));
   });
 
   test('tokens may be split or reordered', () {
@@ -56,8 +82,9 @@ void main() {
 
   test('a query that matches nothing returns nothing', () {
     expect(idsFor('zzzz'), isEmpty);
-    expect(idsFor('hasselblad'), isEmpty);
-    expect(idsFor('leica'), contains('leica-m6-film'));
+    expect(idsFor('mamiya'), isEmpty);
+    expect(idsFor('hasselblad'), contains('hasselblad-500cm-film'));
+    expect(idsFor('leica'), containsAll(<String>['leica-q3', 'leica-m6-film']));
   });
 
   test('results keep catalog order and never duplicate', () {

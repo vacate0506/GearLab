@@ -320,6 +320,54 @@ abstract class AppLocalizations {
   /// **'理光'**
   String get cameraAliasRicoh;
 
+  /// No description provided for @cameraAliasOlympus.
+  ///
+  /// In zh, this message translates to:
+  /// **'奥林巴斯 奥巴 喵兔'**
+  String get cameraAliasOlympus;
+
+  /// No description provided for @cameraAliasOmSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'奥之心 奥林巴斯 奥巴 om olympus'**
+  String get cameraAliasOmSystem;
+
+  /// No description provided for @cameraAliasContax.
+  ///
+  /// In zh, this message translates to:
+  /// **'康泰时'**
+  String get cameraAliasContax;
+
+  /// No description provided for @cameraAliasLeica.
+  ///
+  /// In zh, this message translates to:
+  /// **'徕卡'**
+  String get cameraAliasLeica;
+
+  /// No description provided for @cameraAliasPentax.
+  ///
+  /// In zh, this message translates to:
+  /// **'宾得'**
+  String get cameraAliasPentax;
+
+  /// No description provided for @cameraAliasRollei.
+  ///
+  /// In zh, this message translates to:
+  /// **'禄来 禄莱'**
+  String get cameraAliasRollei;
+
+  /// No description provided for @cameraAliasHasselblad.
+  ///
+  /// In zh, this message translates to:
+  /// **'哈苏'**
+  String get cameraAliasHasselblad;
+
+  /// No description provided for @cameraAliasMinolta.
+  ///
+  /// In zh, this message translates to:
+  /// **'美能达'**
+  String get cameraAliasMinolta;
+
   /// No description provided for @filterAll.
   ///
   /// In zh, this message translates to:
