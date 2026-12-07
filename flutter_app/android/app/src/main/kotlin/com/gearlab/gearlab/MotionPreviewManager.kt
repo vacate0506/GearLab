@@ -28,7 +28,7 @@ class MotionPreviewManager(
   companion object {
     const val MAX_CONCURRENT_PLAYERS = 9
     private const val MAX_PREVIEW_DURATION_MS = 3500L
-    private const val FIRST_FRAME_BARRIER_MS = 800L
+    private const val FIRST_FRAME_BARRIER_MS = 1800L
     private const val MULTI_PREVIEW_MAX_BUFFER_EDGE = 540
   }
 
@@ -41,6 +41,7 @@ class MotionPreviewManager(
     val height: Int,
     val firstFrameReady: AtomicBoolean = AtomicBoolean(false),
     val primeSettled: AtomicBoolean = AtomicBoolean(false),
+    val failed: AtomicBoolean = AtomicBoolean(false),
   )
 
   private val mainHandler = Handler(Looper.getMainLooper())
@@ -154,6 +155,7 @@ class MotionPreviewManager(
           false
         }
         entry.player.setOnErrorListener { _, _, _ ->
+          entry.failed.set(true)
           if (entry.primeSettled.compareAndSet(false, true)) {
             primeLatch.countDown()
           }
@@ -162,13 +164,15 @@ class MotionPreviewManager(
         try {
           entry.player.start()
         } catch (_: Throwable) {
+          entry.failed.set(true)
           if (entry.primeSettled.compareAndSet(false, true)) {
             primeLatch.countDown()
           }
         }
       }
 
-      // Wait briefly until all SurfaceTextures have received their real first frame.
+      // Wait until all SurfaceTextures have received their real first frame
+      // (returns immediately once every decoder is primed).
       primeLatch.await(FIRST_FRAME_BARRIER_MS, TimeUnit.MILLISECONDS)
 
       if (generation.get() != sessionGen) {
@@ -179,11 +183,11 @@ class MotionPreviewManager(
         return@execute
       }
 
-      // Keep only entries whose first frame rendered (or all if barrier timed out on quirky ROM).
-      val readyEntries = preparedEntries.filter { it.firstFrameReady.get() }
-      val finalEntries = if (readyEntries.isNotEmpty()) readyEntries else preparedEntries
+      // Keep all healthy prepared entries (only drop players that actually errored),
+      // so cold-start decoders that slightly exceed the barrier still play cleanly.
+      val finalEntries = preparedEntries.filter { !it.failed.get() }
       for (e in preparedEntries) {
-        if (!finalEntries.contains(e)) {
+        if (e.failed.get()) {
           releaseOne(e.player, e.surface, e.textureEntry)
         }
       }
