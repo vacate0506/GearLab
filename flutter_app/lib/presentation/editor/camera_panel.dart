@@ -528,15 +528,20 @@ class _CameraPanelState extends State<CameraPanel> {
                   Divider(height: 1, thickness: 1, color: p.lineSoft),
                   // Split body: Left vertical brand rail + Right 2-column grid
                   Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        Container(
-                          width: 82,
-                          decoration: BoxDecoration(
-                            color: p.sunken,
-                            border: Border(right: BorderSide(color: p.lineSoft)),
-                          ),
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        left: MediaQuery.paddingOf(context).left,
+                        right: MediaQuery.paddingOf(context).right,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Container(
+                            width: 92,
+                            decoration: BoxDecoration(
+                              color: p.sunken,
+                              border: Border(right: BorderSide(color: p.lineSoft)),
+                            ),
                           child: ListView(
                             padding: EdgeInsets.only(
                               top: 4,
@@ -603,6 +608,7 @@ class _CameraPanelState extends State<CameraPanel> {
                                 ),
                         ),
                       ],
+                    ),
                     ),
                   ),
                 ],
@@ -890,6 +896,7 @@ class _BrandRailItem extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      onTap: onTap,
       excludeSemantics: true,
       label: label,
       child: Material(
@@ -991,7 +998,7 @@ class _BrandSectionHeader extends StatelessWidget {
   }
 }
 
-class _FilterChip extends StatefulWidget {
+class _FilterChip extends StatelessWidget {
   const _FilterChip({
     required this.label,
     required this.selected,
@@ -1005,72 +1012,14 @@ class _FilterChip extends StatefulWidget {
   final IconData? icon;
 
   @override
-  State<_FilterChip> createState() => _FilterChipState();
-}
-
-class _FilterChipState extends State<_FilterChip> {
-  bool _hover = false;
-
-  @override
   Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    final bool touch = context.density.touch;
-    final Color border = widget.selected
-        ? p.accent
-        : (_hover ? p.lineStrong : p.line);
-    return Semantics(
-      button: true,
-      selected: widget.selected,
-      label: widget.label,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: Material(
-          color: widget.selected ? p.accentSoft : p.raised,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(GlRadius.pill),
-            side: BorderSide(color: border),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            mouseCursor: SystemMouseCursors.click,
-            onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(GlRadius.pill),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: touch ? 48 : 26),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: touch ? 12 : 10,
-                  vertical: touch ? 8 : 3,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (widget.icon != null) ...<Widget>[
-                      Icon(
-                        widget.icon,
-                        size: 12,
-                        color: widget.selected ? p.accentText : p.ink3,
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    Text(
-                      widget.label,
-                      style: GlType.caption.copyWith(
-                        color: widget.selected ? p.accentText : p.ink2,
-                        fontWeight: widget.selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return GlCompactPill(
+      label: label,
+      selected: selected,
+      outlined: true,
+      icon: icon,
+      iconSize: 12,
+      onTap: onTap,
     );
   }
 }

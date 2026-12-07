@@ -171,7 +171,6 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
       field: field,
       settings: controller.currentStyle.watermark,
       exif: photo?.exif ?? PhotoExif.empty,
-      fallbackTemplate: controller.template,
     );
     _exifEditController.text = restored;
     _exifEditController.selection = TextSelection.collapsed(
@@ -187,7 +186,6 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
     final WatermarkSettings wm = controller.currentStyle.watermark;
     final PhotoItem? photo = controller.selectedPhoto;
     final PhotoExif exif = photo?.exif ?? PhotoExif.empty;
-    final CameraTemplate fallback = controller.template;
 
     final String? photoPath = photo?.path;
     if (photoPath != _lastPhotoPath) {
@@ -200,7 +198,6 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
             field: _editingField!,
             settings: wm,
             exif: exif,
-            fallbackTemplate: fallback,
           );
           _exifEditController.text = nextVal;
           _exifEditController.selection = TextSelection.collapsed(
@@ -261,7 +258,6 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
                   field: field,
                   settings: wm,
                   exif: exif,
-                  fallbackTemplate: fallback,
                 );
                 final String previewText = rawValue.isNotEmpty
                     ? rawValue
@@ -512,19 +508,21 @@ class _WatermarkFieldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        GlSpace.md,
-        GlSpace.sm,
-        GlSpace.sm,
-        GlSpace.sm,
-      ),
-      decoration: BoxDecoration(
-        color: enabled ? p.raised : p.sunken,
+    return Material(
+      color: enabled ? p.raised : p.sunken,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(GlRadius.sm),
-        border: Border.all(color: enabled ? p.line : p.lineSoft),
+        side: BorderSide(color: enabled ? p.line : p.lineSoft),
       ),
-      child: Column(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          GlSpace.md,
+          GlSpace.sm,
+          GlSpace.sm,
+          GlSpace.sm,
+        ),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(
@@ -674,10 +672,11 @@ class _WatermarkFieldRow extends StatelessWidget {
             ],
           ),
           if (editor != null) ...<Widget>[
-            const SizedBox(height: 6),
+            const SizedBox(height: GlSpace.sm),
             editor!,
           ],
         ],
+      ),
       ),
     );
   }
@@ -705,6 +704,7 @@ class _MiniIconButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
+      onTap: onPressed,
       excludeSemantics: true,
       label: tooltip,
       child: Tooltip(
@@ -754,7 +754,6 @@ class _WatermarkBackdropSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final GlPalette p = context.gl;
     final WatermarkSettings wm = controller.currentStyle.watermark;
     final bool isSolid = wm.bgStyle == WatermarkBgStyle.solid;
 
@@ -803,24 +802,12 @@ class _WatermarkBackdropSection extends StatelessWidget {
               value: wm.bgColor,
               size: 24,
               onChanged: controller.setWatermarkBgColor,
-            ),
-            const SizedBox(height: GlSpace.sm),
-            Row(
-              children: <Widget>[
-                GlIconButton(
-                  icon: Icons.colorize_outlined,
-                  tooltip: l10n.backgroundLabel,
-                  size: 16,
-                  onPressed: () => _pickColor(context),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    GlColorFormat.hex(wm.bgColor),
-                    style: GlType.numeric.copyWith(color: p.ink3),
-                  ),
-                ),
-              ],
+              trailing: GlIconButton(
+                icon: Icons.colorize_outlined,
+                tooltip: l10n.backgroundLabel,
+                size: 16,
+                onPressed: () => _pickColor(context),
+              ),
             ),
           ],
           const SizedBox(height: GlSpace.md),

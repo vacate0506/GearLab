@@ -24,7 +24,7 @@ Check these before adding new code under `flutter_app/lib/`:
 - **Design Tokens & Theme (`lib/design/`):**
   - `tokens.dart`: `GlPalette` (light/dark AA-verified), `GlType`, `GlSpace`, `GlRadius`, `GlDuration`, `GlCurve`, `GlSize`, `GlBreakpoint`, `GlBackdrops`.
   - `theme.dart`: `GlDensity` (pointer vs touch sizing), `GlThemeContext` (`context.gl`, `context.density`, `context.glDuration(...)`, `context.isCompactLayout`, `context.isTouchPlatform`).
-  - `components.dart`: `GlButton`, `GlIconButton`, `GlPane`, `GlPaneHeader`, `GlSection`, `GlField`, `GlTextField`, `GlSegmentedOption`, `GlSegmentedControl`, `GlSwitchRow`, `GlSliderRow`, `GlColorSwatches`, `GlChoicePill`, `GlColorHexBadge`, `GlColorFormat`, `GlChoiceTile`, `GlInfoRow`, `GlCameraCard`, `GlCameraFinishBadge`, `GlPhotoRow`, `GlPhotoStripCard`, `GlMotionBadge`, `GlEmptyState`, `GlActionBar`, `GlDialogFrame`, `GlCropMarks`.
+  - `components.dart`: `GlButton`, `GlIconButton`, `GlPane`, `GlPaneHeader`, `GlSection`, `GlField`, `GlTextField`, `GlSegmentedOption`, `GlSegmentedControl`, `GlSwitchRow`, `GlSliderRow`, `GlColorSwatches`, `GlChoicePill`, `GlCompactPill`, `GlColorHexBadge`, `GlColorFormat`, `GlChoiceTile`, `GlInfoRow`, `GlCameraCard`, `GlCameraFinishBadge`, `GlPhotoRow`, `GlPhotoStripCard`, `GlMotionBadge`, `GlEmptyState`, `GlActionBar`, `GlDialogFrame`, `GlCropMarks`.
 - **No private re-implementations:** Extend shared primitives (`GlChoicePill`, `GlColorSwatches`, `GlColorHexBadge`, `GlSwitchRow`, `GlIconButton`) instead of authoring one-off private pills, color dots, or switches.
 - **Zero-caller pruning at close:** Before closing any feature, confirm newly refactored helpers, tokens, ARB keys, and test doubles have zero dead leftovers.
 - **Platform Boundary (`lib/platform/`):**

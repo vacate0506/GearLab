@@ -404,4 +404,51 @@ class WindowsAppPlatform implements AppPlatform {
 
   @override
   void setMotionPreviewCompletedListener(VoidCallback? listener) {}
+
+  @override
+  void addMotionPreviewCompletedListener(VoidCallback listener) {}
+
+  @override
+  void removeMotionPreviewCompletedListener(VoidCallback listener) {}
+
+  @override
+  bool get supportsInAppGallery => false;
+
+  @override
+  Future<GalleryPermissionState> requestGalleryPermission({
+    bool forcePrompt = false,
+  }) async => GalleryPermissionState.denied;
+
+  @override
+  Future<List<GalleryAlbum>> listGalleryAlbums() async =>
+      const <GalleryAlbum>[];
+
+  @override
+  Future<List<GalleryAsset>> listGalleryAssets({
+    String? bucketId,
+    bool motionOnly = false,
+    bool descending = true,
+    int offset = 0,
+    int limit = 80,
+  }) async => const <GalleryAsset>[];
+
+  @override
+  Future<Uint8List?> loadGalleryThumbnail(
+    String assetId, {
+    int size = 256,
+  }) async => null;
+
+  @override
+  Future<Uint8List?> loadGalleryPreview(
+    String assetId, {
+    int maxEdge = 2048,
+  }) async => null;
+
+  @override
+  Future<String?> extractGalleryMotionVideo(String assetId) async => null;
+
+  @override
+  Future<List<String>> materializeGalleryAssets(
+    List<GalleryAsset> assets,
+  ) async => const <String>[];
 }

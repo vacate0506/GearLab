@@ -330,23 +330,20 @@ class _AndroidBottomSheet extends StatelessWidget {
         mode == ComposeMode.collage &&
         !controller.currentStyle.collage.template.isSlice;
     final EdgeInsets safe = MediaQuery.paddingOf(context);
-    return Container(
-      padding: EdgeInsets.only(left: safe.left, right: safe.right),
-      decoration: BoxDecoration(
-        color: p.surface,
+    return Material(
+      color: p.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(GlRadius.lg),
         ),
-        border: Border(top: BorderSide(color: p.lineStrong)),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: p.shadow,
-            blurRadius: 16,
-            offset: const Offset(0, -4),
-          ),
-        ],
+        side: BorderSide(color: p.lineStrong),
       ),
-      child: isMultiCollagePhotoSheet
+      elevation: 8,
+      shadowColor: p.shadow,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: EdgeInsets.only(left: safe.left, right: safe.right),
+        child: isMultiCollagePhotoSheet
           ? _AndroidCollageContactSheet(
               controller: controller,
               onImport: onImport,
@@ -376,7 +373,9 @@ class _AndroidBottomSheet extends StatelessWidget {
                         ),
                       ),
                       Container(
-                        constraints: const BoxConstraints(minHeight: 48),
+                        constraints: BoxConstraints(
+                          minHeight: context.density.tapTarget,
+                        ),
                         padding: const EdgeInsets.only(
                           left: GlSpace.md,
                           right: GlSpace.xs,
@@ -396,7 +395,7 @@ class _AndroidBottomSheet extends StatelessWidget {
                             ),
                             if (sheetIndex >= 0 && mode != ComposeMode.collage) ...<Widget>[
                               const SizedBox(width: GlSpace.sm),
-                              _SheetHeaderPill(
+                              GlCompactPill(
                                 label: l10n.syncAll,
                                 selected: controller.syncAll,
                                 toggled: true,
@@ -461,6 +460,7 @@ class _AndroidBottomSheet extends StatelessWidget {
                 ),
               ],
             ),
+      ),
     );
   }
 }
@@ -533,11 +533,23 @@ class _AndroidPhotoSheet extends StatelessWidget {
                     final CameraTemplate tpl = CameraCatalog.find(
                       photo.style.cameraId,
                     );
+                    final String modelLabel;
+                    if (photo.style.mode == ComposeMode.watermark) {
+                      final List<String> lines = resolveWatermarkTextLines(
+                        settings: photo.style.watermark,
+                        exif: photo.exif,
+                      );
+                      modelLabel = lines.isNotEmpty
+                          ? lines.first
+                          : l10n.stageFooterWatermark;
+                    } else {
+                      modelLabel = tpl.model;
+                    }
                     return GlPhotoRow(
                       index: index,
                       name: photo.name,
                       meta: l10n.photoMeta(
-                        tpl.model,
+                        modelLabel,
                         photo.sourceHeight,
                         photo.sourceWidth,
                       ),
@@ -663,7 +675,7 @@ class _AndroidCollageContactSheetState
                     ),
                     if (photos.isNotEmpty) ...<Widget>[
                       const SizedBox(width: GlSpace.xs),
-                      _SheetHeaderPill(
+                      GlCompactPill(
                         label: manageMode ? l10n.done : l10n.collageManage,
                         selected: manageMode,
                         toggled: true,
@@ -672,7 +684,7 @@ class _AndroidCollageContactSheetState
                     ],
                     const SizedBox(width: GlSpace.xs),
                     if (manageMode)
-                      _SheetHeaderPill(
+                      GlCompactPill(
                         label: l10n.clearPhotos,
                         outlined: true,
                         onTap: () {
@@ -681,7 +693,7 @@ class _AndroidCollageContactSheetState
                         },
                       )
                     else
-                      _SheetHeaderPill(
+                      GlCompactPill(
                         label: l10n.collageImportShort,
                         icon: Icons.add,
                         outlined: true,
@@ -725,7 +737,9 @@ class _AndroidCollageContactSheetState
               : LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
                     final double w = constraints.maxWidth;
-                    final int cols = w >= 680 ? 5 : (w >= 520 ? 4 : 3);
+                    final int cols = w >= GlBreakpoint.contactGrid5
+                        ? 5
+                        : (w >= GlBreakpoint.contactGrid4 ? 4 : 3);
                     return GridView.builder(
                       padding: const EdgeInsets.fromLTRB(
                         GlSpace.md,
@@ -827,9 +841,7 @@ class _ContactSheetTile extends StatelessWidget {
             color: p.sunken,
             borderRadius: BorderRadius.circular(GlRadius.md),
             border: Border.all(
-              color: dragHovered
-                  ? p.accent
-                  : (active ? p.ink : p.lineSoft),
+              color: dragHovered || active ? p.accent : p.lineSoft,
               width: dragHovered ? 2.0 : (active ? 1.5 : 1.0),
             ),
           ),
@@ -1011,108 +1023,6 @@ class _ContactSheetTile extends StatelessWidget {
   }
 }
 
-/// Sleek 30dp stadium pill tailored for mobile bottom-sheet headers, wrapped
-/// in a 48dp touch cushion so controls breathe vertically without sacrificing
-/// tap ergonomics.
-class _SheetHeaderPill extends StatelessWidget {
-  const _SheetHeaderPill({
-    required this.label,
-    required this.onTap,
-    this.selected = false,
-    this.toggled = false,
-    this.outlined = false,
-    this.showStatusDot = false,
-    this.icon,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final bool selected;
-  final bool toggled;
-  final bool outlined;
-  final bool showStatusDot;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    final GlDensity d = context.density;
-    final Color bg = selected
-        ? p.accentSoft
-        : (outlined ? p.raised : p.sunken);
-    final Color fg = selected
-        ? p.accentText
-        : (outlined ? p.ink : p.ink2);
-    final BorderSide side = selected
-        ? BorderSide(color: p.accent.withValues(alpha: 0.55))
-        : (outlined ? BorderSide(color: p.line) : BorderSide.none);
-
-    final Widget pill = Material(
-      color: bg,
-      shape: StadiumBorder(side: side),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 30),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: GlSpace.md,
-              vertical: GlSpace.xs,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (showStatusDot) ...<Widget>[
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: selected ? p.accent : p.lineStrong,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: GlSpace.xs),
-                ] else if (icon != null) ...<Widget>[
-                  Icon(icon, size: 14, color: fg),
-                  const SizedBox(width: GlSpace.xs),
-                ],
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GlType.caption.copyWith(
-                    color: fg,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return Semantics(
-      button: true,
-      toggled: toggled ? selected : null,
-      label: label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: d.tapTarget),
-          child: Center(widthFactor: 1.0, child: pill),
-        ),
-      ),
-    );
-  }
-}
-
 class _AndroidDock extends StatelessWidget {
   const _AndroidDock({
     required this.controller,
@@ -1181,13 +1091,14 @@ class _AndroidDock extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   selected: selected,
+                  onTap: () => onTapItem(item.index),
                   excludeSemantics: true,
                   label: semanticLabel,
                   child: InkWell(
                   mouseCursor: SystemMouseCursors.click,
                   onTap: () => onTapItem(item.index),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.symmetric(vertical: GlSpace.xs),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
@@ -1206,25 +1117,26 @@ class _AndroidDock extends StatelessWidget {
                                 top: -5,
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 1,
+                                    horizontal: GlSpace.xs,
+                                    vertical: GlSpace.xxs,
                                   ),
                                   decoration: BoxDecoration(
                                     color: selected ? p.accent : p.ink2,
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(GlRadius.md),
                                   ),
                                   child: Text(
                                     item.badge!,
                                     style: GlType.micro.copyWith(
                                       fontSize: 9,
                                       color: p.onAccent,
+                                      fontFeatures: const <FontFeature>[GlType.tabular],
                                     ),
                                   ),
                                 ),
                               ),
                           ],
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: GlSpace.xs),
                         Text(
                           item.label,
                           maxLines: 1,

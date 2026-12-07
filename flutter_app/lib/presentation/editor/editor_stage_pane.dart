@@ -213,15 +213,23 @@ class _StagePane extends StatelessWidget {
                       style: GlType.caption.copyWith(color: p.ink3),
                     ),
                   ),
-                  const SizedBox(width: GlSpace.md),
-                  Text(
-                    l10n.stageFooterFormat,
-                    style: GlType.numeric.copyWith(color: p.ink3),
+                  const SizedBox(width: GlSpace.sm),
+                  Flexible(
+                    child: Text(
+                      l10n.stageFooterFormat,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GlType.numeric.copyWith(color: p.ink3),
+                    ),
                   ),
-                  const SizedBox(width: GlSpace.md),
-                  Text(
-                    l10n.stageFooterWidth(controller.exportWidth),
-                    style: GlType.numeric.copyWith(color: p.ink3),
+                  const SizedBox(width: GlSpace.sm),
+                  Flexible(
+                    child: Text(
+                      l10n.stageFooterWidth(controller.exportWidth),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GlType.numeric.copyWith(color: p.ink3),
+                    ),
                   ),
                 ],
               ),
@@ -408,7 +416,6 @@ class _PosterStageState extends State<_PosterStage> {
         final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
           settings: style.watermark,
           exif: photo.exif,
-          fallbackTemplate: widget.controller.template,
         );
         watermarkProbe = WatermarkPlan.compute(
           outputWidth: 1000.0,
@@ -500,7 +507,6 @@ class _PosterStageState extends State<_PosterStage> {
                 ComposeMode.watermark => WatermarkPainter(
                   settings: style.watermark,
                   exif: photo.exif,
-                  fallbackTemplate: widget.controller.template,
                   photo: photo.image,
                   preblurredBackdrop: activeBlurredBackdrop,
                   fontFamily: defaultText.fontFamily,
@@ -843,75 +849,17 @@ class _StageMotionPreviewPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    final GlDensity d = context.density;
-    final bool touch = d.touch;
-    final Color bg = playing ? p.accent : p.raised;
-    final Color fg = playing ? p.onAccent : p.ink;
-    final Widget pill = Material(
-      color: bg,
-      shape: StadiumBorder(
-        side: BorderSide(color: playing ? p.accent : p.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: touch ? 32 : d.controlHeight,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: GlSpace.md,
-              vertical: GlSpace.xs,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Icon(
-                  playing
-                      ? Icons.stop_circle_outlined
-                      : Icons.motion_photos_on_rounded,
-                  size: 16,
-                  color: fg,
-                ),
-                const SizedBox(width: GlSpace.xs),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GlType.caption.copyWith(
-                      color: fg,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    final Widget interactive = !touch
-        ? pill
-        : GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: d.tapTarget),
-              child: Center(widthFactor: 1.0, child: pill),
-            ),
-          );
-    return Semantics(
-      button: true,
-      toggled: playing,
+    return GlCompactPill(
       label: label,
+      selected: playing,
+      toggled: true,
+      outlined: true,
+      solidAccent: true,
+      icon: playing
+          ? Icons.stop_circle_outlined
+          : Icons.motion_photos_on_rounded,
+      iconSize: 16,
       onTap: onTap,
-      excludeSemantics: true,
-      child: interactive,
     );
   }
 }
@@ -952,6 +900,8 @@ class _StageArrowState extends State<_StageArrow> {
         child: Semantics(
           button: true,
           enabled: shown,
+          onTap: shown ? widget.onPressed : null,
+          excludeSemantics: true,
           label: widget.tooltip,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,

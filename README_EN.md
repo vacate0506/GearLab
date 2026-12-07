@@ -36,7 +36,7 @@ If you enjoy GearLab, consider giving it a ⭐ **Star** on GitHub: https://githu
   <tr>
     <td width="33%" align="center"><img src="docs/examples/ui-android-camera.jpg" alt="Android Camera Mode UI" /><br /><sub><b>Camera Mode</b> (Landscape + Leica M6 Film)</sub></td>
     <td width="33%" align="center"><img src="docs/examples/ui-android-watermark.jpg" alt="Android Watermark Mode UI" /><br /><sub><b>Watermark Mode</b> (Portrait Blur + Backdrop Sheet)</sub></td>
-    <td width="33%" align="center"><img src="docs/examples/ui-android-collage.jpg" alt="Android Collage Mode UI" /><br /><sub><b>Collage Mode</b> (3×3 Grid + Horizontal Filmstrip)</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-android-collage.jpg" alt="Android Collage Mode UI" /><br /><sub><b>Collage Mode</b> (3×3 Grid + Contact Sheet Grid)</sub></td>
   </tr>
 </table>
 

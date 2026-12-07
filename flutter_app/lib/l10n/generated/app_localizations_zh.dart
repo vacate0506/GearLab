@@ -874,4 +874,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String collageStageLiveCount(Object count) {
     return '$count 实况';
   }
+
+  @override
+  String get galleryPickerAllPhotos => '全部照片';
+
+  @override
+  String get galleryPickerMotionOnly => '仅看实况';
+
+  @override
+  String get galleryPickerAddMore => '管理授权';
+
+  @override
+  String galleryPickerImportCount(Object count) {
+    return '导入 ($count)';
+  }
+
+  @override
+  String galleryPickerSelectedCount(Object count) {
+    return '已选 $count 张';
+  }
+
+  @override
+  String get galleryPickerEmpty => '当前相册暂无照片';
+
+  @override
+  String get galleryPickerEmptyMotion => '当前相册暂无实况照片';
+
+  @override
+  String get galleryPickerSelectAlbum => '选择相册';
+
+  @override
+  String get galleryPickerSortNewest => '最新';
+
+  @override
+  String get galleryPickerSortOldest => '最早';
+
+  @override
+  String galleryPickerLimitReached(Object count) {
+    return '最多一次导入 $count 张照片';
+  }
+
+  @override
+  String get galleryPickerEmptyHint => '轻点右上圆圈多选 · 点击图片预览';
+
+  @override
+  String get galleryPickerSelectPhoto => '选择照片';
+
+  @override
+  String get galleryPickerPreviewPhoto => '全屏预览';
 }

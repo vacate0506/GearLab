@@ -353,7 +353,8 @@ class GearLabController extends ChangeNotifier {
               : await extractPhotoExifAsync(rawBytes);
           final StyleSettings restoredStyle = syncAll
               ? currentStyle.clone()
-              : WorkspaceStore.styleFromJson(rawPhoto['style']);
+              : (WorkspaceStore.styleFromJson(rawPhoto['style'])
+                  ..mode = currentStyle.mode);
           MotionPhotoData? restoredMotion = WorkspaceStore.motionPhotoFromJson(
             rawPhoto['motionPhoto'],
           );
@@ -602,7 +603,7 @@ class GearLabController extends ChangeNotifier {
       _touchStageLru(added.first);
       _evictOverflowStageImages();
     }
-    if (!syncAll) currentStyle.copyFrom(selectedPhoto!.style);
+    if (!syncAll) _loadPhotoStylePreservingMode(selectedPhoto!);
     if (currentStyle.mode == ComposeMode.collage) {
       _prefetchCollageStageImages();
     }
@@ -610,12 +611,21 @@ class GearLabController extends ChangeNotifier {
     return added.length;
   }
 
+  /// Loads [photo]'s per-photo style without mutating the active top-level
+  /// workspace [ComposeMode] tab.
+  void _loadPhotoStylePreservingMode(PhotoItem photo) {
+    final ComposeMode activeMode = currentStyle.mode;
+    currentStyle.copyFrom(photo.style);
+    currentStyle.mode = activeMode;
+    photo.style.mode = activeMode;
+  }
+
   void selectPhoto(int index) {
     if (index < 0 || index >= photos.length) return;
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     selectedIndex = index;
     if (!syncAll) {
-      currentStyle.copyFrom(photos[index].style);
+      _loadPhotoStylePreservingMode(photos[index]);
       CameraCatalog.pin(currentStyle.cameraId);
       if (!CameraCatalog.images.containsKey(currentStyle.cameraId)) {
         unawaited(CameraCatalog.loadOne(currentStyle.cameraId));
@@ -669,7 +679,7 @@ class GearLabController extends ChangeNotifier {
       }
     }
     if (!syncAll && selectedPhoto != null) {
-      currentStyle.copyFrom(selectedPhoto!.style);
+      _loadPhotoStylePreservingMode(selectedPhoto!);
       CameraCatalog.pin(currentStyle.cameraId);
       if (!CameraCatalog.images.containsKey(currentStyle.cameraId)) {
         unawaited(CameraCatalog.loadOne(currentStyle.cameraId));
@@ -718,7 +728,7 @@ class GearLabController extends ChangeNotifier {
         .toInt();
     _collageManualSelection = entry.previousCollageManualSelection;
     if (!syncAll && selectedPhoto != null) {
-      currentStyle.copyFrom(selectedPhoto!.style);
+      _loadPhotoStylePreservingMode(selectedPhoto!);
     }
     if (entry.photo.hasStageImage) {
       _touchStageLru(entry.photo);
@@ -842,6 +852,9 @@ class GearLabController extends ChangeNotifier {
     if (currentStyle.mode == value) return;
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     currentStyle.mode = value;
+    for (final PhotoItem photo in photos) {
+      photo.style.mode = value;
+    }
     if (value == ComposeMode.collage) {
       _prefetchCollageStageImages();
       unawaited(_ensureCollageMotionExtracted());
@@ -1415,13 +1428,16 @@ class GearLabController extends ChangeNotifier {
       }
       motionPreview.value = session;
     } finally {
-      _startingMotionPreview = false;
+      if (seq == _motionPreviewSeq) {
+        _startingMotionPreview = false;
+      }
     }
   }
 
   Future<void> stopMotionPreview() async {
     final bool hadActive = isMotionPreviewPlaying || _startingMotionPreview;
     _motionPreviewSeq++;
+    _startingMotionPreview = false;
     if (!hadActive) return;
     if (isMotionPreviewPlaying) {
       motionPreview.value = const MotionPreviewSession();

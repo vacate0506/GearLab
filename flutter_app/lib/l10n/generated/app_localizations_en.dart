@@ -893,4 +893,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String collageStageLiveCount(Object count) {
     return '$count Live';
   }
+
+  @override
+  String get galleryPickerAllPhotos => 'All Photos';
+
+  @override
+  String get galleryPickerMotionOnly => 'Live only';
+
+  @override
+  String get galleryPickerAddMore => 'Add more';
+
+  @override
+  String galleryPickerImportCount(Object count) {
+    return 'Import ($count)';
+  }
+
+  @override
+  String galleryPickerSelectedCount(Object count) {
+    return '$count selected';
+  }
+
+  @override
+  String get galleryPickerEmpty => 'No photos in this album';
+
+  @override
+  String get galleryPickerEmptyMotion => 'No motion photos in this album';
+
+  @override
+  String get galleryPickerSelectAlbum => 'Select album';
+
+  @override
+  String get galleryPickerSortNewest => 'Newest';
+
+  @override
+  String get galleryPickerSortOldest => 'Oldest';
+
+  @override
+  String galleryPickerLimitReached(Object count) {
+    return 'Select up to $count photos at once';
+  }
+
+  @override
+  String get galleryPickerEmptyHint =>
+      'Tap circle to select · Tap photo to preview';
+
+  @override
+  String get galleryPickerSelectPhoto => 'Select photo';
+
+  @override
+  String get galleryPickerPreviewPhoto => 'Preview photo';
 }

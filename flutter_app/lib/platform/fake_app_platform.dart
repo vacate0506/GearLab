@@ -218,9 +218,16 @@ class FakeAppPlatform implements AppPlatform {
   }
 
   VoidCallback? _motionPreviewCompletedListener;
+  final List<VoidCallback> _extraMotionPreviewCompletedListeners =
+      <VoidCallback>[];
 
   void simulateMotionPreviewCompleted() {
     _motionPreviewCompletedListener?.call();
+    for (final VoidCallback cb in List<VoidCallback>.of(
+      _extraMotionPreviewCompletedListeners,
+    )) {
+      cb();
+    }
   }
 
   @override
@@ -232,4 +239,80 @@ class FakeAppPlatform implements AppPlatform {
   void setMotionPreviewCompletedListener(VoidCallback? listener) {
     _motionPreviewCompletedListener = listener;
   }
+
+  @override
+  void addMotionPreviewCompletedListener(VoidCallback listener) {
+    if (!_extraMotionPreviewCompletedListeners.contains(listener)) {
+      _extraMotionPreviewCompletedListeners.add(listener);
+    }
+  }
+
+  @override
+  void removeMotionPreviewCompletedListener(VoidCallback listener) {
+    _extraMotionPreviewCompletedListeners.remove(listener);
+  }
+
+  bool inAppGalleryEnabled = false;
+  GalleryPermissionState galleryPermission = GalleryPermissionState.granted;
+  List<GalleryAlbum> galleryAlbums = const <GalleryAlbum>[];
+  List<GalleryAsset> galleryAssets = const <GalleryAsset>[];
+  Map<String, Uint8List> galleryThumbnails = const <String, Uint8List>{};
+  List<String> materializedGalleryPaths = const <String>[];
+
+  @override
+  bool get supportsInAppGallery => inAppGalleryEnabled;
+
+  @override
+  Future<GalleryPermissionState> requestGalleryPermission({
+    bool forcePrompt = false,
+  }) async => galleryPermission;
+
+  @override
+  Future<List<GalleryAlbum>> listGalleryAlbums() async => galleryAlbums;
+
+  Map<String, Uint8List> galleryPreviews = const <String, Uint8List>{};
+
+  @override
+  Future<List<GalleryAsset>> listGalleryAssets({
+    String? bucketId,
+    bool motionOnly = false,
+    bool descending = true,
+    int offset = 0,
+    int limit = 80,
+  }) async {
+    List<GalleryAsset> source = motionOnly
+        ? galleryAssets
+              .where((GalleryAsset a) => a.isMotionPhoto)
+              .toList(growable: true)
+        : List<GalleryAsset>.from(galleryAssets);
+    if (!descending) {
+      source = source.reversed.toList(growable: false);
+    }
+    if (offset >= source.length) return const <GalleryAsset>[];
+    final int end = (offset + limit).clamp(0, source.length);
+    return source.sublist(offset, end);
+  }
+
+  @override
+  Future<Uint8List?> loadGalleryThumbnail(
+    String assetId, {
+    int size = 256,
+  }) async => galleryThumbnails[assetId];
+
+  Map<String, String> galleryMotionVideos = const <String, String>{};
+
+  @override
+  Future<Uint8List?> loadGalleryPreview(
+    String assetId, {
+    int maxEdge = 2048,
+  }) async => galleryPreviews[assetId] ?? galleryThumbnails[assetId];
+
+  @override
+  Future<String?> extractGalleryMotionVideo(String assetId) async =>
+      galleryMotionVideos[assetId];
+
+  @override
+  Future<List<String>> materializeGalleryAssets(
+    List<GalleryAsset> assets,
+  ) async => materializedGalleryPaths;
 }

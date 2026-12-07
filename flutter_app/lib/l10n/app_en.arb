@@ -273,5 +273,19 @@
   "collageManage": "Manage",
   "collageDirectHint": "Tap to include or exclude · Long-press to reorder",
   "collageManageHint": "Tap × to remove photos from library",
-  "collageStageLiveCount": "{count} Live"
+  "collageStageLiveCount": "{count} Live",
+  "galleryPickerAllPhotos": "All Photos",
+  "galleryPickerMotionOnly": "Live only",
+  "galleryPickerAddMore": "Add more",
+  "galleryPickerImportCount": "Import ({count})",
+  "galleryPickerSelectedCount": "{count} selected",
+  "galleryPickerEmpty": "No photos in this album",
+  "galleryPickerEmptyMotion": "No motion photos in this album",
+  "galleryPickerSelectAlbum": "Select album",
+  "galleryPickerSortNewest": "Newest",
+  "galleryPickerSortOldest": "Oldest",
+  "galleryPickerLimitReached": "Select up to {count} photos at once",
+  "galleryPickerEmptyHint": "Tap circle to select · Tap photo to preview",
+  "galleryPickerSelectPhoto": "Select photo",
+  "galleryPickerPreviewPhoto": "Preview photo"
 }

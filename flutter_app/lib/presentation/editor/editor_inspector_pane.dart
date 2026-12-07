@@ -56,12 +56,13 @@ class _InspectorPaneState extends State<_InspectorPane> {
     _lastMode = mode;
     final bool hasScreen = widget.controller.template.hasScreen;
     final bool touch = context.density.touch;
-    return Container(
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border(left: BorderSide(color: p.line)),
-      ),
-      child: Column(
+    return Material(
+      color: p.surface,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: p.line)),
+        ),
+        child: Column(
         children: <Widget>[
           Container(
             constraints: BoxConstraints(minHeight: touch ? 48 : 44),
@@ -96,6 +97,9 @@ class _InspectorPaneState extends State<_InspectorPane> {
                   else
                     Semantics(
                       toggled: widget.controller.syncAll,
+                      onTap: () => widget.controller.setSyncAll(
+                        !widget.controller.syncAll,
+                      ),
                       excludeSemantics: true,
                       label: l10n.syncAll,
                       child: InkWell(
@@ -255,6 +259,7 @@ class _InspectorPaneState extends State<_InspectorPane> {
             onExport: widget.onExport,
           ),
         ],
+      ),
       ),
     );
   }

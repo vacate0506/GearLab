@@ -16,6 +16,7 @@ import '../../domain/poster_renderer.dart';
 import '../../domain/watermark_renderer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../platform/app_platform.dart';
+import 'android_gallery_picker.dart';
 import 'camera_panel.dart';
 import 'collage_sections.dart';
 import 'color_picker_dialog.dart';
@@ -144,9 +145,22 @@ class _EditorPageState extends State<EditorPage> {
     if (controller.busy) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
     try {
-      final int count = await controller.pickImages(
-        dialogTitle: l10n.importPhotos,
-      );
+      int count = 0;
+      if (controller.platform.supportsInAppGallery) {
+        final List<String>? picked = await AndroidGalleryPicker.pick(
+          context,
+          platform: controller.platform,
+        );
+        if (!mounted) return;
+        if (picked != null) {
+          count = picked.isEmpty ? 0 : await controller.addPaths(picked);
+        } else {
+          // Permission denied: gracefully fall back to system picker.
+          count = await controller.pickImages(dialogTitle: l10n.importPhotos);
+        }
+      } else {
+        count = await controller.pickImages(dialogTitle: l10n.importPhotos);
+      }
       if (!mounted || count <= 0) return;
       _announce(
         count == 1
@@ -212,10 +226,33 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
+  EdgeInsets? _compactSnackMargin() {
+    if (!context.isCompactLayout) return null;
+    final double bottomInset = MediaQuery.paddingOf(context).bottom;
+    return EdgeInsets.fromLTRB(
+      GlSpace.md,
+      0,
+      GlSpace.md,
+      64 + bottomInset,
+    );
+  }
+
   void _announce(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 2200),
+          dismissDirection: DismissDirection.horizontal,
+          margin: _compactSnackMargin(),
+          content: Text(
+            message,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
   }
 
   void _selectRelative(int delta) {
@@ -241,8 +278,6 @@ class _EditorPageState extends State<EditorPage> {
     if (entry == null || !mounted) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final bool compact = context.isCompactLayout;
-    final double bottomInset = MediaQuery.paddingOf(context).bottom;
     messenger.hideCurrentSnackBar();
     final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> snack =
         messenger.showSnackBar(
@@ -250,14 +285,7 @@ class _EditorPageState extends State<EditorPage> {
             persist: false,
             duration: const Duration(milliseconds: 2200),
             dismissDirection: DismissDirection.horizontal,
-            margin: compact
-                ? EdgeInsets.fromLTRB(
-                    GlSpace.md,
-                    0,
-                    GlSpace.md,
-                    64 + bottomInset,
-                  )
-                : null,
+            margin: _compactSnackMargin(),
             content: Text(
               l10n.photoRemoved(entry.photo.name),
               maxLines: 1,
@@ -468,7 +496,6 @@ class _ConfirmDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context, true),
         ),
       ],
-      child: const SizedBox.shrink(),
     );
   }
 }

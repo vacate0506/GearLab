@@ -1,12 +1,16 @@
 package com.gearlab.gearlab
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,13 +24,16 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
   companion object {
     private const val REQ_PICK_IMAGES = 4109
+    private const val REQ_GALLERY_PERMISSION = 4110
   }
 
   private val encodeExecutor = Executors.newSingleThreadExecutor()
   private val motionExecutor = Executors.newSingleThreadExecutor()
+  private val galleryExecutor = Executors.newFixedThreadPool(3)
   private var platformChannel: MethodChannel? = null
   private var previewManager: MotionPreviewManager? = null
   private var pendingPickResult: MethodChannel.Result? = null
+  private var pendingGalleryPermResult: MethodChannel.Result? = null
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
@@ -47,6 +54,13 @@ class MainActivity : FlutterActivity() {
           "openUrl" -> handleOpenUrl(call.arguments as? String, result)
           "encodeJpgFromRawFile" -> handleEncodeJpg(call, result)
           "pickImagePaths" -> handlePickImagePaths(result)
+          "requestGalleryPermission" -> handleRequestGalleryPermission(call, result)
+          "listGalleryAlbums" -> handleListGalleryAlbums(result)
+          "listGalleryAssets" -> handleListGalleryAssets(call, result)
+          "loadGalleryThumbnail" -> handleLoadGalleryThumbnail(call, result)
+          "loadGalleryPreview" -> handleLoadGalleryPreview(call, result)
+          "extractGalleryMotionVideo" -> handleExtractGalleryMotionVideo(call, result)
+          "copyGalleryAssets" -> handleCopyGalleryAssets(call, result)
           "extractMotionPhoto" -> handleExtractMotionPhoto(call, result)
           "composeCollageMotionPhoto" -> handleComposeCollageMotion(call, result)
           "composeSliceMotionPhoto" -> handleComposeSliceMotion(call, result)
@@ -109,6 +123,241 @@ class MainActivity : FlutterActivity() {
     }
   }
 
+  private fun currentGalleryPermissionState(): String {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val full = ContextCompat.checkSelfPermission(
+        this,
+        Manifest.permission.READ_MEDIA_IMAGES,
+      ) == PackageManager.PERMISSION_GRANTED
+      if (full) return "granted"
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val selected = ContextCompat.checkSelfPermission(
+          this,
+          Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (selected) return "limited"
+      }
+      return "denied"
+    }
+    val legacy = ContextCompat.checkSelfPermission(
+      this,
+      Manifest.permission.READ_EXTERNAL_STORAGE,
+    ) == PackageManager.PERMISSION_GRANTED
+    return if (legacy) "granted" else "denied"
+  }
+
+  private fun handleRequestGalleryPermission(
+    call: io.flutter.plugin.common.MethodCall,
+    result: MethodChannel.Result,
+  ) {
+    val forcePrompt = call.argument<Boolean>("forcePrompt") ?: false
+    val state = currentGalleryPermissionState()
+    if (!forcePrompt && (state == "granted" || state == "limited")) {
+      result.success(state)
+      return
+    }
+    if (pendingGalleryPermResult != null) {
+      result.success(state)
+      return
+    }
+    val perms = when {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+      )
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+      )
+      else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+    pendingGalleryPermResult = result
+    ActivityCompat.requestPermissions(this, perms, REQ_GALLERY_PERMISSION)
+  }
+
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray,
+  ) {
+    if (requestCode == REQ_GALLERY_PERMISSION) {
+      val callback = pendingGalleryPermResult
+      pendingGalleryPermResult = null
+      callback?.success(currentGalleryPermissionState())
+      return
+    }
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+  }
+
+  private fun handleListGalleryAlbums(result: MethodChannel.Result) {
+    if (galleryExecutor.isShutdown) {
+      result.success(emptyList<Map<String, Any>>())
+      return
+    }
+    galleryExecutor.execute {
+      val albums = try {
+        AndroidGalleryStore.listAlbums(contentResolver)
+      } catch (_: Throwable) {
+        emptyList()
+      }
+      runOnUiThread {
+        try {
+          result.success(albums)
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
+  private fun handleListGalleryAssets(
+    call: io.flutter.plugin.common.MethodCall,
+    result: MethodChannel.Result,
+  ) {
+    if (galleryExecutor.isShutdown) {
+      result.success(emptyList<Map<String, Any>>())
+      return
+    }
+    val bucketId = call.argument<String>("bucketId")
+    val offset = call.argument<Int>("offset") ?: 0
+    val limit = call.argument<Int>("limit") ?: 80
+    val motionOnly = call.argument<Boolean>("motionOnly") ?: false
+    val descending = call.argument<Boolean>("descending") ?: true
+    galleryExecutor.execute {
+      val assets = try {
+        AndroidGalleryStore.listAssets(
+          contentResolver,
+          bucketId,
+          offset,
+          limit,
+          motionOnly,
+          descending,
+        )
+      } catch (_: Throwable) {
+        emptyList()
+      }
+      runOnUiThread {
+        try {
+          result.success(assets)
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
+  private fun handleLoadGalleryThumbnail(
+    call: io.flutter.plugin.common.MethodCall,
+    result: MethodChannel.Result,
+  ) {
+    if (galleryExecutor.isShutdown) {
+      result.success(null)
+      return
+    }
+    val mediaId = call.argument<String>("id")?.toLongOrNull()
+    val size = call.argument<Int>("size") ?: 256
+    if (mediaId == null) {
+      result.success(null)
+      return
+    }
+    galleryExecutor.execute {
+      val bytes = try {
+        AndroidGalleryStore.loadThumbnail(contentResolver, mediaId, size)
+      } catch (_: Throwable) {
+        null
+      }
+      runOnUiThread {
+        try {
+          result.success(bytes)
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
+  private fun handleLoadGalleryPreview(
+    call: io.flutter.plugin.common.MethodCall,
+    result: MethodChannel.Result,
+  ) {
+    if (galleryExecutor.isShutdown) {
+      result.success(null)
+      return
+    }
+    val mediaId = call.argument<String>("id")?.toLongOrNull()
+    val maxEdge = call.argument<Int>("maxEdge") ?: 2048
+    if (mediaId == null) {
+      result.success(null)
+      return
+    }
+    galleryExecutor.execute {
+      val bytes = try {
+        AndroidGalleryStore.loadPreview(contentResolver, mediaId, maxEdge)
+      } catch (_: Throwable) {
+        null
+      }
+      runOnUiThread {
+        try {
+          result.success(bytes)
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
+  private fun handleExtractGalleryMotionVideo(
+    call: io.flutter.plugin.common.MethodCall,
+    result: MethodChannel.Result,
+  ) {
+    if (galleryExecutor.isShutdown) {
+      result.success(null)
+      return
+    }
+    val mediaId = call.argument<String>("id")?.toLongOrNull()
+    if (mediaId == null) {
+      result.success(null)
+      return
+    }
+    galleryExecutor.execute {
+      val videoPath = try {
+        AndroidGalleryStore.extractMotionPreviewVideo(contentResolver, cacheDir, mediaId)
+      } catch (_: Throwable) {
+        null
+      }
+      runOnUiThread {
+        try {
+          result.success(videoPath)
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
+  private fun handleCopyGalleryAssets(
+    call: io.flutter.plugin.common.MethodCall,
+    result: MethodChannel.Result,
+  ) {
+    if (encodeExecutor.isShutdown) {
+      result.success(emptyList<String>())
+      return
+    }
+    val raw = call.argument<List<Map<String, Any?>>>("assets") ?: emptyList()
+    val pairs = raw.mapNotNull { item ->
+      val id = (item["id"] as? String)?.toLongOrNull() ?: return@mapNotNull null
+      val name = (item["name"] as? String) ?: "photo_$id.jpg"
+      id to name
+    }
+    encodeExecutor.execute {
+      val copied = try {
+        AndroidGalleryStore.copyAssetsToCache(contentResolver, cacheDir, pairs)
+      } catch (_: Throwable) {
+        emptyList()
+      }
+      runOnUiThread {
+        try {
+          result.success(copied)
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
   @Deprecated("Deprecated in Java")
   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
     if (requestCode == REQ_PICK_IMAGES) {
@@ -140,7 +389,8 @@ class MainActivity : FlutterActivity() {
           try {
             val rawName = queryDisplayName(uri) ?: "photo_${stamp}_$index.jpg"
             val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val outFile = File(targetDir, "${stamp}_${index}_$safeName")
+            val itemDir = File(targetDir, "pick_${stamp}_$index").apply { mkdirs() }
+            val outFile = File(itemDir, safeName)
             contentResolver.openInputStream(uri)?.use { input ->
               BufferedOutputStream(FileOutputStream(outFile), 65536).use { output ->
                 input.copyTo(output, 65536)
@@ -510,6 +760,7 @@ class MainActivity : FlutterActivity() {
     CollageMotionComposer.cancelActive()
     motionExecutor.shutdown()
     encodeExecutor.shutdown()
+    galleryExecutor.shutdown()
     super.onDestroy()
   }
 }

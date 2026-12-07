@@ -32,15 +32,10 @@ String resolveWatermarkFieldValue({
   required WatermarkField field,
   required WatermarkSettings settings,
   required PhotoExif exif,
-  required CameraTemplate fallbackTemplate,
 }) {
   return switch (field) {
     WatermarkField.model =>
-      exif.hasCustomModel
-          ? exif.customModel!.trim()
-          : (exif.fullCameraTitle.isNotEmpty
-                ? exif.fullCameraTitle
-                : fallbackTemplate.displayName),
+      exif.hasCustomModel ? exif.customModel!.trim() : exif.fullCameraTitle,
     WatermarkField.params =>
       exif.hasCustomParams
           ? exif.customParams!.trim()
@@ -116,7 +111,6 @@ class WatermarkSplitContent {
 WatermarkSplitContent resolveWatermarkSplitContent({
   required WatermarkSettings settings,
   required PhotoExif exif,
-  required CameraTemplate fallbackTemplate,
 }) {
   String fieldValue(WatermarkField field) {
     if (!settings.enabledFields.contains(field)) return '';
@@ -124,7 +118,6 @@ WatermarkSplitContent resolveWatermarkSplitContent({
       field: field,
       settings: settings,
       exif: exif,
-      fallbackTemplate: fallbackTemplate,
     );
   }
 
@@ -167,13 +160,11 @@ WatermarkSplitContent resolveWatermarkSplitContent({
 int resolveWatermarkEffectiveLineCount({
   required WatermarkSettings settings,
   required PhotoExif exif,
-  required CameraTemplate fallbackTemplate,
 }) {
   if (settings.layout == WatermarkLayout.splitBar) {
     final WatermarkSplitContent split = resolveWatermarkSplitContent(
       settings: settings,
       exif: exif,
-      fallbackTemplate: fallbackTemplate,
     );
     if (!split.hasAny) return 0;
     final bool hasTwoRows =
@@ -183,7 +174,6 @@ int resolveWatermarkEffectiveLineCount({
   final List<String> lines = resolveWatermarkTextLines(
     settings: settings,
     exif: exif,
-    fallbackTemplate: fallbackTemplate,
   );
   return lines.length;
 }
@@ -193,7 +183,6 @@ int resolveWatermarkEffectiveLineCount({
 List<String> resolveWatermarkTextLines({
   required WatermarkSettings settings,
   required PhotoExif exif,
-  required CameraTemplate fallbackTemplate,
 }) {
   final List<String> lines = <String>[];
   for (final WatermarkField field in settings.fieldOrder) {
@@ -202,7 +191,6 @@ List<String> resolveWatermarkTextLines({
       field: field,
       settings: settings,
       exif: exif,
-      fallbackTemplate: fallbackTemplate,
     );
     if (value.isNotEmpty) {
       lines.add(value);
@@ -361,7 +349,6 @@ void paintWatermark({
   required WatermarkPlan plan,
   required WatermarkSettings settings,
   required PhotoExif exif,
-  required CameraTemplate fallbackTemplate,
   required ui.Image? photo,
   ui.Image? preblurredBackdrop,
   String? fontFamily,
@@ -485,7 +472,6 @@ void paintWatermark({
       plan: plan,
       settings: settings,
       exif: exif,
-      fallbackTemplate: fallbackTemplate,
       inkPrimary: inkPrimary,
       inkSecondary: inkSecondary,
       darkBackdrop: darkBackdrop,
@@ -498,7 +484,6 @@ void paintWatermark({
       plan: plan,
       settings: settings,
       exif: exif,
-      fallbackTemplate: fallbackTemplate,
       inkPrimary: inkPrimary,
       inkSecondary: inkSecondary,
       darkBackdrop: darkBackdrop,
@@ -515,7 +500,6 @@ void _paintCenteredFooter({
   required WatermarkPlan plan,
   required WatermarkSettings settings,
   required PhotoExif exif,
-  required CameraTemplate fallbackTemplate,
   required Color inkPrimary,
   required Color inkSecondary,
   required bool darkBackdrop,
@@ -525,7 +509,6 @@ void _paintCenteredFooter({
   final List<String> lines = resolveWatermarkTextLines(
     settings: settings,
     exif: exif,
-    fallbackTemplate: fallbackTemplate,
   );
   if (lines.isEmpty) return;
 
@@ -585,7 +568,6 @@ void _paintSplitBarFooter({
   required WatermarkPlan plan,
   required WatermarkSettings settings,
   required PhotoExif exif,
-  required CameraTemplate fallbackTemplate,
   required Color inkPrimary,
   required Color inkSecondary,
   required bool darkBackdrop,
@@ -595,7 +577,6 @@ void _paintSplitBarFooter({
   final WatermarkSplitContent content = resolveWatermarkSplitContent(
     settings: settings,
     exif: exif,
-    fallbackTemplate: fallbackTemplate,
   );
   if (!content.hasAny) return;
 
@@ -854,7 +835,6 @@ Future<ui.Image> renderWatermark({
   required WatermarkPlan plan,
   required WatermarkSettings settings,
   required PhotoExif exif,
-  required CameraTemplate fallbackTemplate,
   required ui.Image photo,
   String? fontFamily,
   List<String>? fontFamilyFallback,
@@ -875,7 +855,6 @@ Future<ui.Image> renderWatermark({
       plan: plan,
       settings: settings,
       exif: exif,
-      fallbackTemplate: fallbackTemplate,
       photo: photo,
       preblurredBackdrop: blurredBackdrop,
       fontFamily: fontFamily,
@@ -899,7 +878,6 @@ class WatermarkPainter extends CustomPainter {
   WatermarkPainter({
     required WatermarkSettings settings,
     required this.exif,
-    required this.fallbackTemplate,
     required this.photo,
     this.preblurredBackdrop,
     this.fontFamily,
@@ -908,7 +886,6 @@ class WatermarkPainter extends CustomPainter {
        _signature = _computeSignature(
          settings: settings,
          exif: exif,
-         fallbackTemplateId: fallbackTemplate.id,
          photo: photo,
          preblurredBackdrop: preblurredBackdrop,
          fontFamily: fontFamily,
@@ -917,7 +894,6 @@ class WatermarkPainter extends CustomPainter {
 
   final WatermarkSettings settings;
   final PhotoExif exif;
-  final CameraTemplate fallbackTemplate;
   final ui.Image? photo;
   final ui.Image? preblurredBackdrop;
   final String? fontFamily;
@@ -927,7 +903,6 @@ class WatermarkPainter extends CustomPainter {
   static int _computeSignature({
     required WatermarkSettings settings,
     required PhotoExif exif,
-    required String fallbackTemplateId,
     required ui.Image? photo,
     required ui.Image? preblurredBackdrop,
     required String? fontFamily,
@@ -958,7 +933,6 @@ class WatermarkPainter extends CustomPainter {
       settings.bold,
       settings.italic,
       exif,
-      fallbackTemplateId,
       identityHashCode(photo),
       identityHashCode(preblurredBackdrop),
       fontFamily,
@@ -974,7 +948,6 @@ class WatermarkPainter extends CustomPainter {
     final int lineCount = resolveWatermarkEffectiveLineCount(
       settings: settings,
       exif: exif,
-      fallbackTemplate: fallbackTemplate,
     );
     final WatermarkPlan plan = WatermarkPlan.compute(
       outputWidth: size.width,
@@ -987,7 +960,6 @@ class WatermarkPainter extends CustomPainter {
       plan: plan,
       settings: settings,
       exif: exif,
-      fallbackTemplate: fallbackTemplate,
       photo: photo,
       preblurredBackdrop: preblurredBackdrop,
       fontFamily: fontFamily,

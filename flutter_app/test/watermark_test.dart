@@ -166,7 +166,6 @@ void main() {
 
   group('WatermarkPlan, field ordering & renderWatermark', () {
     test('resolveWatermarkTextLines respects fieldOrder, enabledFields, and per-photo EXIF', () {
-      final CameraTemplate fallback = CameraCatalog.find('ricoh-gr4');
       const PhotoExif nikon = PhotoExif(
         make: 'NIKON CORPORATION',
         model: 'NIKON Z 5_2',
@@ -206,7 +205,6 @@ void main() {
       final List<String> nikonLines = resolveWatermarkTextLines(
         settings: wm,
         exif: nikon,
-        fallbackTemplate: fallback,
       );
       expect(nikonLines, <String>[
         '35mm  f/1.8  1/500s  ISO 100',
@@ -217,13 +215,26 @@ void main() {
       final List<String> sonyLines = resolveWatermarkTextLines(
         settings: wm,
         exif: sony,
-        fallbackTemplate: fallback,
       );
       expect(sonyLines, <String>[
         '50mm  f/1.4  1/1000s  ISO 200',
         'Sony α7C II',
         'SOUTH COAST',
       ]);
+
+      // Missing EXIF model must remain empty rather than falling back to camera frame template.
+      expect(
+        resolveWatermarkFieldValue(
+          field: WatermarkField.model,
+          settings: wm,
+          exif: PhotoExif.empty,
+        ),
+        isEmpty,
+      );
+      expect(
+        resolveWatermarkTextLines(settings: wm, exif: PhotoExif.empty),
+        <String>['SOUTH COAST'],
+      );
     });
 
     test('WatermarkPlan fits photo inside canvas across aspect ratios', () {
@@ -262,7 +273,6 @@ void main() {
       final Uint8List jpg = _buildJpegWithExif(width: 240, height: 160);
       final ui.Image photo = await _decodeUiImage(jpg);
       final PhotoExif exif = extractPhotoExif(jpg);
-      final CameraTemplate fallback = CameraCatalog.find('ricoh-gr4');
 
       for (final WatermarkBgStyle bgStyle in WatermarkBgStyle.values) {
         final WatermarkSettings wm = WatermarkSettings(
@@ -280,7 +290,6 @@ void main() {
         final List<String> lines = resolveWatermarkTextLines(
           settings: wm,
           exif: exif,
-          fallbackTemplate: fallback,
         );
         final WatermarkPlan plan = WatermarkPlan.compute(
           outputWidth: 640,
@@ -292,7 +301,6 @@ void main() {
           plan: plan,
           settings: wm,
           exif: exif,
-          fallbackTemplate: fallback,
           photo: photo,
         );
         expect(out.width, plan.canvasWidth.round());
@@ -856,7 +864,6 @@ void main() {
         final List<String> editedLines = resolveWatermarkTextLines(
           settings: ctrl.currentStyle.watermark,
           exif: ctrl.selectedPhoto!.exif,
-          fallbackTemplate: ctrl.template,
         );
         expect(editedLines, <String>[
           'Leica M6',
@@ -887,7 +894,6 @@ void main() {
             field: WatermarkField.model,
             settings: restored.currentStyle.watermark,
             exif: restored.selectedPhoto!.exif,
-            fallbackTemplate: restored.template,
           ),
           'Nikon ℤ 5 II',
         );
@@ -912,13 +918,11 @@ void main() {
         final WatermarkPainter wm1 = WatermarkPainter(
           settings: wm,
           exif: exif,
-          fallbackTemplate: tpl,
           photo: photoA,
         );
         final WatermarkPainter wmSame = WatermarkPainter(
           settings: wm,
           exif: exif,
-          fallbackTemplate: tpl,
           photo: photoA,
         );
         expect(wmSame.shouldRepaint(wm1), isFalse);
@@ -927,7 +931,6 @@ void main() {
         final WatermarkPainter wmChanged = WatermarkPainter(
           settings: wm,
           exif: exif,
-          fallbackTemplate: tpl,
           photo: photoA,
         );
         expect(wmChanged.shouldRepaint(wm1), isTrue);
@@ -935,7 +938,6 @@ void main() {
         final WatermarkPainter wmExifEdited = WatermarkPainter(
           settings: wm,
           exif: exif.copyWith(customModel: 'Leica M6'),
-          fallbackTemplate: tpl,
           photo: photoA,
         );
         expect(wmExifEdited.shouldRepaint(wmChanged), isTrue);
@@ -997,7 +999,6 @@ void main() {
       final ui.Image photo = await _decodeUiImage(jpg);
       try {
         final PhotoExif exif = extractPhotoExif(jpg);
-        final CameraTemplate tpl = CameraCatalog.find('ricoh-gr4');
         final WatermarkSettings wm = WatermarkSettings(
           layout: WatermarkLayout.splitBar,
           font: WatermarkFont.serif,
@@ -1014,7 +1015,6 @@ void main() {
         final WatermarkSplitContent split = resolveWatermarkSplitContent(
           settings: wm,
           exif: exif,
-          fallbackTemplate: tpl,
         );
         expect(split.leftPrimary, 'Nikon ℤ 5 II');
         expect(split.leftSecondary, '2026.11.30 15:37');
@@ -1027,7 +1027,6 @@ void main() {
           final int lineCount = resolveWatermarkEffectiveLineCount(
             settings: wm,
             exif: exif,
-            fallbackTemplate: tpl,
           );
           expect(lineCount, 2);
           final WatermarkPlan plan = WatermarkPlan.compute(
@@ -1040,7 +1039,6 @@ void main() {
             plan: plan,
             settings: wm,
             exif: exif,
-            fallbackTemplate: tpl,
             photo: photo,
           );
           try {
@@ -1079,6 +1077,42 @@ void main() {
         expect(restored.currentStyle.watermark.layout, WatermarkLayout.splitBar);
         expect(restored.currentStyle.watermark.font, WatermarkFont.serif);
         restored.dispose();
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+
+    test('selectPhoto preserves active ComposeMode when syncAll is false', () async {
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_mode_');
+      try {
+        final File p1 = File('${tmp.path}/a.jpg')
+          ..writeAsBytesSync(_buildJpegWithExif(width: 120, height: 80));
+        final File p2 = File('${tmp.path}/b.jpg')
+          ..writeAsBytesSync(_buildJpegWithExif(width: 120, height: 80));
+        final FakeAppPlatform fake = FakeAppPlatform(
+          isWindows: false,
+          dataDirectory: '${tmp.path}/data',
+          exportDirectory: '${tmp.path}/exports',
+        );
+        final GearLabController ctrl = GearLabController(fake);
+        await ctrl.initialize();
+        ctrl.setSyncAll(false);
+        await ctrl.addPaths(<String>[p1.path, p2.path]);
+
+        // Simulate stale per-photo mode divergence on photo 1.
+        ctrl.photos[0].style.mode = ComposeMode.camera;
+        ctrl.photos[1].style.mode = ComposeMode.watermark;
+
+        ctrl.setComposeMode(ComposeMode.camera);
+        ctrl.selectPhoto(1);
+        expect(ctrl.currentStyle.mode, ComposeMode.camera);
+
+        ctrl.setComposeMode(ComposeMode.watermark);
+        ctrl.photos[0].style.mode = ComposeMode.collage;
+        ctrl.selectPhoto(0);
+        expect(ctrl.currentStyle.mode, ComposeMode.watermark);
+
+        ctrl.dispose();
       } finally {
         tmp.deleteSync(recursive: true);
       }

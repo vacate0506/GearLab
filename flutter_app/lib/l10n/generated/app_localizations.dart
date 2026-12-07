@@ -1741,6 +1741,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{count} 实况'**
   String collageStageLiveCount(Object count);
+
+  /// No description provided for @galleryPickerAllPhotos.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部照片'**
+  String get galleryPickerAllPhotos;
+
+  /// No description provided for @galleryPickerMotionOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅看实况'**
+  String get galleryPickerMotionOnly;
+
+  /// No description provided for @galleryPickerAddMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理授权'**
+  String get galleryPickerAddMore;
+
+  /// No description provided for @galleryPickerImportCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 ({count})'**
+  String galleryPickerImportCount(Object count);
+
+  /// No description provided for @galleryPickerSelectedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {count} 张'**
+  String galleryPickerSelectedCount(Object count);
+
+  /// No description provided for @galleryPickerEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前相册暂无照片'**
+  String get galleryPickerEmpty;
+
+  /// No description provided for @galleryPickerEmptyMotion.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前相册暂无实况照片'**
+  String get galleryPickerEmptyMotion;
+
+  /// No description provided for @galleryPickerSelectAlbum.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择相册'**
+  String get galleryPickerSelectAlbum;
+
+  /// No description provided for @galleryPickerSortNewest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新'**
+  String get galleryPickerSortNewest;
+
+  /// No description provided for @galleryPickerSortOldest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最早'**
+  String get galleryPickerSortOldest;
+
+  /// No description provided for @galleryPickerLimitReached.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多一次导入 {count} 张照片'**
+  String galleryPickerLimitReached(Object count);
+
+  /// No description provided for @galleryPickerEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'轻点右上圆圈多选 · 点击图片预览'**
+  String get galleryPickerEmptyHint;
+
+  /// No description provided for @galleryPickerSelectPhoto.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择照片'**
+  String get galleryPickerSelectPhoto;
+
+  /// No description provided for @galleryPickerPreviewPhoto.
+  ///
+  /// In zh, this message translates to:
+  /// **'全屏预览'**
+  String get galleryPickerPreviewPhoto;
 }
 
 class _AppLocalizationsDelegate

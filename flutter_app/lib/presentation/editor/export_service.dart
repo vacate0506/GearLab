@@ -326,12 +326,10 @@ class ExportService {
         final List<String> lines = resolveWatermarkTextLines(
           settings: job.style.watermark,
           exif: job.photo.exif,
-          fallbackTemplate: cameraTemplate,
         );
         final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
           settings: job.style.watermark,
           exif: job.photo.exif,
-          fallbackTemplate: cameraTemplate,
         );
         final WatermarkPlan probe = WatermarkPlan.compute(
           outputWidth: requestedWidth.toDouble(),
@@ -353,7 +351,6 @@ class ExportService {
           plan: plan,
           settings: job.style.watermark,
           exif: job.photo.exif,
-          fallbackTemplate: cameraTemplate,
           photo: source.image,
         ).timeout(_renderTimeout);
         modelPart = lines.isNotEmpty ? lines.first : 'Watermark';

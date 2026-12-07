@@ -471,6 +471,7 @@ class _TextSection extends StatelessWidget {
       showHeader: showHeader,
       trailing: Semantics(
         toggled: style.showTitle,
+        onTap: () => controller.setShowTitle(!style.showTitle),
         excludeSemantics: true,
         label: l10n.showTitle,
         child: InkWell(

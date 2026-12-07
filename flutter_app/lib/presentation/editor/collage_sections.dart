@@ -184,6 +184,7 @@ class _TemplateCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      onTap: onTap,
       excludeSemantics: true,
       label: label,
       child: Material(

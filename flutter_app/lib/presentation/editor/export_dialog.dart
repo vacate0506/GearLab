@@ -369,8 +369,8 @@ class ExportProgressDialog extends StatelessWidget {
     return PopScope(
       canPop: false,
       child: Dialog(
-        child: SizedBox(
-          width: 340,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
           child: Padding(
             padding: const EdgeInsets.all(GlSpace.xl),
             child: AnimatedBuilder(
@@ -407,14 +407,18 @@ class ExportProgressDialog extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: GlType.caption.copyWith(color: p.ink2),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: GlSpace.xs),
                     Row(
                       children: <Widget>[
-                        Text(
-                          l10n.exportProgress(progress.done, progress.total),
-                          style: GlType.numeric.copyWith(color: p.ink3),
+                        Expanded(
+                          child: Text(
+                            l10n.exportProgress(progress.done, progress.total),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GlType.numeric.copyWith(color: p.ink3),
+                          ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: GlSpace.sm),
                         GlButton(
                           label: cancelling
                               ? l10n.cancellingExport

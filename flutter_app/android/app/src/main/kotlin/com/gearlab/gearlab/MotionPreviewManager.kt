@@ -11,6 +11,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Manages lightweight hardware-decoded Motion Photo preview playback onto
@@ -39,7 +40,6 @@ class MotionPreviewManager(
     val player: MediaPlayer,
     val width: Int,
     val height: Int,
-    val firstFrameReady: AtomicBoolean = AtomicBoolean(false),
     val primeSettled: AtomicBoolean = AtomicBoolean(false),
     val failed: AtomicBoolean = AtomicBoolean(false),
   )
@@ -55,8 +55,9 @@ class MotionPreviewManager(
 
   /**
    * Prepares and primes all live preview videos off the UI thread, invoking
-   * [onReady] on the main thread with only first-frame-ready texture IDs so
-   * Flutter never paints uninitialized black SurfaceTextures.
+   * [onReady] on the main thread once every decoder has primed frame 0 (or
+   * once [FIRST_FRAME_BARRIER_MS] elapses, keeping all non-errored decoders so
+   * cold-start players still render cleanly).
    */
   fun startAsync(
     videoPaths: List<String>,
@@ -80,23 +81,35 @@ class MotionPreviewManager(
       for (index in unique.indices) {
         if (generation.get() != sessionGen) break
         val path = unique[index]
-        var texEntry: TextureRegistry.SurfaceTextureEntry? = null
+        val texRef = AtomicReference<TextureRegistry.SurfaceTextureEntry?>(null)
         var surface: Surface? = null
         var player: MediaPlayer? = null
         try {
-          // TextureRegistry creation must run on main thread.
+          // TextureRegistry creation must run on main thread. Guard against
+          // late execution after latch timeout so no entry is ever leaked.
           val texLatch = CountDownLatch(1)
+          val timedOut = AtomicBoolean(false)
           mainHandler.post {
             try {
-              if (generation.get() == sessionGen) {
-                texEntry = textureRegistry.createSurfaceTexture()
+              if (!timedOut.get() && generation.get() == sessionGen) {
+                val entry = textureRegistry.createSurfaceTexture()
+                if (timedOut.get() || generation.get() != sessionGen) {
+                  try {
+                    entry.release()
+                  } catch (_: Throwable) {
+                  }
+                } else {
+                  texRef.set(entry)
+                }
               }
             } finally {
               texLatch.countDown()
             }
           }
-          texLatch.await(500L, TimeUnit.MILLISECONDS)
-          val createdTex = texEntry ?: continue
+          if (!texLatch.await(500L, TimeUnit.MILLISECONDS)) {
+            timedOut.set(true)
+          }
+          val createdTex = texRef.get() ?: continue
           surface = Surface(createdTex.surfaceTexture())
           player = MediaPlayer().apply {
             setDataSource(path)
@@ -126,7 +139,7 @@ class MotionPreviewManager(
           if (dur > maxDurationMs) maxDurationMs = dur
           preparedEntries.add(Entry(path, createdTex, surface, player, w, h))
         } catch (_: Throwable) {
-          releaseOne(player, surface, texEntry)
+          releaseOne(player, surface, texRef.get())
         }
       }
 
@@ -143,7 +156,6 @@ class MotionPreviewManager(
       for (entry in preparedEntries) {
         entry.player.setOnInfoListener { mp, what, _ ->
           if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-            entry.firstFrameReady.set(true)
             if (entry.primeSettled.compareAndSet(false, true)) {
               try {
                 if (mp.isPlaying) mp.pause()

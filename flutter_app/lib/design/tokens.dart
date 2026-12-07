@@ -349,6 +349,8 @@ abstract final class GlSize {
 /// Window width breakpoints governing compact, medium, and wide studio layouts.
 abstract final class GlBreakpoint {
   static const double narrowModal = 420;
+  static const double contactGrid4 = 520;
+  static const double contactGrid5 = 680;
   static const double compact = 720;
   static const double topBarBrandNote = 960;
   static const double medium = 1100;

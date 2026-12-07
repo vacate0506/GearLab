@@ -132,4 +132,82 @@ abstract interface class AppPlatform {
   /// Registers a callback fired when a play-once native Motion Photo preview
   /// finishes playback and releases its textures automatically.
   void setMotionPreviewCompletedListener(VoidCallback? listener);
+
+  /// Adds an auxiliary completion listener (e.g. for modal gallery preview)
+  /// without disturbing the primary workspace listener.
+  void addMotionPreviewCompletedListener(VoidCallback listener);
+
+  /// Removes a listener previously registered via
+  /// [addMotionPreviewCompletedListener].
+  void removeMotionPreviewCompletedListener(VoidCallback listener);
+
+  /// Whether this platform provides a direct MediaStore in-app gallery picker
+  /// (preserving full EXIF and Motion Photo badges on Android OEMs).
+  bool get supportsInAppGallery;
+
+  /// Requests (or checks) runtime gallery read permission.
+  Future<GalleryPermissionState> requestGalleryPermission({
+    bool forcePrompt = false,
+  });
+
+  /// Lists device photo albums sorted by item count descending.
+  Future<List<GalleryAlbum>> listGalleryAlbums();
+
+  /// Lists paginated device photos (optionally filtered by [bucketId] and/or
+  /// [motionOnly], ordered by capture time [descending]).
+  Future<List<GalleryAsset>> listGalleryAssets({
+    String? bucketId,
+    bool motionOnly = false,
+    bool descending = true,
+    int offset = 0,
+    int limit = 80,
+  });
+
+  /// Loads a compressed JPEG thumbnail for [assetId] at roughly [size]×[size].
+  Future<Uint8List?> loadGalleryThumbnail(String assetId, {int size = 256});
+
+  /// Loads a higher-resolution preview JPEG for [assetId] bounded by [maxEdge].
+  Future<Uint8List?> loadGalleryPreview(String assetId, {int maxEdge = 2048});
+
+  /// Extracts (and caches) the embedded Motion Photo MP4 for [assetId] so the
+  /// gallery fullscreen viewer can play it live.
+  Future<String?> extractGalleryMotionVideo(String assetId);
+
+  /// Copies the selected [assets] directly from MediaStore into cache files
+  /// preserving original EXIF and Motion Photo payloads.
+  Future<List<String>> materializeGalleryAssets(List<GalleryAsset> assets);
+}
+
+enum GalleryPermissionState { granted, limited, denied }
+
+class GalleryAlbum {
+  const GalleryAlbum({
+    required this.id,
+    required this.name,
+    required this.count,
+  });
+
+  final String id;
+  final String name;
+  final int count;
+}
+
+class GalleryAsset {
+  const GalleryAsset({
+    required this.id,
+    required this.name,
+    required this.width,
+    required this.height,
+    required this.size,
+    required this.dateModified,
+    required this.isMotionPhoto,
+  });
+
+  final String id;
+  final String name;
+  final int width;
+  final int height;
+  final int size;
+  final int dateModified;
+  final bool isMotionPhoto;
 }

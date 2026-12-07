@@ -273,5 +273,19 @@
   "collageManage": "管理",
   "collageDirectHint": "轻点加入或移出拼图 · 长按拖拽调序",
   "collageManageHint": "点击右上 × 从照片库移除照片",
-  "collageStageLiveCount": "{count} 实况"
+  "collageStageLiveCount": "{count} 实况",
+  "galleryPickerAllPhotos": "全部照片",
+  "galleryPickerMotionOnly": "仅看实况",
+  "galleryPickerAddMore": "管理授权",
+  "galleryPickerImportCount": "导入 ({count})",
+  "galleryPickerSelectedCount": "已选 {count} 张",
+  "galleryPickerEmpty": "当前相册暂无照片",
+  "galleryPickerEmptyMotion": "当前相册暂无实况照片",
+  "galleryPickerSelectAlbum": "选择相册",
+  "galleryPickerSortNewest": "最新",
+  "galleryPickerSortOldest": "最早",
+  "galleryPickerLimitReached": "最多一次导入 {count} 张照片",
+  "galleryPickerEmptyHint": "轻点右上圆圈多选 · 点击图片预览",
+  "galleryPickerSelectPhoto": "选择照片",
+  "galleryPickerPreviewPhoto": "全屏预览"
 }

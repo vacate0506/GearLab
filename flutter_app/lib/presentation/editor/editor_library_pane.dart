@@ -144,9 +144,10 @@ class _LibraryPane extends StatelessWidget {
                         final List<String> lines = resolveWatermarkTextLines(
                           settings: photo.style.watermark,
                           exif: photo.exif,
-                          fallbackTemplate: tpl,
                         );
-                        modelLabel = lines.isNotEmpty ? lines.first : tpl.model;
+                        modelLabel = lines.isNotEmpty
+                            ? lines.first
+                            : l10n.stageFooterWatermark;
                       } else {
                         modelLabel = tpl.model;
                       }
@@ -250,7 +251,9 @@ class _CollagePhotoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
+    final GlDensity d = context.density;
     final bool active = orderNumber != null;
+    final double touchMin = d.touch ? d.tapTarget : 0;
     return Container(
       padding: const EdgeInsets.fromLTRB(4, 8, GlSpace.sm, 8),
       decoration: BoxDecoration(
@@ -273,50 +276,70 @@ class _CollagePhotoRow extends StatelessWidget {
               index: index,
               child: Tooltip(
                 message: l10n.collageDragHint,
-                child: Container(
-                  color: Colors.transparent,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 2,
-                    vertical: 8,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: touchMin,
+                    minHeight: touchMin,
                   ),
-                  child: Icon(
-                    Icons.drag_indicator,
-                    size: 16,
-                    color: p.lineStrong,
+                  child: Container(
+                    color: Colors.transparent,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: GlSpace.xxs,
+                      vertical: GlSpace.sm,
+                    ),
+                    child: Icon(
+                      Icons.drag_indicator,
+                      size: 16,
+                      color: p.lineStrong,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 2),
+          const SizedBox(width: GlSpace.xxs),
           Semantics(
             button: true,
             selected: active,
+            onTap: onToggle,
+            excludeSemantics: true,
             label: photo.name,
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onToggle,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: active ? p.accent : p.raised,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: active ? p.accent : p.lineStrong,
-                      ),
-                    ),
-                    child: Text(
-                      active ? '$orderNumber' : '',
-                      style: GlType.numeric.copyWith(
-                        fontSize: 10.5,
-                        color: p.onAccent,
-                        fontWeight: FontWeight.w700,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: touchMin,
+                    minHeight: touchMin,
+                  ),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(GlSpace.xs),
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minWidth: 22,
+                          minHeight: 22,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: GlSpace.xs),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: active ? p.accent : p.raised,
+                          borderRadius: BorderRadius.circular(GlRadius.pill),
+                          border: Border.all(
+                            color: active ? p.accent : p.lineStrong,
+                          ),
+                        ),
+                        child: Text(
+                          active ? '$orderNumber' : '',
+                          style: GlType.numeric.copyWith(
+                            fontSize: 10.5,
+                            color: p.onAccent,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
                   ),

@@ -19,6 +19,29 @@ class AndroidAppPlatform implements AppPlatform {
   );
 
   VoidCallback? _motionPreviewCompletedListener;
+  final List<VoidCallback> _extraMotionPreviewCompletedListeners =
+      <VoidCallback>[];
+
+  void _syncPlatformCallHandler() {
+    final bool hasAny =
+        _motionPreviewCompletedListener != null ||
+        _extraMotionPreviewCompletedListeners.isNotEmpty;
+    if (!hasAny) {
+      _platformChannel.setMethodCallHandler(null);
+      return;
+    }
+    _platformChannel.setMethodCallHandler((MethodCall call) async {
+      if (call.method == 'onMotionPreviewCompleted') {
+        _motionPreviewCompletedListener?.call();
+        for (final VoidCallback cb in List<VoidCallback>.of(
+          _extraMotionPreviewCompletedListeners,
+        )) {
+          cb();
+        }
+      }
+      return null;
+    });
+  }
 
   @override
   bool get isAndroid => true;
@@ -248,8 +271,12 @@ class AndroidAppPlatform implements AppPlatform {
           try {
             final FileStat stat = await entity.stat();
             final String name = p.basename(entity.path);
-            if (entity is Directory && name.startsWith('motion_work_')) {
-              if (stat.modified.isBefore(tmpCutoff)) {
+            if (entity is Directory) {
+              if (name.startsWith('motion_work_') &&
+                  stat.modified.isBefore(tmpCutoff)) {
+                await entity.delete(recursive: true);
+              } else if (name.startsWith('pick_') &&
+                  stat.modified.isBefore(jpgCutoff)) {
                 await entity.delete(recursive: true);
               }
               continue;
@@ -470,15 +497,176 @@ class AndroidAppPlatform implements AppPlatform {
   @override
   void setMotionPreviewCompletedListener(VoidCallback? listener) {
     _motionPreviewCompletedListener = listener;
-    if (listener == null) {
-      _platformChannel.setMethodCallHandler(null);
-      return;
+    _syncPlatformCallHandler();
+  }
+
+  @override
+  void addMotionPreviewCompletedListener(VoidCallback listener) {
+    if (!_extraMotionPreviewCompletedListeners.contains(listener)) {
+      _extraMotionPreviewCompletedListeners.add(listener);
     }
-    _platformChannel.setMethodCallHandler((MethodCall call) async {
-      if (call.method == 'onMotionPreviewCompleted') {
-        _motionPreviewCompletedListener?.call();
+    _syncPlatformCallHandler();
+  }
+
+  @override
+  void removeMotionPreviewCompletedListener(VoidCallback listener) {
+    _extraMotionPreviewCompletedListeners.remove(listener);
+    _syncPlatformCallHandler();
+  }
+
+  @override
+  bool get supportsInAppGallery => true;
+
+  @override
+  Future<GalleryPermissionState> requestGalleryPermission({
+    bool forcePrompt = false,
+  }) async {
+    try {
+      final String? raw = await _platformChannel.invokeMethod<String>(
+        'requestGalleryPermission',
+        <String, Object>{'forcePrompt': forcePrompt},
+      );
+      return switch (raw) {
+        'granted' => GalleryPermissionState.granted,
+        'limited' => GalleryPermissionState.limited,
+        _ => GalleryPermissionState.denied,
+      };
+    } catch (_) {
+      return GalleryPermissionState.denied;
+    }
+  }
+
+  @override
+  Future<List<GalleryAlbum>> listGalleryAlbums() async {
+    try {
+      final List<Object?>? raw = await _platformChannel
+          .invokeListMethod<Object?>('listGalleryAlbums');
+      if (raw == null) return const <GalleryAlbum>[];
+      final List<GalleryAlbum> out = <GalleryAlbum>[];
+      for (final Object? entry in raw) {
+        if (entry is! Map<Object?, Object?>) continue;
+        final String? id = entry['id'] as String?;
+        final String? name = entry['name'] as String?;
+        final int count = (entry['count'] as num?)?.toInt() ?? 0;
+        if (id != null && name != null && count > 0) {
+          out.add(GalleryAlbum(id: id, name: name, count: count));
+        }
       }
+      return out;
+    } catch (_) {
+      return const <GalleryAlbum>[];
+    }
+  }
+
+  @override
+  Future<List<GalleryAsset>> listGalleryAssets({
+    String? bucketId,
+    bool motionOnly = false,
+    bool descending = true,
+    int offset = 0,
+    int limit = 80,
+  }) async {
+    try {
+      final List<Object?>? raw = await _platformChannel
+          .invokeListMethod<Object?>(
+            'listGalleryAssets',
+            <String, Object?>{
+              'bucketId': bucketId,
+              'motionOnly': motionOnly,
+              'descending': descending,
+              'offset': offset,
+              'limit': limit,
+            },
+          );
+      if (raw == null) return const <GalleryAsset>[];
+      final List<GalleryAsset> out = <GalleryAsset>[];
+      for (final Object? entry in raw) {
+        if (entry is! Map<Object?, Object?>) continue;
+        final String? id = entry['id'] as String?;
+        if (id == null) continue;
+        out.add(
+          GalleryAsset(
+            id: id,
+            name: (entry['name'] as String?) ?? 'photo_$id.jpg',
+            width: (entry['width'] as num?)?.toInt() ?? 0,
+            height: (entry['height'] as num?)?.toInt() ?? 0,
+            size: (entry['size'] as num?)?.toInt() ?? 0,
+            dateModified: (entry['dateModified'] as num?)?.toInt() ?? 0,
+            isMotionPhoto: entry['isMotionPhoto'] == true,
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return const <GalleryAsset>[];
+    }
+  }
+
+  @override
+  Future<Uint8List?> loadGalleryThumbnail(
+    String assetId, {
+    int size = 256,
+  }) async {
+    try {
+      return await _platformChannel.invokeMethod<Uint8List>(
+        'loadGalleryThumbnail',
+        <String, Object>{'id': assetId, 'size': size},
+      );
+    } catch (_) {
       return null;
-    });
+    }
+  }
+
+  @override
+  Future<Uint8List?> loadGalleryPreview(
+    String assetId, {
+    int maxEdge = 2048,
+  }) async {
+    try {
+      return await _platformChannel.invokeMethod<Uint8List>(
+        'loadGalleryPreview',
+        <String, Object>{'id': assetId, 'maxEdge': maxEdge},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> extractGalleryMotionVideo(String assetId) async {
+    try {
+      return await _platformChannel.invokeMethod<String>(
+        'extractGalleryMotionVideo',
+        <String, Object>{'id': assetId},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<String>> materializeGalleryAssets(
+    List<GalleryAsset> assets,
+  ) async {
+    if (assets.isEmpty) return const <String>[];
+    try {
+      final List<String>? paths = await _platformChannel
+          .invokeListMethod<String>(
+            'copyGalleryAssets',
+            <String, Object>{
+              'assets': assets
+                  .map(
+                    (GalleryAsset a) => <String, Object>{
+                      'id': a.id,
+                      'name': a.name,
+                    },
+                  )
+                  .toList(growable: false),
+            },
+          );
+      return paths ?? const <String>[];
+    } catch (_) {
+      return const <String>[];
+    }
   }
 }

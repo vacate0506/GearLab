@@ -36,7 +36,7 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows** �
   <tr>
     <td width="33%" align="center"><img src="docs/examples/ui-android-camera.jpg" alt="Android 机身模式界面" /><br /><sub><b>机身模式</b>（横图 + Leica M6 胶片）</sub></td>
     <td width="33%" align="center"><img src="docs/examples/ui-android-watermark.jpg" alt="Android 水印模式界面" /><br /><sub><b>水印模式</b>（竖图毛玻璃 + 背景抽屉）</sub></td>
-    <td width="33%" align="center"><img src="docs/examples/ui-android-collage.jpg" alt="Android 拼图模式界面" /><br /><sub><b>拼图模式</b>（九宫格 + 底部横滑拖拽条）</sub></td>
+    <td width="33%" align="center"><img src="docs/examples/ui-android-collage.jpg" alt="Android 拼图模式界面" /><br /><sub><b>拼图模式</b>（九宫格 + 3 列印样网格）</sub></td>
   </tr>
 </table>
 
