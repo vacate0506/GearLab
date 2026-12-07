@@ -220,7 +220,7 @@ class MainActivity : FlutterActivity() {
     val offset = call.argument<Int>("offset") ?: 0
     val limit = call.argument<Int>("limit") ?: 80
     val motionOnly = call.argument<Boolean>("motionOnly") ?: false
-    val descending = call.argument<Boolean>("descending") ?: true
+    val sortBy = call.argument<String>("sortBy") ?: "added"
     galleryExecutor.execute {
       val assets = try {
         AndroidGalleryStore.listAssets(
@@ -229,7 +229,7 @@ class MainActivity : FlutterActivity() {
           offset,
           limit,
           motionOnly,
-          descending,
+          sortBy,
         )
       } catch (_: Throwable) {
         emptyList()

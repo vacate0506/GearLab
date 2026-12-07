@@ -1790,17 +1790,29 @@ abstract class AppLocalizations {
   /// **'选择相册'**
   String get galleryPickerSelectAlbum;
 
-  /// No description provided for @galleryPickerSortNewest.
+  /// No description provided for @galleryPickerFilter.
   ///
   /// In zh, this message translates to:
-  /// **'最新'**
-  String get galleryPickerSortNewest;
+  /// **'筛选'**
+  String get galleryPickerFilter;
 
-  /// No description provided for @galleryPickerSortOldest.
+  /// No description provided for @galleryPickerSortSection.
   ///
   /// In zh, this message translates to:
-  /// **'最早'**
-  String get galleryPickerSortOldest;
+  /// **'排序方式'**
+  String get galleryPickerSortSection;
+
+  /// No description provided for @galleryPickerSortAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加日期'**
+  String get galleryPickerSortAdded;
+
+  /// No description provided for @galleryPickerSortTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍摄日期'**
+  String get galleryPickerSortTaken;
 
   /// No description provided for @galleryPickerLimitReached.
   ///
@@ -1808,11 +1820,29 @@ abstract class AppLocalizations {
   /// **'最多一次导入 {count} 张照片'**
   String galleryPickerLimitReached(Object count);
 
-  /// No description provided for @galleryPickerEmptyHint.
+  /// No description provided for @galleryPickerSelectMode.
   ///
   /// In zh, this message translates to:
-  /// **'轻点右上圆圈多选 · 点击图片预览'**
-  String get galleryPickerEmptyHint;
+  /// **'选择'**
+  String get galleryPickerSelectMode;
+
+  /// No description provided for @galleryPickerSelectHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'轻点单选 · 横滑或长按连选'**
+  String get galleryPickerSelectHint;
+
+  /// No description provided for @galleryPickerImportSingle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入这张'**
+  String get galleryPickerImportSingle;
+
+  /// No description provided for @galleryPickerAddToSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入多选'**
+  String get galleryPickerAddToSelection;
 
   /// No description provided for @galleryPickerSelectPhoto.
   ///

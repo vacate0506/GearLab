@@ -83,7 +83,7 @@ object AndroidGalleryStore {
     offset: Int,
     limit: Int,
     motionOnly: Boolean = false,
-    descending: Boolean = true,
+    sortBy: String = "added",
   ): List<Map<String, Any>> {
     val safeOffset = offset.coerceAtLeast(0)
     val safeLimit = limit.coerceIn(1, 300)
@@ -103,11 +103,15 @@ object AndroidGalleryStore {
     }
     val selectionArgs = if (!bucketId.isNullOrEmpty()) arrayOf(bucketId) else null
 
-    val dir = if (descending) "DESC" else "ASC"
-    val sqlSortOrder =
-      "${MediaStore.Images.Media.DATE_TAKEN} $dir, " +
-        "${MediaStore.Images.Media.DATE_ADDED} $dir, " +
-        "${MediaStore.Images.Media._ID} $dir"
+    val sqlSortOrder = if (sortBy == "taken") {
+      "${MediaStore.Images.Media.DATE_TAKEN} DESC, " +
+        "${MediaStore.Images.Media.DATE_ADDED} DESC, " +
+        "${MediaStore.Images.Media._ID} DESC"
+    } else {
+      "${MediaStore.Images.Media.DATE_ADDED} DESC, " +
+        "${MediaStore.Images.Media.DATE_MODIFIED} DESC, " +
+        "${MediaStore.Images.Media._ID} DESC"
+    }
 
     val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       val args = Bundle().apply {

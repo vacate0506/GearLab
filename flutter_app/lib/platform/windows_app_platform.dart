@@ -427,7 +427,7 @@ class WindowsAppPlatform implements AppPlatform {
   Future<List<GalleryAsset>> listGalleryAssets({
     String? bucketId,
     bool motionOnly = false,
-    bool descending = true,
+    GallerySortBy sortBy = GallerySortBy.dateAdded,
     int offset = 0,
     int limit = 80,
   }) async => const <GalleryAsset>[];

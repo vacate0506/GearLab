@@ -154,11 +154,11 @@ abstract interface class AppPlatform {
   Future<List<GalleryAlbum>> listGalleryAlbums();
 
   /// Lists paginated device photos (optionally filtered by [bucketId] and/or
-  /// [motionOnly], ordered by capture time [descending]).
+  /// [motionOnly], ordered descending by [sortBy]).
   Future<List<GalleryAsset>> listGalleryAssets({
     String? bucketId,
     bool motionOnly = false,
-    bool descending = true,
+    GallerySortBy sortBy = GallerySortBy.dateAdded,
     int offset = 0,
     int limit = 80,
   });
@@ -179,6 +179,8 @@ abstract interface class AppPlatform {
 }
 
 enum GalleryPermissionState { granted, limited, denied }
+
+enum GallerySortBy { dateAdded, dateTaken }
 
 class GalleryAlbum {
   const GalleryAlbum({

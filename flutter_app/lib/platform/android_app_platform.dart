@@ -562,7 +562,7 @@ class AndroidAppPlatform implements AppPlatform {
   Future<List<GalleryAsset>> listGalleryAssets({
     String? bucketId,
     bool motionOnly = false,
-    bool descending = true,
+    GallerySortBy sortBy = GallerySortBy.dateAdded,
     int offset = 0,
     int limit = 80,
   }) async {
@@ -573,7 +573,7 @@ class AndroidAppPlatform implements AppPlatform {
             <String, Object?>{
               'bucketId': bucketId,
               'motionOnly': motionOnly,
-              'descending': descending,
+              'sortBy': sortBy == GallerySortBy.dateTaken ? 'taken' : 'added',
               'offset': offset,
               'limit': limit,
             },

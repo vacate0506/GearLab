@@ -923,10 +923,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get galleryPickerSelectAlbum => 'Select album';
 
   @override
-  String get galleryPickerSortNewest => 'Newest';
+  String get galleryPickerFilter => 'Filter';
 
   @override
-  String get galleryPickerSortOldest => 'Oldest';
+  String get galleryPickerSortSection => 'Sort by';
+
+  @override
+  String get galleryPickerSortAdded => 'Date added';
+
+  @override
+  String get galleryPickerSortTaken => 'Date taken';
 
   @override
   String galleryPickerLimitReached(Object count) {
@@ -934,8 +940,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get galleryPickerEmptyHint =>
-      'Tap circle to select · Tap photo to preview';
+  String get galleryPickerSelectMode => 'Select';
+
+  @override
+  String get galleryPickerSelectHint =>
+      'Tap to select · Swipe sideways or hold to range-select';
+
+  @override
+  String get galleryPickerImportSingle => 'Import photo';
+
+  @override
+  String get galleryPickerAddToSelection => 'Add to selection';
 
   @override
   String get galleryPickerSelectPhoto => 'Select photo';

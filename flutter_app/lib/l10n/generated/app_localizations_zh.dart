@@ -904,10 +904,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get galleryPickerSelectAlbum => '选择相册';
 
   @override
-  String get galleryPickerSortNewest => '最新';
+  String get galleryPickerFilter => '筛选';
 
   @override
-  String get galleryPickerSortOldest => '最早';
+  String get galleryPickerSortSection => '排序方式';
+
+  @override
+  String get galleryPickerSortAdded => '添加日期';
+
+  @override
+  String get galleryPickerSortTaken => '拍摄日期';
 
   @override
   String galleryPickerLimitReached(Object count) {
@@ -915,7 +921,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get galleryPickerEmptyHint => '轻点右上圆圈多选 · 点击图片预览';
+  String get galleryPickerSelectMode => '选择';
+
+  @override
+  String get galleryPickerSelectHint => '轻点单选 · 横滑或长按连选';
+
+  @override
+  String get galleryPickerImportSingle => '导入这张';
+
+  @override
+  String get galleryPickerAddToSelection => '加入多选';
 
   @override
   String get galleryPickerSelectPhoto => '选择照片';

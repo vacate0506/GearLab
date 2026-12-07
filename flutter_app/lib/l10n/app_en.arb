@@ -282,10 +282,15 @@
   "galleryPickerEmpty": "No photos in this album",
   "galleryPickerEmptyMotion": "No motion photos in this album",
   "galleryPickerSelectAlbum": "Select album",
-  "galleryPickerSortNewest": "Newest",
-  "galleryPickerSortOldest": "Oldest",
+  "galleryPickerFilter": "Filter",
+  "galleryPickerSortSection": "Sort by",
+  "galleryPickerSortAdded": "Date added",
+  "galleryPickerSortTaken": "Date taken",
   "galleryPickerLimitReached": "Select up to {count} photos at once",
-  "galleryPickerEmptyHint": "Tap circle to select · Tap photo to preview",
+  "galleryPickerSelectMode": "Select",
+  "galleryPickerSelectHint": "Tap to select · Swipe sideways or hold to range-select",
+  "galleryPickerImportSingle": "Import photo",
+  "galleryPickerAddToSelection": "Add to selection",
   "galleryPickerSelectPhoto": "Select photo",
   "galleryPickerPreviewPhoto": "Preview photo"
 }

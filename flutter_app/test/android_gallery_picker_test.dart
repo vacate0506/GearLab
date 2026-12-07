@@ -24,7 +24,7 @@ void main() {
   });
 
   testWidgets(
-    'AndroidGalleryPicker supports sort toggle, tap-to-preview, circle selection, live filter, and tray import',
+    'AndroidGalleryPicker browse mode opens preview with single-import, and select mode supports multi-select, filter menu, and tray',
     (WidgetTester tester) async {
       final FakeAppPlatform fake = FakeAppPlatform(
         isWindows: false,
@@ -98,41 +98,53 @@ void main() {
       await tester.tap(find.text('OPEN'));
       await tester.pumpAndSettle();
 
-      // Default sort pill is "最新"; toggling flips to "最早".
-      expect(find.text('最新'), findsOneWidget);
-      await tester.tap(find.text('最新'));
-      await tester.pumpAndSettle();
-      expect(find.text('最早'), findsOneWidget);
+      // Default browse mode: "选择" pill visible, bottom bar hidden.
+      expect(find.text('选择'), findsOneWidget);
+      expect(find.text('导入 (0)'), findsNothing);
 
-      // Tap photo body -> opens clean fullscreen preview.
+      // Open filter popover menu and switch sort from "添加日期" to "拍摄日期".
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('添加日期'), findsOneWidget);
+      expect(find.text('拍摄日期'), findsOneWidget);
+      await tester.tap(find.text('拍摄日期'));
+      await tester.pumpAndSettle();
+      expect(find.text('拍摄日期'), findsNothing);
+
+      // Tap photo in browse mode -> opens clean fullscreen preview with single-import & add-to-selection.
       await tester.tap(find.bySemanticsLabel('DSC_2441.jpg 全屏预览'));
       await tester.pumpAndSettle();
       expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('导入这张'), findsOneWidget);
+      expect(find.text('加入多选'), findsOneWidget);
 
-      // Select inside preview and go back to grid.
-      await tester.tap(find.bySemanticsLabel('选择照片 DSC_2441.jpg'));
+      // Tap "加入多选" -> enters selection mode inside preview & selects photo.
+      await tester.tap(find.text('加入多选'));
       await tester.pumpAndSettle();
       expect(find.text('导入 (1)'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
 
-      // Selection survives returning to grid; tapping tray thumbnail removes it.
+      // Returning to grid keeps selection mode & selected photo; tapping tray removes it.
       expect(find.text('导入 (1)'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('1 DSC_2441.jpg'));
       await tester.pumpAndSettle();
       expect(find.text('导入 (0)'), findsOneWidget);
 
-      // Toggle "仅看实况" filter -> static photo hidden, motion photo remains.
+      // Open filter popover and check "仅看实况" -> static photo hidden, motion photo remains.
+      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('仅看实况'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('DSC_2441.jpg 全屏预览'), findsNothing);
+      expect(find.text('仅看实况'), findsNothing);
+      expect(find.bySemanticsLabel('选择照片 DSC_2441.jpg'), findsNothing);
       expect(
-        find.bySemanticsLabel('MVIMG_20261207_140846.jpg 全屏预览'),
+        find.bySemanticsLabel('选择照片 MVIMG_20261207_140846.jpg'),
         findsOneWidget,
       );
 
-      // Select motion photo via top-right circle and confirm import.
+      // In selection mode, tapping the tile directly selects it.
       await tester.tap(
         find.bySemanticsLabel('选择照片 MVIMG_20261207_140846.jpg'),
       );

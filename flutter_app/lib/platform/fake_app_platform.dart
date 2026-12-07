@@ -276,7 +276,7 @@ class FakeAppPlatform implements AppPlatform {
   Future<List<GalleryAsset>> listGalleryAssets({
     String? bucketId,
     bool motionOnly = false,
-    bool descending = true,
+    GallerySortBy sortBy = GallerySortBy.dateAdded,
     int offset = 0,
     int limit = 80,
   }) async {
@@ -285,7 +285,7 @@ class FakeAppPlatform implements AppPlatform {
               .where((GalleryAsset a) => a.isMotionPhoto)
               .toList(growable: true)
         : List<GalleryAsset>.from(galleryAssets);
-    if (!descending) {
+    if (sortBy == GallerySortBy.dateTaken) {
       source = source.reversed.toList(growable: false);
     }
     if (offset >= source.length) return const <GalleryAsset>[];
