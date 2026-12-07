@@ -415,16 +415,6 @@ class _CollageLayoutSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (!showHeader && hasCustomLayout) ...<Widget>[
-            Align(
-              alignment: Alignment.centerRight,
-              child: buildInlineResetButton(
-                label: l10n.collageResetLayout,
-                onPressed: controller.resetCollageLayoutToDefaults,
-              ),
-            ),
-            const SizedBox(height: GlSpace.xs),
-          ],
           if (isSlice) ...<Widget>[
             Text(
               l10n.collageSliceNote(col.template.sliceCount),
