@@ -298,12 +298,14 @@ abstract final class GlTheme {
         inactiveTrackColor: p.line,
         disabledActiveTrackColor: p.line,
         disabledInactiveTrackColor: p.lineSoft,
+        activeTickMarkColor: Colors.transparent,
+        inactiveTickMarkColor: Colors.transparent,
         thumbColor: p.accent,
         overlayColor: p.accent.withValues(alpha: 0.12),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-        valueIndicatorColor: p.ink,
-        valueIndicatorTextStyle: GlType.numeric.copyWith(color: p.surface),
+        valueIndicatorColor: p.accent,
+        valueIndicatorTextStyle: GlType.numeric.copyWith(color: p.onAccent),
         showValueIndicator: ShowValueIndicator.onlyForDiscrete,
       ),
       switchTheme: SwitchThemeData(
@@ -312,13 +314,13 @@ abstract final class GlTheme {
           Set<WidgetState> states,
         ) {
           if (states.contains(WidgetState.disabled)) return p.ink3;
-          return states.contains(WidgetState.selected) ? p.surface : p.raised;
+          return states.contains(WidgetState.selected) ? p.onAccent : p.raised;
         }),
         trackColor: WidgetStateProperty.resolveWith<Color?>((
           Set<WidgetState> states,
         ) {
           if (states.contains(WidgetState.disabled)) return p.sunken;
-          return states.contains(WidgetState.selected) ? p.ink : p.line;
+          return states.contains(WidgetState.selected) ? p.accent : p.line;
         }),
         trackOutlineColor: WidgetStateProperty.resolveWith<Color?>((
           Set<WidgetState> states,
@@ -327,7 +329,7 @@ abstract final class GlTheme {
           return p.lineStrong.withValues(alpha: 0.45);
         }),
         overlayColor: WidgetStatePropertyAll<Color>(
-          p.ink.withValues(alpha: 0.08),
+          p.accent.withValues(alpha: 0.12),
         ),
       ),
       dividerTheme: DividerThemeData(color: p.line, thickness: 1, space: 1),

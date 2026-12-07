@@ -149,7 +149,7 @@ void main() {
     // Open the Text bottom sheet.
     await tester.tap(find.text('文字'));
     await tester.pumpAndSettle();
-    expect(find.text('收起'), findsOneWidget);
+    expect(find.byTooltip('收起'), findsOneWidget);
 
     // Simulate soft keyboard covering 340dp of the bottom viewport.
     tester.view.viewInsets = const FakeViewPadding(bottom: 340);
@@ -172,7 +172,7 @@ void main() {
       (_) {},
     );
     await tester.pumpAndSettle();
-    expect(find.text('收起'), findsNothing);
+    expect(find.byTooltip('收起'), findsNothing);
   });
 
   testWidgets('Desktop stage footer reflects controller.exportWidth dynamically', (

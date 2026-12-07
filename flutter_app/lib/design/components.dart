@@ -1797,7 +1797,7 @@ class GlChoicePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     final bool touch = context.density.touch;
-    final Color fg = selected ? p.surface : p.ink2;
+    final Color fg = selected ? p.accentText : p.ink2;
     return Semantics(
       button: true,
       selected: toggled ? null : selected,
@@ -1805,10 +1805,13 @@ class GlChoicePill extends StatelessWidget {
       excludeSemantics: true,
       label: label,
       child: Material(
-        color: selected ? p.ink : p.raised,
+        color: selected ? p.accentSoft : p.raised,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(GlRadius.sm),
-          side: BorderSide(color: selected ? p.ink : p.line),
+          side: BorderSide(
+            color: selected ? p.accent : p.line,
+            width: selected ? 1.2 : 1.0,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

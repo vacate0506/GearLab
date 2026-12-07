@@ -396,38 +396,25 @@ class _AndroidBottomSheet extends StatelessWidget {
                             ),
                             if (sheetIndex >= 0 && mode != ComposeMode.collage) ...<Widget>[
                               const SizedBox(width: GlSpace.sm),
-                              GlChoicePill(
+                              _SheetHeaderPill(
                                 label: l10n.syncAll,
                                 selected: controller.syncAll,
                                 toggled: true,
+                                showStatusDot: true,
                                 onTap: () => controller.setSyncAll(!controller.syncAll),
                               ),
-                              const SizedBox(width: GlSpace.sm),
+                              const SizedBox(width: GlSpace.xs),
                               GlIconButton(
                                 icon: Icons.restart_alt,
                                 tooltip: l10n.reset,
                                 onPressed: onReset,
                               ),
                             ],
-                            const SizedBox(width: GlSpace.xs),
-                            TextButton(
+                            GlIconButton(
+                              icon: Icons.keyboard_arrow_down,
+                              tooltip: l10n.dockCollapse,
+                              size: 20,
                               onPressed: onCollapse,
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                padding: const EdgeInsets.symmetric(horizontal: GlSpace.sm),
-                                foregroundColor: p.ink2,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Text(
-                                    l10n.dockCollapse,
-                                    style: GlType.caption.copyWith(color: p.ink2),
-                                  ),
-                                  const SizedBox(width: 2),
-                                  Icon(Icons.keyboard_arrow_down, size: 16, color: p.ink3),
-                                ],
-                              ),
                             ),
                           ],
                         ),
@@ -676,7 +663,7 @@ class _AndroidCollageContactSheetState
                     ),
                     if (photos.isNotEmpty) ...<Widget>[
                       const SizedBox(width: GlSpace.xs),
-                      GlChoicePill(
+                      _SheetHeaderPill(
                         label: manageMode ? l10n.done : l10n.collageManage,
                         selected: manageMode,
                         toggled: true,
@@ -685,18 +672,20 @@ class _AndroidCollageContactSheetState
                     ],
                     const SizedBox(width: GlSpace.xs),
                     if (manageMode)
-                      GlButton(
+                      _SheetHeaderPill(
                         label: l10n.clearPhotos,
-                        onPressed: () {
+                        outlined: true,
+                        onTap: () {
                           setState(() => _manageMode = false);
                           widget.onClear();
                         },
                       )
                     else
-                      GlButton(
+                      _SheetHeaderPill(
                         label: l10n.collageImportShort,
                         icon: Icons.add,
-                        onPressed: widget.onImport,
+                        outlined: true,
+                        onTap: widget.onImport,
                       ),
                     GlIconButton(
                       icon: Icons.keyboard_arrow_down,
@@ -1017,6 +1006,108 @@ class _ContactSheetTile extends StatelessWidget {
             child: buildTileSurface(dragHovered: hovered),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Sleek 30dp stadium pill tailored for mobile bottom-sheet headers, wrapped
+/// in a 48dp touch cushion so controls breathe vertically without sacrificing
+/// tap ergonomics.
+class _SheetHeaderPill extends StatelessWidget {
+  const _SheetHeaderPill({
+    required this.label,
+    required this.onTap,
+    this.selected = false,
+    this.toggled = false,
+    this.outlined = false,
+    this.showStatusDot = false,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool selected;
+  final bool toggled;
+  final bool outlined;
+  final bool showStatusDot;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    final GlDensity d = context.density;
+    final Color bg = selected
+        ? p.accentSoft
+        : (outlined ? p.raised : p.sunken);
+    final Color fg = selected
+        ? p.accentText
+        : (outlined ? p.ink : p.ink2);
+    final BorderSide side = selected
+        ? BorderSide(color: p.accent.withValues(alpha: 0.55))
+        : (outlined ? BorderSide(color: p.line) : BorderSide.none);
+
+    final Widget pill = Material(
+      color: bg,
+      shape: StadiumBorder(side: side),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 30),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: GlSpace.md,
+              vertical: GlSpace.xs,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (showStatusDot) ...<Widget>[
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: selected ? p.accent : p.lineStrong,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: GlSpace.xs),
+                ] else if (icon != null) ...<Widget>[
+                  Icon(icon, size: 14, color: fg),
+                  const SizedBox(width: GlSpace.xs),
+                ],
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GlType.caption.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      toggled: toggled ? selected : null,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: d.tapTarget),
+          child: Center(widthFactor: 1.0, child: pill),
+        ),
       ),
     );
   }

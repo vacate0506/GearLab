@@ -428,7 +428,7 @@ void main() {
           expect(find.text('照片'), findsOneWidget);
           await tester.tap(find.text('文字'));
           await tester.pumpAndSettle();
-          expect(find.text('收起'), findsOneWidget);
+          expect(find.byTooltip('收起'), findsOneWidget);
         }
 
         // Redundant EXIF summary banner is removed on both platforms.
@@ -475,9 +475,9 @@ void main() {
           expect(find.text('主图占比'), findsOneWidget);
 
           // Collapse sheet returns to full-bleed preview
-          await tester.tap(find.text('收起'));
+          await tester.tap(find.byTooltip('收起'));
           await tester.pumpAndSettle();
-          expect(find.text('收起'), findsNothing);
+          expect(find.byTooltip('收起'), findsNothing);
         }
 
         // Switch to collage mode
