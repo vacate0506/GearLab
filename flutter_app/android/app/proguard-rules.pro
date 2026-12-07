@@ -9,7 +9,8 @@
 # Keep GearLab MainActivity & native method channels
 -keep class com.gearlab.gearlab.** { *; }
 
-# Keep AndroidX / third-party plugin entry points (gal, file_picker, share_plus)
+# Keep AndroidX / third-party plugin entry points (gal, file_picker, share_plus;
+# Media3 AARs ship their own consumer keep rules so no blanket keep is needed)
 -keep class com.mr.flutter.plugin.filepicker.** { *; }
 -keep class dev.fluttercommunity.plus.share.** { *; }
 -keep class studio.midoridesign.gal.** { *; }

@@ -367,6 +367,16 @@ class CameraCatalog {
       screen: Rect.fromLTWH(0.161765, 0.532417, 0.467647, 0.416503),
       screenInset: 0,
     ),
+    CameraTemplate(
+      id: 'lumix-s1h',
+      asset: 'assets/cameras/lumix-s1h.webp',
+      brand: 'LUMIX',
+      model: 'S1H',
+      displayName: 'Lumix S1H',
+      aspect: 973 / 705,
+      screen: Rect.fromLTWH(0.1593, 0.5489, 0.4296, 0.3957),
+      screenInset: 0,
+    ),
 
     // CANON
     CameraTemplate(
@@ -678,12 +688,11 @@ class CameraCatalog {
   /// full-resolution `ui.Image` decoding.
   static int maxCachedFullImages = 6;
 
-  static CameraTemplate find(String id) {
-    for (final CameraTemplate template in all) {
-      if (template.id == id) return template;
-    }
-    return all.first;
-  }
+  static final Map<String, CameraTemplate> _byId = <String, CameraTemplate>{
+    for (final CameraTemplate template in all) template.id: template,
+  };
+
+  static CameraTemplate find(String id) => _byId[id] ?? all.first;
 
   /// Marks [id] as the active camera so the LRU cache will not evict it.
   static void pin(String id) {
@@ -756,21 +765,6 @@ class CameraCatalog {
       _inFlight.remove(template.id);
     }
   }
-
-  /// Preloads [priorityId] (if provided) on demand without eagerly decoding
-  /// all full-resolution camera textures into memory.
-  static Future<void> loadRemaining({
-    String? priorityId,
-    int batchSize = 3,
-  }) async {
-    if (priorityId != null) {
-      pin(priorityId);
-      await loadOne(priorityId);
-    }
-  }
-
-  static Future<void> load({String? priorityId}) =>
-      loadRemaining(priorityId: priorityId ?? all.first.id);
 
   @visibleForTesting
   static void clearCacheForTesting() {

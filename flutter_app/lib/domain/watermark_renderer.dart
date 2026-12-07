@@ -3,19 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
+import 'collage_renderer.dart';
 import 'exif_metadata.dart';
 import 'models.dart';
-
-/// Curated photography watermark typography color presets.
-const List<Color> kWatermarkTextColors = <Color>[
-  Color(0xFFFFFFFF),
-  Color(0xFFF3EEE4),
-  Color(0xFFD4D0C8),
-  Color(0xFFC9A96E),
-  Color(0xFFD95B2B),
-  Color(0xFF4A453E),
-  Color(0xFF171411),
-];
 
 /// Returns the effective primary ink color rendered for [settings].
 Color effectiveWatermarkInk(WatermarkSettings settings) {
@@ -344,35 +334,6 @@ class WatermarkPlan {
     );
   }
 
-  /// Resolves the output canvas width when exporting at unrestricted native
-  /// resolution so the source photo is never downscaled, while capping the
-  /// longest canvas edge at [maxEdge] for GPU texture safety.
-  static double resolveUnrestrictedWidth({
-    required int photoWidth,
-    required int photoHeight,
-    required WatermarkSettings settings,
-    required int lineCount,
-    double minWidth = 2160.0,
-    double maxEdge = 6000.0,
-  }) {
-    final double photoAspect = photoWidth / math.max(1, photoHeight);
-    final WatermarkPlan probe = WatermarkPlan.compute(
-      outputWidth: 1000.0,
-      photoAspect: photoAspect,
-      settings: settings,
-      lineCount: lineCount,
-    );
-    final double scaleByW = photoWidth / math.max(1.0, probe.photoRect.width);
-    final double scaleByH = photoHeight / math.max(1.0, probe.photoRect.height);
-    double targetW = math.max(minWidth, 1000.0 * math.max(scaleByW, scaleByH));
-    final double targetH = targetW / probe.aspect;
-    final double longest = math.max(targetW, targetH);
-    if (longest > maxEdge) {
-      targetW = targetW * (maxEdge / longest);
-    }
-    return targetW.roundToDouble();
-  }
-
   static double _resolveCanvasAspect({
     required double photoAspect,
     required WatermarkAspect aspect,
@@ -429,7 +390,7 @@ void paintWatermark({
     canvas.drawRect(bounds, Paint()..color = const Color(0x36000000));
   } else if (isBlur && photo != null) {
     final double safeBlur = plan.blurSigma.clamp(1.0, 48.0);
-    final Rect coverSrc = _coverSource(
+    final Rect coverSrc = computeCoverSourceRect(
       Size(photo.width.toDouble(), photo.height.toDouble()),
       bounds.size,
     );
@@ -858,7 +819,7 @@ Future<ui.Image> buildBlurredWatermarkBackdrop({
   final Rect smallBounds = Offset.zero & smallSize;
   final double smallShort = math.min(smallSize.width, smallSize.height);
   final double sigma = (smallShort * 0.068 * bgBlur).clamp(1.0, 32.0);
-  final Rect coverSrc = _coverSource(
+  final Rect coverSrc = computeCoverSourceRect(
     Size(photo.width.toDouble(), photo.height.toDouble()),
     smallSize,
   );
@@ -932,17 +893,6 @@ Future<ui.Image> renderWatermark({
   } finally {
     blurredBackdrop?.dispose();
   }
-}
-
-Rect _coverSource(Size src, Size dst) {
-  final double srcAspect = src.width / src.height;
-  final double dstAspect = dst.width / dst.height;
-  if (srcAspect > dstAspect) {
-    final double w = src.height * dstAspect;
-    return Rect.fromLTWH((src.width - w) * 0.5, 0, w, src.height);
-  }
-  final double h = src.width / dstAspect;
-  return Rect.fromLTWH(0, (src.height - h) * 0.5, src.width, h);
 }
 
 class WatermarkPainter extends CustomPainter {

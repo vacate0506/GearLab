@@ -4,13 +4,11 @@ class _StagePane extends StatelessWidget {
   const _StagePane({
     required this.controller,
     required this.onImport,
-    this.compact = false,
     this.minimalChrome = false,
   });
 
   final GearLabController controller;
   final VoidCallback onImport;
-  final bool compact;
   final bool minimalChrome;
 
   @override
@@ -40,40 +38,81 @@ class _StagePane extends StatelessWidget {
           )
         : _PosterStage(
             controller: controller,
-            compact: compact,
             minimalChrome: minimalChrome,
           );
 
     if (minimalChrome) {
+      final EdgeInsets safe = MediaQuery.paddingOf(context);
+      final int liveCount = controller.activeCollageLiveCount;
+      final bool showMotionPill = controller.activeCollageHasMotionPhoto;
+      final String leftLabel;
+      if (isSlice) {
+        final String base = l10n.collageSliceBadge(sliceCount);
+        leftLabel = liveCount > 0 ? '$base · ${l10n.motionLiveBadge}' : base;
+      } else if (isCollage) {
+        final String countStr =
+            '${controller.collagePhotos.length.toString().padLeft(2, '0')}/${controller.photos.length.toString().padLeft(2, '0')}';
+        leftLabel = liveCount > 0
+            ? '$countStr · ${l10n.collageStageLiveCount(liveCount)}'
+            : countStr;
+      } else {
+        leftLabel = l10n.currentOf(
+          controller.selectedIndex + 1,
+          controller.photos.length,
+        );
+      }
       return Container(
         color: p.canvas,
-        child: Stack(
-          fit: StackFit.expand,
+        child: Column(
           children: <Widget>[
-            stageBody,
             if (photo != null)
-              Positioned(
-                left: 10,
-                top: 8,
-                child: _StageBadge(
-                  label: isSlice
-                      ? l10n.collageSliceBadge(sliceCount)
-                      : isCollage
-                      ? l10n.collageSelectedCount(
-                          controller.collagePhotos.length,
-                        )
-                      : l10n.currentOf(
-                          controller.selectedIndex + 1,
-                          controller.photos.length,
-                        ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  GlSpace.md + safe.left,
+                  GlSpace.xs,
+                  GlSpace.md + safe.right,
+                  0,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: context.density.touch
+                        ? context.density.tapTarget
+                        : 40,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Flexible(child: _StageBadge(label: leftLabel)),
+                      if (showMotionPill || !isCollage || isSlice) ...<Widget>[
+                        const SizedBox(width: GlSpace.sm),
+                        if (showMotionPill)
+                          Flexible(
+                            child: ValueListenableBuilder<MotionPreviewSession>(
+                              valueListenable: controller.motionPreview,
+                              builder: (
+                                BuildContext context,
+                                MotionPreviewSession session,
+                                Widget? _,
+                              ) {
+                                final bool playing = !session.isEmpty;
+                                return _StageMotionPreviewPill(
+                                  playing: playing,
+                                  label: playing
+                                      ? l10n.motionPreviewStop
+                                      : l10n.motionPreviewPlay,
+                                  onTap: () => controller.toggleMotionPreview(),
+                                );
+                              },
+                            ),
+                          )
+                        else
+                          Flexible(child: _StageBadge(label: dimensions)),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            if (photo != null && (!isCollage || isSlice))
-              Positioned(
-                right: 10,
-                top: 8,
-                child: _StageBadge(label: dimensions),
-              ),
+            Expanded(child: stageBody),
           ],
         ),
       );
@@ -84,8 +123,11 @@ class _StagePane extends StatelessWidget {
       child: Column(
         children: <Widget>[
           Container(
-            height: compact ? 38 : 44,
-            padding: const EdgeInsets.symmetric(horizontal: GlSpace.lg),
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(
+              horizontal: GlSpace.lg,
+              vertical: GlSpace.xs,
+            ),
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(color: p.line),
@@ -95,11 +137,15 @@ class _StagePane extends StatelessWidget {
               children: <Widget>[
                 Container(width: 5, height: 5, color: p.accent),
                 const SizedBox(width: 6),
-                Text(
-                  l10n.preview,
-                  style: GlType.section.copyWith(color: p.ink),
+                Expanded(
+                  child: Text(
+                    l10n.preview,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GlType.section.copyWith(color: p.ink),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: GlSpace.sm),
                 Text(
                   isSlice
                       ? '$dimensions · ${l10n.collageSliceBadge(sliceCount)}'
@@ -116,8 +162,11 @@ class _StagePane extends StatelessWidget {
           Expanded(child: stageBody),
           if (photo != null)
             Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: GlSpace.lg),
+              constraints: const BoxConstraints(minHeight: 34),
+              padding: const EdgeInsets.symmetric(
+                horizontal: GlSpace.lg,
+                vertical: GlSpace.xs,
+              ),
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: p.lineSoft)),
               ),
@@ -140,19 +189,17 @@ class _StagePane extends StatelessWidget {
                     style: GlType.numeric.copyWith(color: p.ink2),
                   ),
                   const SizedBox(width: GlSpace.md),
-                  if (!compact)
-                    Expanded(
-                      child: Text(
-                        (isCollage && !isSlice) ? '' : photo.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.caption.copyWith(color: p.ink3),
-                      ),
-                    )
-                  else
-                    const Spacer(),
-                  if (!compact) ...<Widget>[
-                    Text(
+                  Expanded(
+                    child: Text(
+                      (isCollage && !isSlice) ? '' : photo.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GlType.caption.copyWith(color: p.ink3),
+                    ),
+                  ),
+                  const SizedBox(width: GlSpace.sm),
+                  Flexible(
+                    child: Text(
                       switch (mode) {
                         ComposeMode.camera => l10n.stageFooterSplit,
                         ComposeMode.watermark => l10n.stageFooterWatermark,
@@ -161,19 +208,21 @@ class _StagePane extends StatelessWidget {
                               ? l10n.stageFooterSlice
                               : l10n.stageFooterCollage,
                       },
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: GlType.caption.copyWith(color: p.ink3),
                     ),
-                    const SizedBox(width: GlSpace.md),
-                    Text(
-                      l10n.stageFooterFormat,
-                      style: GlType.numeric.copyWith(color: p.ink3),
-                    ),
-                    const SizedBox(width: GlSpace.md),
-                    Text(
-                      l10n.stageFooterWidth(controller.exportWidth),
-                      style: GlType.numeric.copyWith(color: p.ink3),
-                    ),
-                  ],
+                  ),
+                  const SizedBox(width: GlSpace.md),
+                  Text(
+                    l10n.stageFooterFormat,
+                    style: GlType.numeric.copyWith(color: p.ink3),
+                  ),
+                  const SizedBox(width: GlSpace.md),
+                  Text(
+                    l10n.stageFooterWidth(controller.exportWidth),
+                    style: GlType.numeric.copyWith(color: p.ink3),
+                  ),
                 ],
               ),
             ),
@@ -201,6 +250,8 @@ class _StageBadge extends StatelessWidget {
         ),
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: GlType.numeric.copyWith(fontSize: 10.5, color: p.ink2),
         ),
       ),
@@ -211,12 +262,10 @@ class _StageBadge extends StatelessWidget {
 class _PosterStage extends StatefulWidget {
   const _PosterStage({
     required this.controller,
-    required this.compact,
     this.minimalChrome = false,
   });
 
   final GearLabController controller;
-  final bool compact;
   final bool minimalChrome;
 
   @override
@@ -240,9 +289,12 @@ class _PosterStageState extends State<_PosterStage> {
     super.dispose();
   }
 
+  ({ui.Image photo, WatermarkPlan plan, double bgBlur})? _pendingBlurRequest;
+
   void _clearBlurredBackdrop() {
     _blurSeq++;
     _inFlightBlurKey = null;
+    _pendingBlurRequest = null;
     _blurredKey = null;
     _blurredPhotoId = null;
     _blurredBackdrop?.dispose();
@@ -260,6 +312,12 @@ class _PosterStageState extends State<_PosterStage> {
       blurKey: (bgBlur * 100).round(),
     );
     if (_blurredKey == key || _inFlightBlurKey == key) return;
+    // Coalesce high-frequency slider drags to at most one in-flight GPU blur
+    // job plus the latest pending parameters.
+    if (_inFlightBlurKey != null) {
+      _pendingBlurRequest = (photo: photo, plan: plan, bgBlur: bgBlur);
+      return;
+    }
     _inFlightBlurKey = key;
     final int seq = ++_blurSeq;
     buildBlurredWatermarkBackdrop(
@@ -278,8 +336,28 @@ class _PosterStageState extends State<_PosterStage> {
       _inFlightBlurKey = null;
       previous?.dispose();
       setState(() {});
+      final ({ui.Image photo, WatermarkPlan plan, double bgBlur})? next =
+          _pendingBlurRequest;
+      _pendingBlurRequest = null;
+      if (next != null) {
+        _ensureBlurredBackdrop(
+          photo: next.photo,
+          plan: next.plan,
+          bgBlur: next.bgBlur,
+        );
+      }
     }).catchError((Object _) {
       if (_inFlightBlurKey == key) _inFlightBlurKey = null;
+      final ({ui.Image photo, WatermarkPlan plan, double bgBlur})? next =
+          _pendingBlurRequest;
+      _pendingBlurRequest = null;
+      if (mounted && next != null) {
+        _ensureBlurredBackdrop(
+          photo: next.photo,
+          plan: next.plan,
+          bgBlur: next.bgBlur,
+        );
+      }
     });
   }
 
@@ -373,21 +451,23 @@ class _PosterStageState extends State<_PosterStage> {
         final bool wideStrip =
             mode == ComposeMode.collage && stageAspect > 2.4;
         final double horizontalMargin = wideStrip
-            ? (widget.minimalChrome ? 16 : (widget.compact ? 24 : 48))
-            : (widget.minimalChrome ? 24 : (widget.compact ? 56 : 120));
-        final double verticalMargin = widget.minimalChrome
-            ? 44
-            : (widget.compact ? 32 : 74);
+            ? (widget.minimalChrome ? 16 : 48)
+            : (widget.minimalChrome ? 24 : 120);
+        final double verticalMargin = widget.minimalChrome ? 20 : 74;
         final double maxWidth = math.max(80, constraints.maxWidth - horizontalMargin);
         final double maxHeight = math.max(120, constraints.maxHeight - verticalMargin);
         final double width = math.min(maxWidth, maxHeight * stageAspect);
         final double height = width / stageAspect;
-        final CollagePlan? interactivePlan = supportsCellPan
+        final CollagePlan? collageStagePlan =
+            (supportsCellPan || widget.controller.activeCollageHasMotionPhoto)
             ? CollagePlan.compute(
                 outputWidth: width,
                 photoAspects: collageAspects,
                 settings: style.collage,
               )
+            : null;
+        final CollagePlan? interactivePlan = supportsCellPan
+            ? collageStagePlan
             : null;
         int? hitCellIndex(Offset localPos) {
           if (interactivePlan == null) return null;
@@ -446,6 +526,40 @@ class _PosterStageState extends State<_PosterStage> {
             );
           },
         );
+        if (mode == ComposeMode.collage &&
+            widget.controller.activeCollageHasMotionPhoto &&
+            collageStagePlan != null) {
+          final Widget staticCanvas = canvasWidget;
+          canvasWidget = ValueListenableBuilder<MotionPreviewSession>(
+            valueListenable: widget.controller.motionPreview,
+            builder: (
+              BuildContext context,
+              MotionPreviewSession session,
+              Widget? _,
+            ) {
+              if (session.isEmpty) return staticCanvas;
+              return Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  staticCanvas,
+                  IgnorePointer(
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: widget.controller.stageRevision,
+                      builder: (BuildContext context, int _, Widget? _) {
+                        return _MotionPreviewTextureLayer(
+                          plan: collageStagePlan,
+                          settings: style.collage,
+                          items: collageItems,
+                          session: session,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        }
         if (supportsCellPan && interactivePlan != null) {
           canvasWidget = MouseRegion(
             cursor: _draggingCellIndex != null
@@ -454,6 +568,9 @@ class _PosterStageState extends State<_PosterStage> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onPanStart: (DragStartDetails details) {
+                if (widget.controller.isMotionPreviewActive) {
+                  widget.controller.stopMotionPreview();
+                }
                 final int? hit = hitCellIndex(details.localPosition);
                 if (hit != _draggingCellIndex) {
                   setState(() => _draggingCellIndex = hit);
@@ -572,9 +689,32 @@ class _PosterStageState extends State<_PosterStage> {
                 )
               else
                 artwork,
+              if (!widget.minimalChrome &&
+                  widget.controller.activeCollageHasMotionPhoto)
+                Positioned(
+                  bottom: 12,
+                  right: 12,
+                  child: ValueListenableBuilder<MotionPreviewSession>(
+                    valueListenable: widget.controller.motionPreview,
+                    builder: (
+                      BuildContext context,
+                      MotionPreviewSession session,
+                      Widget? _,
+                    ) {
+                      final bool playing = !session.isEmpty;
+                      return _StageMotionPreviewPill(
+                        playing: playing,
+                        label: playing
+                            ? l10n.motionPreviewStop
+                            : l10n.motionPreviewPlay,
+                        onTap: () => widget.controller.toggleMotionPreview(),
+                      );
+                    },
+                  ),
+                ),
               if (showArrows) ...<Widget>[
                 Positioned(
-                  left: 6,
+                  left: 6 + (widget.minimalChrome ? MediaQuery.paddingOf(context).left : 0),
                   top: 0,
                   bottom: 0,
                   child: Center(
@@ -588,7 +728,7 @@ class _PosterStageState extends State<_PosterStage> {
                   ),
                 ),
                 Positioned(
-                  right: 6,
+                  right: 6 + (widget.minimalChrome ? MediaQuery.paddingOf(context).right : 0),
                   top: 0,
                   bottom: 0,
                   child: Center(
@@ -606,6 +746,172 @@ class _PosterStageState extends State<_PosterStage> {
           ),
         );
       },
+    );
+  }
+}
+
+class _MotionPreviewTextureLayer extends StatelessWidget {
+  const _MotionPreviewTextureLayer({
+    required this.plan,
+    required this.settings,
+    required this.items,
+    required this.session,
+  });
+
+  final CollagePlan plan;
+  final CollageSettings settings;
+  final List<PhotoItem> items;
+  final MotionPreviewSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    if (settings.template.isSlice) {
+      if (items.isEmpty) return const SizedBox.shrink();
+      final PhotoItem item = items.first;
+      final String? vp = item.motionPhoto?.videoPath;
+      final int? texId = vp == null ? null : session.textureIds[vp];
+      if (texId == null) return const SizedBox.shrink();
+      final Size texSize =
+          session.sizes[vp] ??
+          Size(
+            item.sourceWidth.toDouble(),
+            item.sourceHeight.toDouble(),
+          );
+      final Offset align = settings.cropAlignFor(item.path);
+      return ClipRect(
+        child: FittedBox(
+          fit: BoxFit.cover,
+          alignment: Alignment(align.dx, align.dy),
+          child: SizedBox(
+            width: texSize.width,
+            height: texSize.height,
+            child: Texture(textureId: texId),
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      children: <Widget>[
+        for (final CollageCell cell in plan.cells)
+          if (cell.photoIndex >= 0 && cell.photoIndex < items.length)
+            Builder(
+              builder: (BuildContext context) {
+                final PhotoItem item = items[cell.photoIndex];
+                final String? vp = item.motionPhoto?.videoPath;
+                final int? texId = vp == null ? null : session.textureIds[vp];
+                if (texId == null) return const SizedBox.shrink();
+                final Size texSize =
+                    session.sizes[vp] ??
+                    Size(
+                      item.sourceWidth.toDouble(),
+                      item.sourceHeight.toDouble(),
+                    );
+                final Offset align = settings.cropAlignFor(item.path);
+                return Positioned.fromRect(
+                  rect: cell.rect,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(plan.cornerRadius),
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      alignment: Alignment(align.dx, align.dy),
+                      child: SizedBox(
+                        width: texSize.width,
+                        height: texSize.height,
+                        child: Texture(textureId: texId),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+      ],
+    );
+  }
+}
+
+class _StageMotionPreviewPill extends StatelessWidget {
+  const _StageMotionPreviewPill({
+    required this.playing,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool playing;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    final GlDensity d = context.density;
+    final bool touch = d.touch;
+    final Color bg = playing ? p.accent : p.raised;
+    final Color fg = playing ? p.onAccent : p.ink;
+    final Widget pill = Material(
+      color: bg,
+      shape: StadiumBorder(
+        side: BorderSide(color: playing ? p.accent : p.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: touch ? 32 : d.controlHeight,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: GlSpace.md,
+              vertical: GlSpace.xs,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  playing
+                      ? Icons.stop_circle_outlined
+                      : Icons.motion_photos_on_rounded,
+                  size: 16,
+                  color: fg,
+                ),
+                const SizedBox(width: GlSpace.xs),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GlType.caption.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final Widget interactive = !touch
+        ? pill
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: d.tapTarget),
+              child: Center(widthFactor: 1.0, child: pill),
+            ),
+          );
+    return Semantics(
+      button: true,
+      toggled: playing,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: interactive,
     );
   }
 }
@@ -636,7 +942,7 @@ class _StageArrowState extends State<_StageArrow> {
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     final bool touch = context.density.touch;
-    final double size = touch ? 44 : 36;
+    final double size = touch ? 48 : 36;
     final bool shown = widget.visible && widget.enabled;
     return IgnorePointer(
       ignoring: !shown,
@@ -655,31 +961,20 @@ class _StageArrowState extends State<_StageArrow> {
               message: widget.tooltip,
               waitDuration: const Duration(milliseconds: 450),
               child: Material(
-                color: Colors.transparent,
-                shape: const CircleBorder(),
+                color: p.raised,
+                elevation: 4,
+                shadowColor: p.shadow,
+                shape: CircleBorder(
+                  side: BorderSide(color: _hover ? p.lineStrong : p.line),
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: widget.onPressed,
                   customBorder: const CircleBorder(),
-                  child: AnimatedContainer(
-                    duration: context.glDuration(GlDuration.fast),
-                    curve: GlCurve.standard,
+                  child: SizedBox(
                     width: size,
                     height: size,
-                    decoration: BoxDecoration(
-                      color: p.raised,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: _hover ? p.lineStrong : p.line,
-                      ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: p.shadow,
-                          blurRadius: 12,
-                          spreadRadius: -4,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
                     child: Icon(
                       widget.icon,
                       size: 18,

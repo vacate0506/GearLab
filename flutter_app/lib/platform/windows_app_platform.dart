@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/app_update.dart';
+import '../domain/models.dart';
 import 'app_platform.dart';
 import 'export_utils.dart' as utils;
 
@@ -38,6 +39,9 @@ class WindowsAppPlatform implements AppPlatform {
 
   @override
   bool get supportsOpenFolder => true;
+
+  @override
+  bool get supportsMotionPhoto => false;
 
   @override
   Future<String> appDataDirectory() async {
@@ -342,4 +346,62 @@ class WindowsAppPlatform implements AppPlatform {
       // Cache cleanup is best-effort only.
     }
   }
+
+  @override
+  Future<MotionPhotoData?> extractMotionPhoto({
+    required String sourcePath,
+    required String outVideoPath,
+  }) async => null;
+
+  @override
+  Future<bool> composeCollageMotionPhoto({
+    required String coverJpgPath,
+    required int outputWidth,
+    required int outputHeight,
+    required String basePngPath,
+    String? overlayPngPath,
+    required List<Map<String, Object?>> cells,
+    required bool keepFirstAudio,
+    required String outJpgPath,
+  }) async => false;
+
+  @override
+  Future<bool> composeSliceMotionPhoto({
+    required String coverJpgPath,
+    required String videoPath,
+    required int outputWidth,
+    required int outputHeight,
+    required double fullCanvasAspect,
+    required double cropAlignX,
+    required double cropAlignY,
+    required int col,
+    required int row,
+    required int cols,
+    required int rows,
+    String? overlayPngPath,
+    required bool keepAudio,
+    required String outJpgPath,
+  }) async => false;
+
+  @override
+  Future<void> cancelMotionCompose() async {}
+
+  @override
+  Future<bool> saveMotionPhotoToGallery({
+    required String path,
+    required String displayName,
+    String album = 'GearLab',
+  }) async => false;
+
+  @override
+  Future<MotionPreviewSession> startMotionPreview({
+    required List<String> videoPaths,
+    required bool muted,
+  }) async => const MotionPreviewSession();
+
+  @override
+  Future<void> stopMotionPreview() async {}
+
+  @override
+  void setMotionPreviewCompletedListener(VoidCallback? listener) {}
 }

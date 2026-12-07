@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show Color, Offset;
 
@@ -23,12 +24,16 @@ class RemovedPhotoEntry {
     required this.photo,
     required this.index,
     required this.previousSelectedIndex,
+    required this.previousCollageStartIndex,
+    required this.previousCollageManualSelection,
     required this.cropAlign,
   });
 
   final PhotoItem photo;
   final int index;
   final int previousSelectedIndex;
+  final int previousCollageStartIndex;
+  final bool previousCollageManualSelection;
   final Offset? cropAlign;
   bool _settled = false;
 }
@@ -36,7 +41,14 @@ class RemovedPhotoEntry {
 class GearLabController extends ChangeNotifier {
   GearLabController(this.platform)
     : _store = WorkspaceStore(platform),
-      _exporter = ExportService(platform);
+      _exporter = ExportService(platform) {
+    platform.setMotionPreviewCompletedListener(_handleMotionPreviewCompleted);
+  }
+
+  void _handleMotionPreviewCompleted() {
+    if (_disposed || !isMotionPreviewPlaying) return;
+    motionPreview.value = const MotionPreviewSession();
+  }
 
   final AppPlatform platform;
   final WorkspaceStore _store;
@@ -44,6 +56,8 @@ class GearLabController extends ChangeNotifier {
 
   final List<PhotoItem> photos = <PhotoItem>[];
   int selectedIndex = -1;
+  int _collageStartIndex = 0;
+  bool _collageManualSelection = false;
   bool syncAll = true;
   bool busy = false;
 
@@ -64,6 +78,20 @@ class GearLabController extends ChangeNotifier {
   int exportWidth = 2160;
   int exportQuality = 90;
   ExportScope exportScope = ExportScope.all;
+  bool exportPreserveMotion = true;
+  bool exportKeepMotionAudio = false;
+
+  /// Active native SurfaceTexture preview session for Android Collage Live
+  /// Photos (empty when preview playback is stopped).
+  final ValueNotifier<MotionPreviewSession> motionPreview =
+      ValueNotifier<MotionPreviewSession>(const MotionPreviewSession());
+
+  bool get isMotionPreviewPlaying => !motionPreview.value.isEmpty;
+
+  /// True while live preview textures are actively playing OR while native
+  /// preview priming is still in flight.
+  bool get isMotionPreviewActive =>
+      isMotionPreviewPlaying || _startingMotionPreview;
 
   static const Set<int> kValidExportWidths = <int>{1440, 2160, 4096};
 
@@ -71,11 +99,19 @@ class GearLabController extends ChangeNotifier {
     required int width,
     required int quality,
     ExportScope? scope,
+    bool? preserveMotionPhoto,
+    bool? keepMotionAudio,
   }) {
     exportWidth = kValidExportWidths.contains(width) ? width : 2160;
     exportQuality = quality.clamp(60, 100);
-    if (scope != null && scope != ExportScope.selected) {
+    if (scope != null) {
       exportScope = scope;
+    }
+    if (preserveMotionPhoto != null) {
+      exportPreserveMotion = preserveMotionPhoto;
+    }
+    if (keepMotionAudio != null) {
+      exportKeepMotionAudio = keepMotionAudio;
     }
     notifyListeners();
   }
@@ -95,6 +131,8 @@ class GearLabController extends ChangeNotifier {
   bool _restoring = false;
   bool _disposed = false;
   bool _exportCancelRequested = false;
+  bool _startingMotionPreview = false;
+  int _motionPreviewSeq = 0;
 
   static const int _thumbMaxWidth = 320;
   int get _stageMaxWidth => platform.isAndroid ? 1280 : 1600;
@@ -104,6 +142,7 @@ class GearLabController extends ChangeNotifier {
   /// GPU texture (`PhotoItem.hasStageImage == true`), oldest at index 0.
   final List<PhotoItem> _stageLru = <PhotoItem>[];
   final Set<PhotoItem> _stageLoading = <PhotoItem>{};
+  final Set<PhotoItem> _motionProbing = <PhotoItem>{};
   final Set<RemovedPhotoEntry> _pendingRemoved = <RemovedPhotoEntry>{};
 
   @visibleForTesting
@@ -116,6 +155,9 @@ class GearLabController extends ChangeNotifier {
   void cancelExport() {
     if (!busy || _exportCancelRequested) return;
     _exportCancelRequested = true;
+    if (platform.supportsMotionPhoto) {
+      unawaited(platform.cancelMotionCompose());
+    }
     _notifyTransient();
   }
 
@@ -125,8 +167,6 @@ class GearLabController extends ChangeNotifier {
       selectedIndex >= 0 && selectedIndex < photos.length
       ? photos[selectedIndex]
       : null;
-
-  ui.Image? get currentPhotoImage => selectedPhoto?.image;
 
   Future<void> initialize({bool backgroundCameras = false}) async {
     final ({List<dynamic> rawPhotos, int savedIndex}) pending =
@@ -194,6 +234,8 @@ class GearLabController extends ChangeNotifier {
       'exportWidth': exportWidth,
       'exportQuality': exportQuality,
       'exportScope': exportScope.name,
+      'exportPreserveMotion': exportPreserveMotion,
+      'exportKeepMotionAudio': exportKeepMotionAudio,
       'currentStyle': WorkspaceStore.styleToJson(currentStyle),
       'photos': photos
           .map(
@@ -202,6 +244,11 @@ class GearLabController extends ChangeNotifier {
               'name': photo.name,
               'managed': photo.managed,
               'exif': photo.exif.toJson(),
+              if (photo.motionPhoto != null)
+                'motionPhoto': WorkspaceStore.motionPhotoToJson(
+                  photo.motionPhoto!,
+                ),
+              if (photo.motionChecked) 'motionChecked': true,
               'style': WorkspaceStore.styleToJson(photo.style),
             },
           )
@@ -260,6 +307,12 @@ class GearLabController extends ChangeNotifier {
             ? ExportScope.current
             : ExportScope.all;
       }
+      if (state['exportPreserveMotion'] is bool) {
+        exportPreserveMotion = state['exportPreserveMotion'] as bool;
+      }
+      if (state['exportKeepMotionAudio'] is bool) {
+        exportKeepMotionAudio = state['exportKeepMotionAudio'] as bool;
+      }
       currentStyle = WorkspaceStore.styleFromJson(state['currentStyle']);
       if (state['photos'] is List) {
         rawPhotos = state['photos'] as List<dynamic>;
@@ -284,6 +337,8 @@ class GearLabController extends ChangeNotifier {
       _stageLru.clear();
       _stageLoading.clear();
       selectedIndex = -1;
+      _collageStartIndex = 0;
+      _collageManualSelection = false;
       for (int i = 0; i < rawPhotos.length; i++) {
         final dynamic rawPhoto = rawPhotos[i];
         if (rawPhoto is! Map) continue;
@@ -299,6 +354,13 @@ class GearLabController extends ChangeNotifier {
           final StyleSettings restoredStyle = syncAll
               ? currentStyle.clone()
               : WorkspaceStore.styleFromJson(rawPhoto['style']);
+          MotionPhotoData? restoredMotion = WorkspaceStore.motionPhotoFromJson(
+            rawPhoto['motionPhoto'],
+          );
+          if (restoredMotion != null &&
+              !await File(restoredMotion.videoPath).exists()) {
+            restoredMotion = null;
+          }
           final PhotoItem photo = PhotoItem(
             path: path,
             name: rawPhoto['name'] is String
@@ -307,6 +369,9 @@ class GearLabController extends ChangeNotifier {
             image: thumb.image,
             style: restoredStyle,
             exif: restoredExif,
+            motionPhoto: restoredMotion,
+            motionChecked:
+                restoredMotion != null || rawPhoto['motionChecked'] == true,
             sourceWidth: thumb.sourceWidth,
             sourceHeight: thumb.sourceHeight,
           );
@@ -363,6 +428,9 @@ class GearLabController extends ChangeNotifier {
           !currentStyle.collage.template.isSlice) {
         _prefetchCollageStageImages();
       }
+      if (currentStyle.mode == ComposeMode.collage) {
+        unawaited(_ensureCollageMotionExtracted());
+      }
       restoreSucceeded = true;
     } catch (_) {
       // Ignore unexpected restore errors so startup never stalls.
@@ -373,6 +441,10 @@ class GearLabController extends ChangeNotifier {
         unawaited(
           _store.cleanupOrphanPhotos(
             photos.map((PhotoItem item) => item.path).toSet(),
+            activeMotionPaths: photos
+                .map((PhotoItem item) => item.motionPhoto?.videoPath)
+                .whereType<String>()
+                .toSet(),
           ),
         );
       }
@@ -478,6 +550,18 @@ class GearLabController extends ChangeNotifier {
             await decodeImageWithInfo(bytes, maxWidth: _thumbMaxWidth);
         final PhotoExif exif = await extractPhotoExifAsync(bytes);
         final String? stored = await _store.writeToLibrary(path, bytes);
+        final String resolvedPath = stored ?? path;
+        MotionPhotoData? motionData;
+        bool motionChecked = false;
+        if (platform.supportsMotionPhoto &&
+            currentStyle.mode == ComposeMode.collage) {
+          final String motionOut = await _store.allocateMotionVideoPath(path);
+          motionData = await platform.extractMotionPhoto(
+            sourcePath: resolvedPath,
+            outVideoPath: motionOut,
+          );
+          motionChecked = true;
+        }
         ui.Image? initialStage;
         if (added.isEmpty && thumb.sourceWidth > _thumbMaxWidth) {
           initialStage = await decodeBoundedImage(
@@ -486,12 +570,14 @@ class GearLabController extends ChangeNotifier {
           );
         }
         final PhotoItem item = PhotoItem(
-          path: stored ?? path,
+          path: resolvedPath,
           name: p.basename(path),
           image: initialStage ?? thumb.image,
           thumbnail: initialStage != null ? thumb.image : null,
           style: currentStyle.clone(),
           exif: exif,
+          motionPhoto: motionData,
+          motionChecked: motionChecked,
           sourceWidth: thumb.sourceWidth,
           sourceHeight: thumb.sourceHeight,
         );
@@ -505,7 +591,12 @@ class GearLabController extends ChangeNotifier {
       }
     }
     if (added.isEmpty) return 0;
+    final bool wasEmpty = photos.isEmpty;
     photos.addAll(added);
+    if (wasEmpty) {
+      _collageStartIndex = 0;
+      _collageManualSelection = false;
+    }
     selectedIndex = photos.length - added.length;
     if (added.first.hasStageImage) {
       _touchStageLru(added.first);
@@ -521,6 +612,7 @@ class GearLabController extends ChangeNotifier {
 
   void selectPhoto(int index) {
     if (index < 0 || index >= photos.length) return;
+    if (isMotionPreviewActive) unawaited(stopMotionPreview());
     selectedIndex = index;
     if (!syncAll) {
       currentStyle.copyFrom(photos[index].style);
@@ -543,7 +635,10 @@ class GearLabController extends ChangeNotifier {
   /// [restoreRemovedPhoto] is invoked.
   RemovedPhotoEntry? removePhotoUndoable(int index) {
     if (index < 0 || index >= photos.length) return null;
+    if (isMotionPreviewActive) unawaited(stopMotionPreview());
     final int previousSelected = selectedIndex;
+    final int previousCollageStart = _collageStartIndex;
+    final bool previousCollageManual = _collageManualSelection;
     final PhotoItem removed = photos.removeAt(index);
     _stageLru.remove(removed);
     _stageLoading.remove(removed);
@@ -555,10 +650,23 @@ class GearLabController extends ChangeNotifier {
     }
     if (photos.isEmpty) {
       selectedIndex = -1;
-    } else if (selectedIndex >= photos.length) {
-      selectedIndex = photos.length - 1;
-    } else if (index < selectedIndex) {
-      selectedIndex -= 1;
+      _collageStartIndex = 0;
+      _collageManualSelection = false;
+    } else {
+      if (selectedIndex >= photos.length) {
+        selectedIndex = photos.length - 1;
+      } else if (index < selectedIndex) {
+        selectedIndex -= 1;
+      }
+      if (index < _collageStartIndex) {
+        _collageStartIndex -= 1;
+      } else if (_collageStartIndex >= photos.length) {
+        _collageStartIndex = photos.length - 1;
+      }
+      if (_collageManualSelection &&
+          photos.every((PhotoItem item) => !item.exportSelected)) {
+        _collageManualSelection = false;
+      }
     }
     if (!syncAll && selectedPhoto != null) {
       currentStyle.copyFrom(selectedPhoto!.style);
@@ -570,10 +678,16 @@ class GearLabController extends ChangeNotifier {
     if (selectedPhoto != null) {
       unawaited(_ensureStageImage(selectedPhoto!));
     }
+    if (currentStyle.mode == ComposeMode.collage &&
+        !currentStyle.collage.template.isSlice) {
+      _prefetchCollageStageImages();
+    }
     final RemovedPhotoEntry entry = RemovedPhotoEntry(
       photo: removed,
       index: index,
       previousSelectedIndex: previousSelected,
+      previousCollageStartIndex: previousCollageStart,
+      previousCollageManualSelection: previousCollageManual,
       cropAlign: savedCrop,
     );
     _pendingRemoved.add(entry);
@@ -599,6 +713,10 @@ class GearLabController extends ChangeNotifier {
       entry.photo.style.copyFrom(currentStyle);
     }
     selectedIndex = entry.previousSelectedIndex.clamp(0, photos.length - 1).toInt();
+    _collageStartIndex = entry.previousCollageStartIndex
+        .clamp(0, photos.length - 1)
+        .toInt();
+    _collageManualSelection = entry.previousCollageManualSelection;
     if (!syncAll && selectedPhoto != null) {
       currentStyle.copyFrom(selectedPhoto!.style);
     }
@@ -607,6 +725,10 @@ class GearLabController extends ChangeNotifier {
       _evictOverflowStageImages();
     } else if (selectedPhoto == entry.photo) {
       unawaited(_ensureStageImage(entry.photo));
+    }
+    if (currentStyle.mode == ComposeMode.collage &&
+        !currentStyle.collage.template.isSlice) {
+      _prefetchCollageStageImages();
     }
     notifyListeners();
     return true;
@@ -617,23 +739,27 @@ class GearLabController extends ChangeNotifier {
     if (entry._settled) return;
     entry._settled = true;
     _pendingRemoved.remove(entry);
-    _store.deleteManagedFile(entry.photo);
+    unawaited(_store.deleteManagedFile(entry.photo));
     entry.photo.dispose();
   }
 
   void clearPhotos() {
+    if (isMotionPreviewActive) unawaited(stopMotionPreview());
     for (final RemovedPhotoEntry entry in _pendingRemoved.toList()) {
       finalizeRemovedPhoto(entry);
     }
     _stageLru.clear();
     _stageLoading.clear();
+    _motionProbing.clear();
     currentStyle.collage.cellCropAlign.clear();
     for (final PhotoItem photo in photos) {
-      _store.deleteManagedFile(photo);
+      unawaited(_store.deleteManagedFile(photo));
       photo.dispose();
     }
     photos.clear();
     selectedIndex = -1;
+    _collageStartIndex = 0;
+    _collageManualSelection = false;
     notifyListeners();
   }
 
@@ -714,11 +840,74 @@ class GearLabController extends ChangeNotifier {
 
   void setComposeMode(ComposeMode value) {
     if (currentStyle.mode == value) return;
+    if (isMotionPreviewActive) unawaited(stopMotionPreview());
     currentStyle.mode = value;
     if (value == ComposeMode.collage) {
       _prefetchCollageStageImages();
+      unawaited(_ensureCollageMotionExtracted());
     }
     _commitStyle();
+  }
+
+  /// Lazily probes unchecked library photos for embedded Motion Photo videos
+  /// once the user enters Collage mode. Prioritizes active collage items first
+  /// and marks checked photos so repeated mode switches incur zero I/O.
+  Future<void> _ensureCollageMotionExtracted({bool activeOnly = false}) async {
+    if (!platform.supportsMotionPhoto ||
+        _disposed ||
+        currentStyle.mode != ComposeMode.collage) {
+      return;
+    }
+    final List<PhotoItem> ordered = <PhotoItem>[
+      ...activeCollageItems,
+      if (!activeOnly)
+        for (final PhotoItem item in photos)
+          if (!activeCollageItems.contains(item)) item,
+    ];
+    bool changed = false;
+    for (final PhotoItem item in ordered) {
+      if (_disposed || currentStyle.mode != ComposeMode.collage) break;
+      if (item.motionChecked ||
+          item.motionPhoto != null ||
+          _motionProbing.contains(item) ||
+          !photos.contains(item)) {
+        continue;
+      }
+      _motionProbing.add(item);
+      try {
+        final String outPath = await _store.allocateMotionVideoPath(item.name);
+        final MotionPhotoData? extracted = await platform.extractMotionPhoto(
+          sourcePath: item.path,
+          outVideoPath: outPath,
+        );
+        if (_disposed || !photos.contains(item)) {
+          if (extracted != null) {
+            try {
+              final File orphan = File(extracted.videoPath);
+              if (await orphan.exists()) await orphan.delete();
+            } catch (_) {
+              // Best-effort cleanup.
+            }
+          }
+          continue;
+        }
+        item.motionChecked = true;
+        if (extracted != null) {
+          item.motionPhoto = extracted;
+          changed = true;
+          notifyListeners();
+        } else {
+          changed = true;
+        }
+      } catch (_) {
+        item.motionChecked = true;
+      } finally {
+        _motionProbing.remove(item);
+      }
+    }
+    if (changed && !_disposed) {
+      _scheduleSave();
+    }
   }
 
   void setWatermarkLayout(WatermarkLayout value) {
@@ -865,16 +1054,87 @@ class GearLabController extends ChangeNotifier {
     _commitStyle();
   }
 
+  int? get collageMaxSlots => currentStyle.collage.template.maxSlots;
+
+  /// Whether the active multi-photo collage template has a fixed slot limit
+  /// smaller than the photo library, enabling click-to-set-start window mode.
+  bool get hasCollageWindowMode {
+    final int? maxSlots = collageMaxSlots;
+    return !currentStyle.collage.template.isSlice &&
+        maxSlots != null &&
+        photos.length > maxSlots;
+  }
+
+  /// Index of the starting photo when contiguous window mode is active, or
+  /// null when the library fits in the template or manual selection is active.
+  int? get collageStartPhotoIndex {
+    if (!hasCollageWindowMode || _collageManualSelection || photos.isEmpty) {
+      return null;
+    }
+    return _collageStartIndex.clamp(0, photos.length - 1).toInt();
+  }
+
   List<PhotoItem> get collagePhotos {
+    if (photos.isEmpty) return const <PhotoItem>[];
+    final int? maxSlots = collageMaxSlots;
+    if (hasCollageWindowMode && !_collageManualSelection) {
+      final int start = _collageStartIndex.clamp(0, photos.length - 1).toInt();
+      final int end = math.min(photos.length, start + maxSlots!);
+      return List<PhotoItem>.unmodifiable(photos.sublist(start, end));
+    }
     final List<PhotoItem> selected = photos
         .where((PhotoItem item) => item.exportSelected)
         .toList(growable: false);
-    return selected.isNotEmpty ? selected : List<PhotoItem>.from(photos);
+    final List<PhotoItem> base = selected.isNotEmpty
+        ? selected
+        : List<PhotoItem>.from(photos);
+    if (!currentStyle.collage.template.isSlice &&
+        maxSlots != null &&
+        base.length > maxSlots) {
+      return List<PhotoItem>.unmodifiable(base.sublist(0, maxSlots));
+    }
+    return base;
+  }
+
+  /// Sets [index] as the starting photo of the collage window, taking up to
+  /// [collageMaxSlots] consecutive photos forward without wrapping.
+  void setCollageStartIndex(int index) {
+    if (index < 0 || index >= photos.length) return;
+    if (isMotionPreviewActive) unawaited(stopMotionPreview());
+    if (hasCollageWindowMode) {
+      _collageManualSelection = false;
+      _collageStartIndex = index;
+      selectedIndex = index;
+      _prefetchCollageStageImages();
+      notifyListeners();
+      return;
+    }
+    selectPhoto(index);
   }
 
   void toggleCollagePhoto(int index) {
     if (index < 0 || index >= photos.length) return;
     final PhotoItem target = photos[index];
+    final int? maxSlots = collageMaxSlots;
+    final bool boundedMulti =
+        !currentStyle.collage.template.isSlice && maxSlots != null;
+    final bool needsMaterialize =
+        (hasCollageWindowMode && !_collageManualSelection) ||
+        photos.every((PhotoItem item) => !item.exportSelected);
+    if (needsMaterialize) {
+      final Set<PhotoItem> activeWindow = collagePhotos.toSet();
+      final bool willRemove = activeWindow.contains(target);
+      if (willRemove && activeWindow.length <= 1) return;
+      if (!willRemove && boundedMulti && activeWindow.length >= maxSlots) {
+        return;
+      }
+      for (final PhotoItem item in photos) {
+        item.exportSelected = activeWindow.contains(item);
+      }
+      if (hasCollageWindowMode) {
+        _collageManualSelection = true;
+      }
+    }
     if (target.exportSelected) {
       final int activeCount = photos
           .where((PhotoItem p) => p.exportSelected)
@@ -882,8 +1142,16 @@ class GearLabController extends ChangeNotifier {
       if (activeCount <= 1) return;
       target.exportSelected = false;
     } else {
+      if (boundedMulti) {
+        final int activeCount = photos
+            .where((PhotoItem p) => p.exportSelected)
+            .length;
+        if (activeCount >= maxSlots) return;
+      }
       target.exportSelected = true;
+      unawaited(_ensureStageImage(target));
     }
+    if (isMotionPreviewActive) unawaited(stopMotionPreview());
     notifyListeners();
   }
 
@@ -894,17 +1162,49 @@ class GearLabController extends ChangeNotifier {
     if (oldIndex < 0 || oldIndex >= photos.length) return;
     final int target = newIndex.clamp(0, photos.length - 1).toInt();
     if (target == oldIndex) return;
+    if (isMotionPreviewActive) unawaited(stopMotionPreview());
     final PhotoItem? active = selectedPhoto;
     final PhotoItem moved = photos.removeAt(oldIndex);
     photos.insert(target, moved);
     if (active != null) {
       selectedIndex = photos.indexOf(active);
     }
+    if (photos.isNotEmpty) {
+      _collageStartIndex = _collageStartIndex
+          .clamp(0, photos.length - 1)
+          .toInt();
+    }
+    if (currentStyle.mode == ComposeMode.collage &&
+        !currentStyle.collage.template.isSlice) {
+      _prefetchCollageStageImages();
+    }
     notifyListeners();
   }
 
   void setCollageTemplate(CollageTemplate template) {
-    applyCollageTemplateDefaults(currentStyle.collage, template);
+    if (isMotionPreviewActive) unawaited(stopMotionPreview());
+    applyCollageTemplateDefaults(
+      currentStyle.collage,
+      template,
+      preserveUserStyle: true,
+    );
+    if (photos.isNotEmpty) {
+      _collageStartIndex = _collageStartIndex
+          .clamp(0, photos.length - 1)
+          .toInt();
+    }
+    final int? maxSlots = template.maxSlots;
+    if (_collageManualSelection && !template.isSlice && maxSlots != null) {
+      int kept = 0;
+      for (final PhotoItem item in photos) {
+        if (!item.exportSelected) continue;
+        if (kept < maxSlots) {
+          kept += 1;
+        } else {
+          item.exportSelected = false;
+        }
+      }
+    }
     if (!template.isSlice) {
       _prefetchCollageStageImages();
     }
@@ -918,21 +1218,41 @@ class GearLabController extends ChangeNotifier {
 
   void setCollageBgColor(Color color) {
     currentStyle.collage.bgColor = color;
+    currentStyle.collage.preferredBgColor = color;
     _commitStyle();
   }
 
   void setCollageOuterPadding(double value) {
     currentStyle.collage.outerPadding = value;
+    currentStyle.collage.preferredOuterPadding = value;
     _commitStyle();
   }
 
   void setCollageSpacing(double value) {
     currentStyle.collage.spacing = value;
+    currentStyle.collage.preferredSpacing = value;
     _commitStyle();
   }
 
   void setCollageCornerRadius(double value) {
     currentStyle.collage.cornerRadius = value;
+    currentStyle.collage.preferredCornerRadius = value;
+    _commitStyle();
+  }
+
+  bool get hasCustomCollageLayout =>
+      hasCustomCollageLayoutSettings(currentStyle.collage);
+
+  void resetCollageLayoutToDefaults() {
+    final CollageSettings col = currentStyle.collage;
+    final CollageSettings defaults = collageDefaultsFor(col.template);
+    col.aspect = defaults.aspect;
+    col.outerPadding = defaults.outerPadding;
+    col.spacing = defaults.spacing;
+    col.cornerRadius = defaults.cornerRadius;
+    col.preferredOuterPadding = null;
+    col.preferredSpacing = null;
+    col.preferredCornerRadius = null;
     _commitStyle();
   }
 
@@ -1039,11 +1359,80 @@ class GearLabController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String> defaultExportFolder() async {
-    return platform.defaultExportFolder();
+  /// Active collage items participating in export or preview.
+  List<PhotoItem> get activeCollageItems =>
+      currentStyle.collage.template.isSlice
+      ? <PhotoItem>[?selectedPhoto]
+      : collagePhotos;
+
+  /// True on Android when the active collage or slice includes at least one
+  /// Motion Photo (Live Photo).
+  bool get activeCollageHasMotionPhoto =>
+      platform.supportsMotionPhoto &&
+      currentStyle.mode == ComposeMode.collage &&
+      activeCollageItems.any((PhotoItem item) => item.isMotionPhoto);
+
+  /// Count of Motion Photos inside the currently active collage or slice.
+  int get activeCollageLiveCount => activeCollageHasMotionPhoto
+      ? activeCollageItems.where((PhotoItem item) => item.isMotionPhoto).length
+      : 0;
+
+  /// True when the active collage template supports Motion Photo export
+  /// (all 7 grid/comparison templates + all 3 single-photo social slices;
+  /// extreme aspect-ratio long strips stay static).
+  bool get activeCollageSupportsMotionExport =>
+      activeCollageHasMotionPhoto && !currentStyle.collage.template.isLongStrip;
+
+  /// True when at least one active Motion Photo carries an audio track.
+  bool get activeCollageHasMotionAudio =>
+      activeCollageHasMotionPhoto &&
+      activeCollageItems.any((PhotoItem item) => item.motionPhoto?.hasAudio == true);
+
+  Future<void> toggleMotionPreview() async {
+    if (isMotionPreviewPlaying || _startingMotionPreview) {
+      await stopMotionPreview();
+      return;
+    }
+    if (busy || !activeCollageHasMotionPhoto) return;
+    final List<String> videoPaths = activeCollageItems
+        .map((PhotoItem item) => item.motionPhoto?.videoPath)
+        .whereType<String>()
+        .toList(growable: false);
+    if (videoPaths.isEmpty) return;
+    final int seq = ++_motionPreviewSeq;
+    _startingMotionPreview = true;
+    try {
+      final MotionPreviewSession session = await platform.startMotionPreview(
+        videoPaths: videoPaths,
+        muted: !exportKeepMotionAudio,
+      );
+      if (_disposed ||
+          seq != _motionPreviewSeq ||
+          busy ||
+          currentStyle.mode != ComposeMode.collage) {
+        await platform.stopMotionPreview();
+        return;
+      }
+      motionPreview.value = session;
+    } finally {
+      _startingMotionPreview = false;
+    }
+  }
+
+  Future<void> stopMotionPreview() async {
+    final bool hadActive = isMotionPreviewPlaying || _startingMotionPreview;
+    _motionPreviewSeq++;
+    if (!hadActive) return;
+    if (isMotionPreviewPlaying) {
+      motionPreview.value = const MotionPreviewSession();
+    }
+    await platform.stopMotionPreview();
   }
 
   Future<ExportResult> export(ExportOptions options) async {
+    if (isMotionPreviewPlaying || _startingMotionPreview) {
+      await stopMotionPreview();
+    }
     if (busy) {
       return ExportResult(
         files: const <String>[],
@@ -1068,9 +1457,6 @@ class GearLabController extends ChangeNotifier {
         }
       } else {
         for (final PhotoItem photo in photos) {
-          if (options.scope == ExportScope.selected && !photo.exportSelected) {
-            continue;
-          }
           jobs.add(ExportJob(photo, photo.style.clone()));
         }
       }
@@ -1082,7 +1468,6 @@ class GearLabController extends ChangeNotifier {
             isCancelled: () => _exportCancelRequested,
             onProgress: (ExportProgress next) {
               progress = next;
-              _notifyTransient();
             },
           );
       _rememberExportedCameras(outcome.exportedCameras);
@@ -1095,6 +1480,7 @@ class GearLabController extends ChangeNotifier {
   }
 
   Future<ExportResult> _exportCollage(ExportOptions options) async {
+    await _ensureCollageMotionExtracted(activeOnly: true);
     final bool isSlice = currentStyle.collage.template.isSlice;
     final List<PhotoItem> items = isSlice
         ? <PhotoItem>[?selectedPhoto]
@@ -1186,11 +1572,18 @@ class GearLabController extends ChangeNotifier {
     }
     _stageLru.clear();
     _stageLoading.clear();
+    _motionProbing.clear();
     for (final PhotoItem photo in photos) {
       photo.dispose();
     }
+    platform.setMotionPreviewCompletedListener(null);
+    if (isMotionPreviewActive) {
+      _motionPreviewSeq++;
+      unawaited(platform.stopMotionPreview());
+    }
     exportProgress.dispose();
     stageRevision.dispose();
+    motionPreview.dispose();
     preferences.dispose();
     recentCameras.dispose();
     favoriteCameras.dispose();

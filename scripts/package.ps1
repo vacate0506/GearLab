@@ -380,7 +380,16 @@ try {
         $defaultVerMatch = Select-String -LiteralPath $AppUpdatePath -Pattern "defaultValue:\s*'([^']+)'" |
             Select-Object -First 1
         if ($defaultVerMatch -and $defaultVerMatch.Matches[0].Groups[1].Value -ne $Version) {
-            Write-Warning "lib/domain/app_update.dart defaultValue ($($defaultVerMatch.Matches[0].Groups[1].Value)) differs from pubspec.yaml ($Version). Build will inject APP_VERSION=$Version."
+            throw "lib/domain/app_update.dart defaultValue ($($defaultVerMatch.Matches[0].Groups[1].Value)) differs from pubspec.yaml ($Version). Align versions before packaging."
+        }
+    }
+
+    $RunnerRcPath = Join-Path $FlutterDir 'windows\runner\Runner.rc'
+    if ($BuildWindows -and (Test-Path -LiteralPath $RunnerRcPath -PathType Leaf)) {
+        $rcVerMatch = Select-String -LiteralPath $RunnerRcPath -Pattern '#define\s+VERSION_AS_STRING\s+"([^"]+)"' |
+            Select-Object -First 1
+        if ($rcVerMatch -and $rcVerMatch.Matches[0].Groups[1].Value -ne $Version) {
+            throw "windows/runner/Runner.rc VERSION_AS_STRING ($($rcVerMatch.Matches[0].Groups[1].Value)) differs from pubspec.yaml ($Version). Align versions before packaging."
         }
     }
 

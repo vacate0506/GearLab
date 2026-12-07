@@ -15,6 +15,7 @@ import '../../domain/models.dart';
 import '../../domain/poster_renderer.dart';
 import '../../domain/watermark_renderer.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../platform/app_platform.dart';
 import 'camera_panel.dart';
 import 'collage_sections.dart';
 import 'color_picker_dialog.dart';
@@ -93,7 +94,7 @@ class _EditorPageState extends State<EditorPage> {
 
   int _maxMobileSheetFor(ComposeMode mode) {
     return switch (mode) {
-      ComposeMode.camera => controller.template.hasScreen ? 4 : 3,
+      ComposeMode.camera => 3,
       ComposeMode.watermark => 2,
       ComposeMode.collage => 2,
     };
@@ -220,10 +221,19 @@ class _EditorPageState extends State<EditorPage> {
   void _selectRelative(int delta) {
     if (controller.photos.isEmpty) return;
     final int total = controller.photos.length;
-    final int index = controller.selectedIndex < 0
-        ? 0
-        : (controller.selectedIndex + delta).clamp(0, total - 1);
-    controller.selectPhoto(index);
+    final bool collageWindow =
+        controller.currentStyle.mode == ComposeMode.collage &&
+        controller.hasCollageWindowMode;
+    final int base = collageWindow
+        ? (controller.collageStartPhotoIndex ??
+              (controller.selectedIndex < 0 ? 0 : controller.selectedIndex))
+        : (controller.selectedIndex < 0 ? 0 : controller.selectedIndex);
+    final int index = (base + delta).clamp(0, total - 1);
+    if (collageWindow) {
+      controller.setCollageStartIndex(index);
+    } else {
+      controller.selectPhoto(index);
+    }
   }
 
   void _removePhotoWithUndo(int index) {
@@ -231,11 +241,28 @@ class _EditorPageState extends State<EditorPage> {
     if (entry == null || !mounted) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool compact = context.isCompactLayout;
+    final double bottomInset = MediaQuery.paddingOf(context).bottom;
     messenger.hideCurrentSnackBar();
     final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> snack =
         messenger.showSnackBar(
           SnackBar(
-            content: Text(l10n.photoRemoved(entry.photo.name)),
+            persist: false,
+            duration: const Duration(milliseconds: 2200),
+            dismissDirection: DismissDirection.horizontal,
+            margin: compact
+                ? EdgeInsets.fromLTRB(
+                    GlSpace.md,
+                    0,
+                    GlSpace.md,
+                    64 + bottomInset,
+                  )
+                : null,
+            content: Text(
+              l10n.photoRemoved(entry.photo.name),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             action: SnackBarAction(
               label: l10n.undo,
               onPressed: () => controller.restoreRemovedPhoto(entry),
@@ -261,8 +288,7 @@ class _EditorPageState extends State<EditorPage> {
     return focusCtx.findAncestorWidgetOfExactType<EditableText>() != null;
   }
 
-  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event, bool touch) {
-    if (touch) return KeyEventResult.ignored;
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
     final LogicalKeyboardKey key = event.logicalKey;
@@ -319,15 +345,14 @@ class _EditorPageState extends State<EditorPage> {
                 ));
     return Focus(
       autofocus: !touch,
-      onKeyEvent: (FocusNode node, KeyEvent event) =>
-          _handleKeyEvent(node, event, touch),
+      onKeyEvent: _handleKeyEvent,
       child: Scaffold(
         backgroundColor: p.canvas,
         body: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final double width = constraints.maxWidth;
-            final bool compact = width < 720;
-            final bool medium = width < 1100;
+            final bool compact = width < GlBreakpoint.compact;
+            final bool medium = width < GlBreakpoint.medium;
             if (compact) {
               return PopScope(
                 canPop: activeSheet == null,
@@ -370,7 +395,6 @@ class _EditorPageState extends State<EditorPage> {
                     bottom: false,
                     child: _TopBar(
                       controller: controller,
-                      compact: false,
                       onImport: _import,
                       onExport: _openExport,
                       onPreferences: _showPreferences,
@@ -396,7 +420,6 @@ class _EditorPageState extends State<EditorPage> {
                       onReset: _confirmReset,
                       onClear: _confirmClear,
                       onRemovePhoto: _removePhotoWithUndo,
-                      onPreferences: _showPreferences,
                     ),
                   ),
                 ),

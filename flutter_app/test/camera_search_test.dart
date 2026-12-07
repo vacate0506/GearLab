@@ -53,6 +53,8 @@ void main() {
     expect(idsFor('索尼a75'), contains('sony-a7-v'));
     expect(idsFor('徕卡q3'), contains('leica-q3'));
     expect(idsFor('理光gr3x'), contains('ricoh-gr3x'));
+    expect(idsFor('松下s1h'), contains('lumix-s1h'));
+    expect(idsFor('lumix s1h'), contains('lumix-s1h'));
     expect(idsFor('奥之心om3'), contains('om-system-om3'));
     expect(idsFor('宾得17'), contains('pentax-17-film'));
     expect(idsFor('禄来35af'), contains('rollei-35af-film'));

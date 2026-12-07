@@ -59,6 +59,10 @@ void main() {
           outerPadding: 0.06,
           spacing: 0.02,
           cornerRadius: 0.03,
+          preferredOuterPadding: 0.025,
+          preferredSpacing: 0.01,
+          preferredCornerRadius: 0.015,
+          preferredBgColor: const Color(0xFF141416),
           showHeader: true,
           headerTitle: 'AUTUMN',
           showNumbers: true,
@@ -99,6 +103,10 @@ void main() {
       expect(restored.collage.headerTitle, 'AUTUMN');
       expect(restored.collage.showNumbers, isTrue);
       expect(restored.collage.showBeforeAfterLabels, isTrue);
+      expect(restored.collage.preferredOuterPadding, closeTo(0.025, 0.0001));
+      expect(restored.collage.preferredSpacing, closeTo(0.01, 0.0001));
+      expect(restored.collage.preferredCornerRadius, closeTo(0.015, 0.0001));
+      expect(restored.collage.preferredBgColor, const Color(0xFF141416));
     });
 
     test('migrates legacy grid9Dark template and clamps out-of-range fields', () {
@@ -110,6 +118,9 @@ void main() {
             'template': 'grid9Dark',
             'outerPadding': -1.0,
             'spacing': 5.0,
+            'preferredOuterPadding': 9.0,
+            'preferredSpacing': -0.5,
+            'preferredCornerRadius': 3.0,
           },
         },
       );
@@ -118,6 +129,9 @@ void main() {
       expect(restored.collage.template, CollageTemplate.grid9);
       expect(restored.collage.outerPadding, 0.0);
       expect(restored.collage.spacing, 0.06);
+      expect(restored.collage.preferredOuterPadding, 0.14);
+      expect(restored.collage.preferredSpacing, 0.0);
+      expect(restored.collage.preferredCornerRadius, 0.08);
     });
 
     test('cameraIdsFrom keeps only known unique IDs', () {

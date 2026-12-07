@@ -26,6 +26,7 @@ class GlPalette extends ThemeExtension<GlPalette> {
     required this.accentSoft,
     required this.accentText,
     required this.onAccent,
+    required this.onInverseAccent,
     required this.focus,
     required this.stage,
     required this.danger,
@@ -54,6 +55,7 @@ class GlPalette extends ThemeExtension<GlPalette> {
   final Color accentSoft;
   final Color accentText;
   final Color onAccent;
+  final Color onInverseAccent;
   final Color focus;
   final Color stage;
   final Color danger;
@@ -84,11 +86,12 @@ class GlPalette extends ThemeExtension<GlPalette> {
     accentSoft: Color(0xFFF7E7DF),
     accentText: Color(0xFFA83308),
     onAccent: Color(0xFFFFFFFF),
+    onInverseAccent: Color(0xFFFF9470),
     focus: Color(0xFFB53608),
     stage: Color(0xFFEBE7DF),
     danger: Color(0xFFB3261E),
     dangerInk: Color(0xFFFFFFFF),
-    success: Color(0xFF1F7A5A),
+    success: Color(0xFF186449),
     warning: Color(0xFF9A6210),
     brand: Color(0xFFD94A14),
     scrim: Color(0x990B0907),
@@ -113,6 +116,7 @@ class GlPalette extends ThemeExtension<GlPalette> {
     accentSoft: Color(0xFF2E1D18),
     accentText: Color(0xFFFF9470),
     onAccent: Color(0xFF140A06),
+    onInverseAccent: Color(0xFFA83308),
     focus: Color(0xFFFFAA8C),
     stage: Color(0xFF09090B),
     danger: Color(0xFFE9A29A),
@@ -143,6 +147,7 @@ class GlPalette extends ThemeExtension<GlPalette> {
     Color? accentSoft,
     Color? accentText,
     Color? onAccent,
+    Color? onInverseAccent,
     Color? focus,
     Color? stage,
     Color? danger,
@@ -171,6 +176,7 @@ class GlPalette extends ThemeExtension<GlPalette> {
       accentSoft: accentSoft ?? this.accentSoft,
       accentText: accentText ?? this.accentText,
       onAccent: onAccent ?? this.onAccent,
+      onInverseAccent: onInverseAccent ?? this.onInverseAccent,
       focus: focus ?? this.focus,
       stage: stage ?? this.stage,
       danger: danger ?? this.danger,
@@ -205,6 +211,7 @@ class GlPalette extends ThemeExtension<GlPalette> {
       accentSoft: mix(accentSoft, other.accentSoft),
       accentText: mix(accentText, other.accentText),
       onAccent: mix(onAccent, other.onAccent),
+      onInverseAccent: mix(onInverseAccent, other.onInverseAccent),
       focus: mix(focus, other.focus),
       stage: mix(stage, other.stage),
       danger: mix(danger, other.danger),
@@ -319,7 +326,6 @@ abstract final class GlRadius {
 abstract final class GlDuration {
   static const Duration fast = Duration(milliseconds: 140);
   static const Duration normal = Duration(milliseconds: 180);
-  static const Duration slow = Duration(milliseconds: 240);
 }
 
 abstract final class GlCurve {
@@ -330,20 +336,23 @@ abstract final class GlSize {
   static const double topBar = 56;
   static const double topBarCompact = 52;
   static const double action = 32;
-  static const double actionCompact = 30;
-  static const double field = 32;
-  static const double icon = 18;
   static const double library = 276;
   static const double libraryLarge = 288;
   static const double inspector = 352;
   static const double inspectorLarge = 368;
   static const double inspectorMedium = 320;
-  static const double mediumStrip = 118;
   static const double cameraCard = 108;
   static const double cameraStrip = 110;
   static const double libraryRow = 64;
-  static const double photoStripCard = 64;
-  static const double posterMin = 220;
+}
+
+/// Window width breakpoints governing compact, medium, and wide studio layouts.
+abstract final class GlBreakpoint {
+  static const double narrowModal = 420;
+  static const double compact = 720;
+  static const double topBarBrandNote = 960;
+  static const double medium = 1100;
+  static const double wide = 1440;
 }
 
 abstract final class GlBackdrops {
@@ -356,5 +365,23 @@ abstract final class GlBackdrops {
     Color(0xFFF1E6E3),
     Color(0xFFD8D2C8),
     Color(0xFF393B3D),
+  ];
+
+  static const List<Color> collage = <Color>[
+    Color(0xFFFFFFFF),
+    Color(0xFFFAF7F2),
+    Color(0xFFEAE4D9),
+    Color(0xFF232528),
+    Color(0xFF0E0F11),
+  ];
+
+  static const List<Color> watermarkText = <Color>[
+    Color(0xFFFFFFFF),
+    Color(0xFFF3EEE4),
+    Color(0xFFD4D0C8),
+    Color(0xFFC9A96E),
+    Color(0xFFD95B2B),
+    Color(0xFF4A453E),
+    Color(0xFF171411),
   ];
 }

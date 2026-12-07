@@ -13,7 +13,6 @@ class _InspectorPane extends StatefulWidget {
     required this.collageHeaderFocus,
     required this.onReset,
     required this.onExport,
-    required this.onPreferences,
   });
 
   final GearLabController controller;
@@ -27,7 +26,6 @@ class _InspectorPane extends StatefulWidget {
   final FocusNode collageHeaderFocus;
   final VoidCallback onReset;
   final ValueChanged<ExportScope?> onExport;
-  final VoidCallback onPreferences;
 
   @override
   State<_InspectorPane> createState() => _InspectorPaneState();
@@ -57,6 +55,7 @@ class _InspectorPaneState extends State<_InspectorPane> {
     }
     _lastMode = mode;
     final bool hasScreen = widget.controller.template.hasScreen;
+    final bool touch = context.density.touch;
     return Container(
       decoration: BoxDecoration(
         color: p.surface,
@@ -65,56 +64,81 @@ class _InspectorPaneState extends State<_InspectorPane> {
       child: Column(
         children: <Widget>[
           Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: GlSpace.lg),
+            constraints: BoxConstraints(minHeight: touch ? 48 : 44),
+            padding: const EdgeInsets.symmetric(
+              horizontal: GlSpace.lg,
+              vertical: GlSpace.xs,
+            ),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: p.line)),
             ),
             child: Row(
               children: <Widget>[
-                Text(
-                  l10n.layoutSettings,
-                  style: GlType.section.copyWith(color: p.ink),
+                Expanded(
+                  child: Text(
+                    l10n.layoutSettings,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GlType.section.copyWith(color: p.ink),
+                  ),
                 ),
-                const Spacer(),
                 if (mode != ComposeMode.collage) ...<Widget>[
-                  Semantics(
-                    toggled: widget.controller.syncAll,
-                    label: l10n.syncAll,
-                    child: InkWell(
-                      onTap: () =>
-                          widget.controller.setSyncAll(!widget.controller.syncAll),
-                      borderRadius: BorderRadius.circular(GlRadius.sm),
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Text(
-                              l10n.syncAll,
-                              style: GlType.caption.copyWith(color: p.ink3),
-                            ),
-                            Transform.scale(
-                              scale: 0.78,
-                              child: Switch(
-                                value: widget.controller.syncAll,
-                                onChanged: widget.controller.setSyncAll,
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
+                  const SizedBox(width: GlSpace.sm),
+                  if (touch)
+                    GlChoicePill(
+                      label: l10n.syncAll,
+                      selected: widget.controller.syncAll,
+                      toggled: true,
+                      onTap: () => widget.controller.setSyncAll(
+                        !widget.controller.syncAll,
+                      ),
+                    )
+                  else
+                    Semantics(
+                      toggled: widget.controller.syncAll,
+                      excludeSemantics: true,
+                      label: l10n.syncAll,
+                      child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
+                        onTap: () => widget.controller.setSyncAll(
+                          !widget.controller.syncAll,
+                        ),
+                        borderRadius: BorderRadius.circular(GlRadius.sm),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                l10n.syncAll,
+                                style: GlType.caption.copyWith(color: p.ink3),
                               ),
-                            ),
-                          ],
+                              ExcludeSemantics(
+                                child: SizedBox(
+                                  height: 26,
+                                  child: FittedBox(
+                                    fit: BoxFit.contain,
+                                    child: Switch(
+                                      value: widget.controller.syncAll,
+                                      onChanged: widget.controller.setSyncAll,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
-                IconButton(
-                  onPressed: widget.onReset,
+                const SizedBox(width: GlSpace.xs),
+                GlIconButton(
+                  icon: Icons.restart_alt,
                   tooltip: l10n.reset,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  icon: Icon(Icons.restart_alt, size: 17, color: p.ink2),
+                  size: 17,
+                  onPressed: widget.onReset,
                 ),
               ],
             ),
@@ -246,10 +270,6 @@ class _DesktopActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     if (controller.currentStyle.mode == ComposeMode.collage) {
-      final CollageTemplate tpl = controller.currentStyle.collage.template;
-      final String label = tpl.isSlice
-          ? l10n.collageSliceCount(tpl.sliceCount)
-          : l10n.collageExport;
       return GlActionBar(
         padding: const EdgeInsets.fromLTRB(
           GlSpace.lg,
@@ -260,10 +280,8 @@ class _DesktopActionBar extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: GlButton(
-              label: label,
-              icon: tpl.isSlice
-                  ? Icons.grid_on_outlined
-                  : Icons.download_outlined,
+              label: _exportActionLabel(controller, l10n),
+              icon: _exportActionIcon(controller),
               variant: GlButtonVariant.primary,
               onPressed: controller.photos.isEmpty
                   ? null

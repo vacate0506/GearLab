@@ -66,8 +66,6 @@ void main() {
       expect(data, isNotNull);
       final Uint8List rgba = data!.buffer.asUint8List();
       final int hash = _fnv1a(rgba);
-      // ignore: avoid_print
-      print('POSTER_GOLDEN_FNV1A=0x${hash.toRadixString(16).padLeft(16, '0')}');
       expect(
         hash,
         0x480345d7b80091b5,

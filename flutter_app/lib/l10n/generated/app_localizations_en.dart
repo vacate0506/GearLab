@@ -92,9 +92,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabBackground => 'Background';
 
   @override
-  String get tabScreen => 'Screen';
-
-  @override
   String get cameraHint => 'Scroll to browse';
 
   @override
@@ -396,9 +393,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageEn => 'English';
-
-  @override
-  String get more => 'More';
 
   @override
   String get preferences => 'Preferences';
@@ -801,6 +795,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collageResetCrop => 'Reset crop';
 
   @override
+  String get collageResetLayout => 'Reset defaults';
+
+  @override
   String get collageBeforeHint => 'Before label';
 
   @override
@@ -829,4 +826,71 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exportErrorInProgress => 'An export is already in progress';
+
+  @override
+  String get collageStartBadge => 'Start';
+
+  @override
+  String get collageStartHint => 'Tap photo to start here · drag to reorder';
+
+  @override
+  String collageWindowCount(Object count, Object max) {
+    return '$count/$max used';
+  }
+
+  @override
+  String get colorHue => 'Hue';
+
+  @override
+  String get colorOpacity => 'Opacity';
+
+  @override
+  String get colorPickerPlane => 'Saturation and brightness';
+
+  @override
+  String get previousCamera => 'Previous cameras';
+
+  @override
+  String get nextCamera => 'Next cameras';
+
+  @override
+  String get motionLiveBadge => 'LIVE';
+
+  @override
+  String get motionExportToggle => 'Keep live motion';
+
+  @override
+  String get motionKeepAudio => 'Keep first photo audio';
+
+  @override
+  String get motionAudioHint =>
+      'Muted by default; keeps audio from the first live photo only';
+
+  @override
+  String get motionLongStripNote =>
+      'Long strips export as static high-res images';
+
+  @override
+  String get motionPreviewPlay => 'Preview live';
+
+  @override
+  String get motionPreviewStop => 'Stop live';
+
+  @override
+  String get collageImportShort => 'Import';
+
+  @override
+  String get collageManage => 'Manage';
+
+  @override
+  String get collageDirectHint =>
+      'Tap to include or exclude · Long-press to reorder';
+
+  @override
+  String get collageManageHint => 'Tap × to remove photos from library';
+
+  @override
+  String collageStageLiveCount(Object count) {
+    return '$count Live';
+  }
 }

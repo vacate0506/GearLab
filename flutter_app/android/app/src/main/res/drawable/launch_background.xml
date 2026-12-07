@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Light-table launch surface with centered app icon while Flutter initializes. -->
+<!-- Studio canvas launch surface while Flutter initializes (avoids wrapping adaptive-icon XML in <bitmap>). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_background" />
-    <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@mipmap/ic_launcher" />
-    </item>
 </layer-list>

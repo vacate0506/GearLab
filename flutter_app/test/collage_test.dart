@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/domain/collage_renderer.dart';
 import 'package:gearlab/domain/models.dart';
 import 'package:gearlab/platform/app_platform.dart';
+import 'package:gearlab/platform/fake_app_platform.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/export_service.dart';
 import 'package:gearlab/presentation/editor/workspace_store.dart';
@@ -41,6 +43,95 @@ void main() {
             tpl == CollageTemplate.longHorizontal) {
           expect(s.aspect, CollageAspect.auto);
         }
+        if (tpl.isSlice) {
+          expect(s.outerPadding, 0.0);
+          expect(s.spacing, 0.0);
+        } else if (tpl == CollageTemplate.grid9Numbered) {
+          expect(s.outerPadding, 0.03);
+          expect(s.spacing, 0.01);
+        } else if (tpl == CollageTemplate.triptych) {
+          expect(s.outerPadding, 0.04);
+          expect(s.spacing, 0.01);
+        } else {
+          expect(s.outerPadding, 0.01);
+          expect(s.spacing, 0.005);
+        }
+      }
+    });
+
+    test('preserves user style overrides across template switches and resets cleanly', () async {
+      final Directory tempDir = await Directory.systemTemp.createTemp(
+        'gearlab_collage_pref_',
+      );
+      try {
+        final GearLabController ctrl = GearLabController(
+          FakeAppPlatform(
+            dataDirectory: tempDir.path,
+            exportDirectory: tempDir.path,
+          ),
+        );
+        await ctrl.initialize();
+        ctrl.setComposeMode(ComposeMode.collage);
+
+        // Fresh default state matches grid9 compact defaults.
+        expect(ctrl.currentStyle.collage.outerPadding, 0.01);
+        expect(ctrl.currentStyle.collage.spacing, 0.005);
+        expect(ctrl.hasCustomCollageLayout, isFalse);
+
+        // Before customizing, switching to triptych uses triptych editorial defaults.
+        ctrl.setCollageTemplate(CollageTemplate.triptych);
+        expect(ctrl.currentStyle.collage.outerPadding, 0.04);
+        expect(ctrl.currentStyle.collage.spacing, 0.01);
+        expect(ctrl.hasCustomCollageLayout, isFalse);
+
+        // Customize margin, spacing, corner radius, and bg color.
+        ctrl.setCollageOuterPadding(0.025);
+        ctrl.setCollageSpacing(0.012);
+        ctrl.setCollageCornerRadius(0.02);
+        ctrl.setCollageBgColor(const ui.Color(0xFF141416));
+        expect(ctrl.hasCustomCollageLayout, isTrue);
+
+        // Switching across multi-photo templates carries user style while updating template structure.
+        ctrl.setCollageTemplate(CollageTemplate.grid9Numbered);
+        expect(ctrl.currentStyle.collage.showHeader, isTrue);
+        expect(ctrl.currentStyle.collage.showNumbers, isTrue);
+        expect(ctrl.currentStyle.collage.outerPadding, 0.025);
+        expect(ctrl.currentStyle.collage.spacing, 0.012);
+        expect(ctrl.currentStyle.collage.cornerRadius, 0.02);
+        expect(ctrl.currentStyle.collage.bgColor, const ui.Color(0xFF141416));
+
+        // Switching to a slice template enforces zero margins without losing saved preferences.
+        ctrl.setCollageTemplate(CollageTemplate.sliceGrid9);
+        expect(ctrl.currentStyle.collage.outerPadding, 0.0);
+        expect(ctrl.currentStyle.collage.spacing, 0.0);
+        expect(ctrl.currentStyle.collage.cornerRadius, 0.02);
+
+        // Switching back to a multi-photo template restores saved user padding & spacing.
+        ctrl.setCollageTemplate(CollageTemplate.grid4);
+        expect(ctrl.currentStyle.collage.aspect, CollageAspect.r1x1);
+        expect(ctrl.currentStyle.collage.outerPadding, 0.025);
+        expect(ctrl.currentStyle.collage.spacing, 0.012);
+        expect(ctrl.currentStyle.collage.cornerRadius, 0.02);
+        expect(ctrl.currentStyle.collage.bgColor, const ui.Color(0xFF141416));
+
+        // Reset defaults restores active template's layout defaults and clears layout prefs.
+        ctrl.setCollageAspect(CollageAspect.r9x16);
+        ctrl.resetCollageLayoutToDefaults();
+        expect(ctrl.currentStyle.collage.aspect, CollageAspect.r1x1);
+        expect(ctrl.currentStyle.collage.outerPadding, 0.01);
+        expect(ctrl.currentStyle.collage.spacing, 0.005);
+        expect(ctrl.currentStyle.collage.cornerRadius, 0.0);
+        expect(ctrl.hasCustomCollageLayout, isFalse);
+
+        // Subsequent template switch uses template defaults again (bgColor remains preserved).
+        ctrl.setCollageTemplate(CollageTemplate.triptych);
+        expect(ctrl.currentStyle.collage.outerPadding, 0.04);
+        expect(ctrl.currentStyle.collage.spacing, 0.01);
+        expect(ctrl.currentStyle.collage.bgColor, const ui.Color(0xFF141416));
+
+        ctrl.dispose();
+      } finally {
+        await tempDir.delete(recursive: true);
       }
     });
   });
@@ -459,7 +550,10 @@ void main() {
 
       final List<ExportProgress> ticks = <ExportProgress>[];
       final ExportService exporter = ExportService(
-        _TestAppPlatform(tempDir.path),
+        FakeAppPlatform(
+          dataDirectory: tempDir.path,
+          exportDirectory: tempDir.path,
+        ),
       );
       try {
         final ExportResult result = await exporter.exportCollage(
@@ -503,7 +597,10 @@ void main() {
         await f2.writeAsBytes(jpgBytes);
 
         final GearLabController ctrl = GearLabController(
-          _TestAppPlatform(tempDir.path),
+          FakeAppPlatform(
+            dataDirectory: tempDir.path,
+            exportDirectory: tempDir.path,
+          ),
         );
         await ctrl.initialize();
         await ctrl.addPaths(<String>[f1.path, f2.path]);
@@ -526,87 +623,586 @@ void main() {
         await tempDir.delete(recursive: true);
       }
     });
+
+    test('collage window starts from clicked photo (Scheme A forward slice)', () async {
+      final Directory tempDir = await Directory.systemTemp.createTemp(
+        'gearlab_collage_window_',
+      );
+      try {
+        final Uint8List jpgBytes = Uint8List.fromList(
+          img.encodeJpg(img.Image(width: 200, height: 150)),
+        );
+        final List<String> paths = <String>[];
+        for (int i = 1; i <= 8; i++) {
+          final File f = File('${tempDir.path}/p0$i.jpg');
+          await f.writeAsBytes(jpgBytes);
+          paths.add(f.path);
+        }
+
+        final GearLabController ctrl = GearLabController(
+          FakeAppPlatform(
+            dataDirectory: tempDir.path,
+            exportDirectory: tempDir.path,
+          ),
+        );
+        await ctrl.initialize();
+        await ctrl.addPaths(paths);
+        ctrl.setComposeMode(ComposeMode.collage);
+        ctrl.setCollageTemplate(CollageTemplate.grid4);
+
+        List<String> names() =>
+            ctrl.collagePhotos.map((PhotoItem p) => p.name).toList();
+
+        // 8 photos > 4 slots: starts at index 0 by default.
+        expect(ctrl.hasCollageWindowMode, isTrue);
+        expect(ctrl.collageStartPhotoIndex, 0);
+        expect(names(), <String>['p01.jpg', 'p02.jpg', 'p03.jpg', 'p04.jpg']);
+
+        // Clicking index 3 takes 4 consecutive photos forward.
+        ctrl.setCollageStartIndex(3);
+        expect(ctrl.collageStartPhotoIndex, 3);
+        expect(names(), <String>['p04.jpg', 'p05.jpg', 'p06.jpg', 'p07.jpg']);
+
+        // Scheme A near end: clicking index 6 takes only remaining 2 photos (no wrap, no left-shift).
+        ctrl.setCollageStartIndex(6);
+        expect(ctrl.collageStartPhotoIndex, 6);
+        expect(names(), <String>['p07.jpg', 'p08.jpg']);
+
+        // Switching to grid6 expands window from current start.
+        ctrl.setCollageTemplate(CollageTemplate.grid6);
+        expect(ctrl.hasCollageWindowMode, isTrue);
+        expect(names(), <String>['p07.jpg', 'p08.jpg']);
+        ctrl.setCollageStartIndex(1);
+        expect(names(), <String>[
+          'p02.jpg',
+          'p03.jpg',
+          'p04.jpg',
+          'p05.jpg',
+          'p06.jpg',
+          'p07.jpg',
+        ]);
+
+        // Unconstrained long strip uses all 8 photos and disables window mode.
+        ctrl.setCollageTemplate(CollageTemplate.longVertical);
+        expect(ctrl.hasCollageWindowMode, isFalse);
+        expect(ctrl.collageStartPhotoIndex, isNull);
+        expect(ctrl.collagePhotos.length, 8);
+
+        // Returning to grid4 restores window mode; circle toggle materializes and caps at maxSlots.
+        ctrl.setCollageTemplate(CollageTemplate.grid4);
+        ctrl.setCollageStartIndex(2);
+        expect(names(), <String>['p03.jpg', 'p04.jpg', 'p05.jpg', 'p06.jpg']);
+
+        // Trying to add a 5th photo via circle toggle is a no-op and stays in window mode.
+        ctrl.toggleCollagePhoto(7);
+        expect(ctrl.collageStartPhotoIndex, 2);
+        expect(names(), <String>['p03.jpg', 'p04.jpg', 'p05.jpg', 'p06.jpg']);
+
+        // Unselecting one slot materializes manual mode and lets a different photo be toggled in.
+        ctrl.toggleCollagePhoto(3);
+        expect(ctrl.collageStartPhotoIndex, isNull);
+        expect(names(), <String>['p03.jpg', 'p05.jpg', 'p06.jpg']);
+        ctrl.toggleCollagePhoto(7);
+        expect(names(), <String>['p03.jpg', 'p05.jpg', 'p06.jpg', 'p08.jpg']);
+
+        // Removing all manually selected photos recovers cleanly without inverting toggles.
+        ctrl.toggleCollagePhoto(2); // off p03
+        ctrl.toggleCollagePhoto(4); // off p05
+        ctrl.toggleCollagePhoto(5); // off p06 -> only p08 left selected
+        expect(names(), <String>['p08.jpg']);
+        final RemovedPhotoEntry? removedLastManual = ctrl.removePhotoUndoable(7);
+        expect(removedLastManual, isNotNull);
+        expect(ctrl.collageStartPhotoIndex, 2);
+        expect(names(), <String>['p03.jpg', 'p04.jpg', 'p05.jpg', 'p06.jpg']);
+        // Undo restores the previous manual selection intact.
+        expect(ctrl.restoreRemovedPhoto(removedLastManual!), isTrue);
+        expect(ctrl.collageStartPhotoIndex, isNull);
+        expect(names(), <String>['p08.jpg']);
+
+        // Clicking a photo body re-enters contiguous window mode from that photo.
+        ctrl.setCollageStartIndex(4);
+        expect(ctrl.collageStartPhotoIndex, 4);
+        expect(names(), <String>['p05.jpg', 'p06.jpg', 'p07.jpg', 'p08.jpg']);
+
+        // Undoable removal before start index keeps the same start photo, and Undo restores index.
+        final RemovedPhotoEntry? removed = ctrl.removePhotoUndoable(0);
+        expect(removed, isNotNull);
+        expect(ctrl.collageStartPhotoIndex, 3);
+        expect(names(), <String>['p05.jpg', 'p06.jpg', 'p07.jpg', 'p08.jpg']);
+        expect(ctrl.restoreRemovedPhoto(removed!), isTrue);
+        expect(ctrl.collageStartPhotoIndex, 4);
+        expect(names(), <String>['p05.jpg', 'p06.jpg', 'p07.jpg', 'p08.jpg']);
+
+        ctrl.dispose();
+      } finally {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('ExportService honors cooperative cancellation mid-slice', () async {
+      final Directory tempDir = await Directory.systemTemp.createTemp(
+        'gearlab_slice_cancel_',
+      );
+      final ui.Image photo = await _solidUiImage(360, 360, 120, 160, 200);
+      final PhotoItem item = PhotoItem(
+        path: '${tempDir.path}/cancel_src.jpg',
+        name: 'cancel_src.jpg',
+        image: photo,
+        style: StyleSettings(),
+        sourceWidth: 360,
+        sourceHeight: 360,
+      );
+      applyCollageTemplateDefaults(
+        item.style.collage,
+        CollageTemplate.sliceGrid9,
+      );
+
+      bool cancelled = false;
+      final ExportService exporter = ExportService(
+        FakeAppPlatform(
+          dataDirectory: tempDir.path,
+          exportDirectory: tempDir.path,
+        ),
+      );
+      try {
+        final ExportResult result = await exporter.exportCollage(
+          items: <PhotoItem>[item],
+          settings: item.style.collage,
+          options: ExportOptions(
+            scope: ExportScope.all,
+            width: 1080,
+            folder: tempDir.path,
+          ),
+          onProgress: (ExportProgress p) {
+            if (p.done >= 2) cancelled = true;
+          },
+          isCancelled: () => cancelled,
+        );
+        expect(result.cancelled, isTrue);
+        expect(result.files.length, lessThan(9));
+      } finally {
+        item.dispose();
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('Motion Photo collage and slice export call native composer and fall back gracefully', () async {
+      final Directory tempDir = await Directory.systemTemp.createTemp(
+        'gearlab_motion_collage_',
+      );
+      final ui.Image photoA = await _solidUiImage(360, 270, 210, 90, 60);
+      final ui.Image photoB = await _solidUiImage(360, 270, 60, 140, 210);
+      final File fakeVideo = File('${tempDir.path}/live_a.mp4');
+      await fakeVideo.writeAsBytes(List<int>.filled(2048, 0x42));
+
+      final PhotoItem liveItem = PhotoItem(
+        path: '${tempDir.path}/live_a.jpg',
+        name: 'MVIMG_live_a.jpg',
+        image: photoA,
+        style: StyleSettings(mode: ComposeMode.collage),
+        motionPhoto: MotionPhotoData(
+          videoPath: fakeVideo.path,
+          presentationTimestampUs: 1200000,
+          durationMs: 2500,
+          width: 1296,
+          height: 2304,
+          hasAudio: true,
+        ),
+        sourceWidth: 360,
+        sourceHeight: 270,
+      );
+      final PhotoItem staticItem = PhotoItem(
+        path: '${tempDir.path}/static_b.jpg',
+        name: 'static_b.jpg',
+        image: photoB,
+        style: StyleSettings(mode: ComposeMode.collage),
+        sourceWidth: 360,
+        sourceHeight: 270,
+      );
+
+      final FakeAppPlatform fakePlatform = FakeAppPlatform(
+        isAndroid: true,
+        isWindows: false,
+        usesGallery: true,
+        supportsMotionPhoto: true,
+        dataDirectory: tempDir.path,
+        exportDirectory: tempDir.path,
+      );
+      fakePlatform.onComposeCollageMotionPhoto =
+          (String coverJpgPath, String outJpgPath) {
+            File(outJpgPath).writeAsBytesSync(
+              File(coverJpgPath).readAsBytesSync(),
+            );
+            return true;
+          };
+      fakePlatform.onComposeSliceMotionPhoto =
+          (String coverJpgPath, String outJpgPath) {
+            File(outJpgPath).writeAsBytesSync(
+              File(coverJpgPath).readAsBytesSync(),
+            );
+            return true;
+          };
+
+      final ExportService exporter = ExportService(fakePlatform);
+      try {
+        // 1. Multi-photo mixed live + static collage exports as MVIMG Motion Photo.
+        final CollageSettings gridSettings = collageDefaultsFor(
+          CollageTemplate.grid4,
+        )..cornerRadius = 0.03;
+        final ExportResult collageRes = await exporter.exportCollage(
+          items: <PhotoItem>[liveItem, staticItem],
+          settings: gridSettings,
+          options: ExportOptions(
+            scope: ExportScope.all,
+            width: 1440,
+            folder: tempDir.path,
+            preserveMotionPhoto: true,
+            keepMotionAudio: false,
+          ),
+          isCancelled: () => false,
+          onProgress: (_) {},
+        );
+        expect(collageRes.errors, isEmpty);
+        expect(collageRes.files.length, 1);
+        expect(collageRes.files.first, contains('MVIMG_GearLab_'));
+        expect(fakePlatform.motionComposeCalls, 1);
+        expect(fakePlatform.motionGallerySaves.length, 1);
+
+        // 2. Single-photo social slice (2x2) exports 4 MVIMG Motion Photo tiles.
+        final CollageSettings sliceSettings = collageDefaultsFor(
+          CollageTemplate.sliceGrid4,
+        )..cornerRadius = 0.02;
+        final ExportResult sliceRes = await exporter.exportCollage(
+          items: <PhotoItem>[liveItem],
+          settings: sliceSettings,
+          options: ExportOptions(
+            scope: ExportScope.all,
+            width: 1440,
+            folder: tempDir.path,
+            preserveMotionPhoto: true,
+            keepMotionAudio: true,
+          ),
+          isCancelled: () => false,
+          onProgress: (_) {},
+        );
+        expect(sliceRes.errors, isEmpty);
+        expect(sliceRes.files.length, 4);
+        expect(fakePlatform.sliceMotionComposeCalls, 4);
+        expect(fakePlatform.motionGallerySaves.length, 5);
+
+        // 3. Long strip automatically stays static without invoking motion composer.
+        final CollageSettings longSettings = collageDefaultsFor(
+          CollageTemplate.longVertical,
+        );
+        final ExportResult longRes = await exporter.exportCollage(
+          items: <PhotoItem>[liveItem, staticItem],
+          settings: longSettings,
+          options: ExportOptions(
+            scope: ExportScope.all,
+            width: 1440,
+            folder: tempDir.path,
+            preserveMotionPhoto: true,
+          ),
+          isCancelled: () => false,
+          onProgress: (_) {},
+        );
+        expect(longRes.errors, isEmpty);
+        expect(fakePlatform.motionComposeCalls, 1);
+      } finally {
+        liveItem.dispose();
+        staticItem.dispose();
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('Motion Photo extraction runs only in Collage mode and play-once preview auto-completes', () async {
+      final Directory tempDir = await Directory.systemTemp.createTemp(
+        'gearlab_motion_mode_',
+      );
+      try {
+        final Uint8List jpgBytes = Uint8List.fromList(
+          img.encodeJpg(img.Image(width: 240, height: 180)),
+        );
+        final File f1 = File('${tempDir.path}/MVIMG_camera.jpg');
+        final File f2 = File('${tempDir.path}/MVIMG_collage.jpg');
+        await f1.writeAsBytes(jpgBytes);
+        await f2.writeAsBytes(jpgBytes);
+
+        int extractCalls = 0;
+        final FakeAppPlatform fakePlatform = FakeAppPlatform(
+          isAndroid: true,
+          isWindows: false,
+          usesGallery: true,
+          supportsMotionPhoto: true,
+          dataDirectory: tempDir.path,
+          exportDirectory: tempDir.path,
+        );
+        fakePlatform.onExtractMotionPhoto = (String src, String outVideo) {
+          extractCalls += 1;
+          File(outVideo)
+            ..parent.createSync(recursive: true)
+            ..writeAsBytesSync(List<int>.filled(1024, 1));
+          return MotionPhotoData(
+            videoPath: outVideo,
+            presentationTimestampUs: 1000000,
+            durationMs: 2200,
+            width: 1080,
+            height: 1920,
+            hasAudio: true,
+          );
+        };
+
+        final GearLabController ctrl = GearLabController(fakePlatform);
+        await ctrl.initialize();
+
+        // Camera mode: import skips Motion Photo extraction (zero overhead).
+        ctrl.setComposeMode(ComposeMode.camera);
+        await ctrl.addPaths(<String>[f1.path]);
+        expect(extractCalls, 0);
+        expect(ctrl.photos.single.isMotionPhoto, isFalse);
+        expect(ctrl.photos.single.motionChecked, isFalse);
+
+        // Switching to Collage mode lazily extracts Motion Photo from f1!
+        ctrl.setComposeMode(ComposeMode.collage);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(extractCalls, 1);
+        expect(ctrl.photos.single.isMotionPhoto, isTrue);
+        expect(ctrl.photos.single.motionChecked, isTrue);
+        expect(ctrl.activeCollageHasMotionPhoto, isTrue);
+
+        // Switching away and back does not re-extract already-checked photos.
+        ctrl.setComposeMode(ComposeMode.watermark);
+        ctrl.setComposeMode(ComposeMode.collage);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(extractCalls, 1);
+
+        // Importing directly in Collage mode extracts immediately.
+        await ctrl.addPaths(<String>[f2.path]);
+        expect(extractCalls, 2);
+        expect(ctrl.photos.last.isMotionPhoto, isTrue);
+
+        // Play-once preview starts and auto-stops when native signals completion.
+        final String videoPath = ctrl.photos.last.motionPhoto!.videoPath;
+        fakePlatform.startMotionPreviewResult = MotionPreviewSession(
+          textureIds: <String, int>{videoPath: 42},
+          sizes: <String, ui.Size>{videoPath: const ui.Size(1080, 1920)},
+        );
+        expect(ctrl.activeCollageLiveCount, 2);
+        await ctrl.toggleMotionPreview();
+        expect(ctrl.isMotionPreviewPlaying, isTrue);
+
+        fakePlatform.simulateMotionPreviewCompleted();
+        expect(ctrl.isMotionPreviewPlaying, isFalse);
+
+        ctrl.dispose();
+      } finally {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('in-flight motion preview priming is aborted cleanly on template switch and photo toggle', () async {
+      final Directory tempDir = await Directory.systemTemp.createTemp(
+        'gearlab_motion_race_',
+      );
+      try {
+        final Uint8List jpgBytes = Uint8List.fromList(
+          img.encodeJpg(img.Image(width: 240, height: 180)),
+        );
+        final File f1 = File('${tempDir.path}/MVIMG_a.jpg');
+        final File f2 = File('${tempDir.path}/MVIMG_b.jpg');
+        await f1.writeAsBytes(jpgBytes);
+        await f2.writeAsBytes(jpgBytes);
+
+        final FakeAppPlatform fakePlatform = FakeAppPlatform(
+          isAndroid: true,
+          isWindows: false,
+          usesGallery: true,
+          supportsMotionPhoto: true,
+          dataDirectory: tempDir.path,
+          exportDirectory: tempDir.path,
+        );
+        fakePlatform.onExtractMotionPhoto = (String src, String outVideo) {
+          File(outVideo)
+            ..parent.createSync(recursive: true)
+            ..writeAsBytesSync(List<int>.filled(512, 1));
+          return MotionPhotoData(
+            videoPath: outVideo,
+            presentationTimestampUs: 1000000,
+            durationMs: 2000,
+            width: 1080,
+            height: 1920,
+            hasAudio: false,
+          );
+        };
+
+        Completer<MotionPreviewSession> pending =
+            Completer<MotionPreviewSession>();
+        fakePlatform.onStartMotionPreview =
+            (List<String> videoPaths, bool muted) => pending.future;
+
+        final GearLabController ctrl = GearLabController(fakePlatform);
+        await ctrl.initialize();
+        ctrl.setComposeMode(ComposeMode.collage);
+        await ctrl.addPaths(<String>[f1.path, f2.path]);
+
+        // 1. Template switch during native priming must cancel & discard late session.
+        final Future<void> firstStart = ctrl.toggleMotionPreview();
+        expect(ctrl.isMotionPreviewActive, isTrue);
+        expect(ctrl.isMotionPreviewPlaying, isFalse);
+
+        ctrl.setCollageTemplate(CollageTemplate.grid4);
+        final String videoPath = ctrl.photos.first.motionPhoto!.videoPath;
+        pending.complete(
+          MotionPreviewSession(
+            textureIds: <String, int>{videoPath: 101},
+            sizes: <String, ui.Size>{videoPath: const ui.Size(1080, 1920)},
+          ),
+        );
+        await firstStart;
+        expect(ctrl.isMotionPreviewPlaying, isFalse);
+        expect(ctrl.isMotionPreviewActive, isFalse);
+        expect(fakePlatform.stopMotionPreviewCalls, greaterThanOrEqualTo(2));
+
+        // 2. Toggling a collage photo during priming also aborts the stale session.
+        final int stopsBeforeToggle = fakePlatform.stopMotionPreviewCalls;
+        pending = Completer<MotionPreviewSession>();
+        final Future<void> secondStart = ctrl.toggleMotionPreview();
+        expect(ctrl.isMotionPreviewActive, isTrue);
+
+        ctrl.toggleCollagePhoto(1);
+        pending.complete(
+          MotionPreviewSession(
+            textureIds: <String, int>{videoPath: 102},
+            sizes: <String, ui.Size>{videoPath: const ui.Size(1080, 1920)},
+          ),
+        );
+        await secondStart;
+        expect(ctrl.isMotionPreviewPlaying, isFalse);
+        expect(
+          fakePlatform.stopMotionPreviewCalls,
+          greaterThanOrEqualTo(stopsBeforeToggle + 2),
+        );
+
+        ctrl.dispose();
+      } finally {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('MVIMG motion collage avoids filename collisions and cleans up partial files on cancel', () async {
+      final Directory tempDir = await Directory.systemTemp.createTemp(
+        'gearlab_motion_export_cleanup_',
+      );
+      final ui.Image liveImg = await _solidUiImage(320, 240, 200, 100, 80);
+      final File fakeVideo = File('${tempDir.path}/sample.mp4')
+        ..writeAsBytesSync(List<int>.filled(1024, 7));
+
+      final PhotoItem liveItem = PhotoItem(
+        path: '${tempDir.path}/MVIMG_live.jpg',
+        name: 'MVIMG_live.jpg',
+        image: liveImg,
+        sourceWidth: 320,
+        sourceHeight: 240,
+        style: StyleSettings(mode: ComposeMode.collage),
+        motionPhoto: MotionPhotoData(
+          videoPath: fakeVideo.path,
+          presentationTimestampUs: 1000000,
+          durationMs: 2000,
+          width: 720,
+          height: 1280,
+          hasAudio: false,
+        ),
+        motionChecked: true,
+      );
+
+      final FakeAppPlatform fakePlatform = FakeAppPlatform(
+        isAndroid: true,
+        isWindows: false,
+        usesGallery: false,
+        supportsMotionPhoto: true,
+        dataDirectory: tempDir.path,
+        exportDirectory: tempDir.path,
+      );
+      bool cancelDuringCompose = false;
+      bool cancelled = false;
+      fakePlatform.onComposeCollageMotionPhoto =
+          (String coverJpgPath, String outJpgPath) {
+            File(outJpgPath).writeAsBytesSync(
+              File(coverJpgPath).readAsBytesSync(),
+            );
+            if (cancelDuringCompose) {
+              cancelled = true;
+            }
+            return true;
+          };
+
+      final ExportService exporter = ExportService(fakePlatform);
+      try {
+        final CollageSettings gridSettings = collageDefaultsFor(
+          CollageTemplate.grid4,
+        );
+
+        // Two consecutive exports in the same folder produce distinct MVIMG files.
+        final ExportResult first = await exporter.exportCollage(
+          items: <PhotoItem>[liveItem],
+          settings: gridSettings,
+          options: ExportOptions(
+            scope: ExportScope.all,
+            width: 1440,
+            folder: tempDir.path,
+            preserveMotionPhoto: true,
+          ),
+          isCancelled: () => false,
+          onProgress: (_) {},
+        );
+        final ExportResult second = await exporter.exportCollage(
+          items: <PhotoItem>[liveItem],
+          settings: gridSettings,
+          options: ExportOptions(
+            scope: ExportScope.all,
+            width: 1440,
+            folder: tempDir.path,
+            preserveMotionPhoto: true,
+          ),
+          isCancelled: () => false,
+          onProgress: (_) {},
+        );
+        expect(first.files.length, 1);
+        expect(second.files.length, 1);
+        expect(second.files.first, isNot(equals(first.files.first)));
+        expect(File(first.files.first).existsSync(), isTrue);
+        expect(File(second.files.first).existsSync(), isTrue);
+
+        // Cancelling during motion composition deletes the partial MVIMG file.
+        final Set<String> filesBeforeCancel = tempDir
+            .listSync()
+            .map((FileSystemEntity e) => e.path)
+            .toSet();
+        cancelDuringCompose = true;
+        cancelled = false;
+        final ExportResult aborted = await exporter.exportCollage(
+          items: <PhotoItem>[liveItem],
+          settings: gridSettings,
+          options: ExportOptions(
+            scope: ExportScope.all,
+            width: 1440,
+            folder: tempDir.path,
+            preserveMotionPhoto: true,
+          ),
+          isCancelled: () => cancelled,
+          onProgress: (_) {},
+        );
+        expect(aborted.cancelled, isTrue);
+        expect(aborted.files, isEmpty);
+        final Set<String> filesAfterCancel = tempDir
+            .listSync()
+            .map((FileSystemEntity e) => e.path)
+            .toSet();
+        expect(filesAfterCancel, equals(filesBeforeCancel));
+      } finally {
+        liveItem.dispose();
+        await tempDir.delete(recursive: true);
+      }
+    });
   });
-}
-
-class _TestAppPlatform implements AppPlatform {
-  _TestAppPlatform(this._dir);
-  final String _dir;
-
-  @override
-  bool get isAndroid => false;
-
-  @override
-  bool get isWindows => true;
-
-  @override
-  bool get usesGallery => false;
-
-  @override
-  bool get supportsShare => false;
-
-  @override
-  bool get supportsDrop => false;
-
-  @override
-  bool get supportsOpenFolder => false;
-
-  @override
-  Future<String> appDataDirectory() async => _dir;
-
-  @override
-  Future<String> defaultExportFolder() async => _dir;
-
-  @override
-  Future<bool> canWriteFolder(String path) async => true;
-
-  @override
-  Future<List<String>> pickImagePaths({String? dialogTitle}) async =>
-      const <String>[];
-
-  @override
-  Future<String?> pickExportFolder({
-    String? initialDirectory,
-    String? dialogTitle,
-  }) async => _dir;
-
-  @override
-  Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}
-
-  @override
-  Future<int> saveToGallery(String path) async => 0;
-
-  @override
-  Future<void> shareFiles(
-    List<String> paths, {
-    required String subject,
-    required String text,
-  }) async {}
-
-  @override
-  Future<bool> openFolder(String path) async => false;
-
-  @override
-  Future<bool> openUrl(String url) async => false;
-
-  @override
-  Future<void> applyWindowAppearance({required bool dark}) async {}
-
-  @override
-  Future<void> applySystemBars({
-    required ui.Brightness brightness,
-    required bool edgeToEdge,
-  }) async {}
-
-  @override
-  Future<bool> encodeRgbaToJpgFile({
-    required Uint8List rgba,
-    required int width,
-    required int height,
-    required int quality,
-    required String path,
-  }) async => false;
-
-  @override
-  Future<void> cleanupStaleCache() async {}
 }

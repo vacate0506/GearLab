@@ -12,9 +12,9 @@ If you enjoy GearLab, consider giving it a ⭐ **Star** on GitHub: https://githu
 
 ## Three Creation Modes at a Glance
 
-- **Camera Framing (Digital + Film)**: Built-in **65 lossless transparent camera body templates** (51 digital rear-view bodies + 14 classic film front-view bodies) that compose a crisp 1:1 top/bottom "Gear + Photo" poster — digital bodies automatically embed your photo into the rear LCD screen, film bodies showcase their iconic front silhouettes, and the bottom half preserves your full photo uncropped and unstretched.
+- **Camera Framing (Digital + Film)**: Built-in **66 lossless transparent camera body templates** (52 digital rear-view bodies + 14 classic film front-view bodies) that compose a crisp 1:1 top/bottom "Gear + Photo" poster — digital bodies automatically embed your photo into the rear LCD screen, film bodies showcase their iconic front silhouettes, and the bottom half preserves your full photo uncropped and unstretched.
 - **Photo Watermark (Gallery Frame / EXIF)**: Automatically extracts EXIF metadata (camera model, lens, focal length, aperture, shutter speed, ISO, shooting date) with **inline per-photo editing and one-tap restore**, **Centered / Split Bar** dual layouts, **curated typography** (System / Sans / Serif / Mono), 5 toggleable & reorderable fields, frosted-blur or solid gallery borders, 8 canvas aspect ratios, and corner radius & shadow controls for both landscape and portrait shots.
-- **Collage & Social Slicing**: Includes **9 multi-photo collage templates** (3×3 Grid, Numbered 9, 2×2 Grid, 2×3 Grid, Triptych, Vertical/Horizontal non-cropping strips, Side-by-side & Top/Bottom Before/After comparisons with customizable labels) plus **3 single-photo social slicing templates** (3×3 Slice, 1×3 Strip, 2×2 Slice exporting seamless individual JPG tiles), with **direct in-canvas drag-to-pan crop focus adjustment and double-tap reset**.
+- **Collage & Social Slicing**: Includes **9 multi-photo collage templates** (3×3 Grid, Numbered 9, 2×2 Grid, 2×3 Grid, Triptych, Vertical/Horizontal non-cropping strips, Side-by-side & Top/Bottom Before/After comparisons with customizable labels) plus **3 single-photo social slicing templates** (3×3 Slice, 1×3 Strip, 2×2 Slice exporting seamless individual JPG tiles), with **in-canvas drag-to-pan crop focus adjustment**, smart style retention across template switches with one-tap Reset Defaults, and **native Android Motion Photo (Live Photo) collage & animated social slicing**.
 
 ---
 
@@ -94,8 +94,8 @@ Grab the latest release from [GitHub Releases](https://github.com/vacate0506/Gea
 
 ## Feature Details
 
-### Camera Framing Mode (65 Templates)
-- **51 Digital Rear-View Bodies**: Ricoh (GR IV / GR IIIx), Fujifilm (X100VI / X-M5 / X-T5 / X-T50 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF), Nikon (Z5II / Z5II C / Z6III / Z8 / Z9 / ZR / Z30 / Z50II / Zf / Zfc), Sony (α7C II Black/Silver / ZV-E10 / α7 IV / α7 V / α7R V / α6700), Lumix (S9 Black/Silver / S5 / S5II / S1R2 / S1M2), Canon (EOS 6D / R5 / R5 Mark II / R5 C / R6 Mark II / R6 Mark III / R6 V / R8 / R8 Mark II / PowerShot V1 / PowerShot SX220 HS), Leica (Q3), Olympus (OM-D E-M5 Mark II), and OM System (OM-3).
+### Camera Framing Mode (66 Templates)
+- **52 Digital Rear-View Bodies**: Ricoh (GR IV / GR IIIx), Fujifilm (X100VI / X-M5 / X-T5 / X-T50 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF), Nikon (Z5II / Z5II C / Z6III / Z8 / Z9 / ZR / Z30 / Z50II / Zf / Zfc), Sony (α7C II Black/Silver / ZV-E10 / α7 IV / α7 V / α7R V / α6700), Lumix (S9 Black/Silver / S5 / S5II / S1R2 / S1M2 / S1H), Canon (EOS 6D / R5 / R5 Mark II / R5 C / R6 Mark II / R6 Mark III / R6 V / R8 / R8 Mark II / PowerShot V1 / PowerShot SX220 HS), Leica (Q3), Olympus (OM-D E-M5 Mark II), and OM System (OM-3).
 - **14 Classic Film Front-View Bodies**: Canon AE-1, Contax G1, Contax T2, Nikon F3 HP, Leica M6, Nikon FM2, Olympus OM-1, Olympus μ[mju:]-II, Nikon FE, Nikon F80, Pentax 17, Rollei 35AF, Hasselblad 500C/M, and Minolta X-700.
 - **Fast Camera Discovery**: Digital / Film category tabs, brand grouping, bilingual fuzzy search (e.g. `a6700` / `α6700`), favorites, and recently exported bodies; Android uses a vertical brand rail + 2-column thumbnail grid bottom sheet for effortless one-handed browsing.
 
@@ -105,14 +105,16 @@ Grab the latest release from [GitHub Releases](https://github.com/vacate0506/Gea
 - **Fine Visual Controls**: Live preview for blur intensity, solid border swatches + HSV color picker, auto/custom ink color, 35mm-equivalent focal length toggle, font scale/bold/italic, photo width ratio (72%–96%), corner radius, and drop shadow.
 
 ### Collage & Social Slicing Mode
-- **9 Multi-Photo Collage Templates**: 3×3 Grid (default white 1:1), Numbered 9 (01–09), 2×2 Grid, 2×3 Grid, Triptych, Vertical Strip, Horizontal Strip, Side-by-Side, and Top/Bottom comparison (with toggleable and customizable Before / After badges).
+- **9 Multi-Photo Collage Templates**: 3×3 Grid (default white 1:1 with compact `1%` padding / `0.5%` gap), Numbered 9 (01–09), 2×2 Grid, 2×3 Grid, Triptych, Vertical Strip, Horizontal Strip, Side-by-Side, and Top/Bottom comparison (with toggleable and customizable Before / After badges); switching templates preserves customized backdrop, corner radius, and spacing, with a one-tap **Reset Defaults** action.
 - **3 Single-Photo Social Slicing Templates**: 3×3 Slice (9 tiles), 1×3 Strip (3 tiles), and 2×2 Slice (4 tiles) with high-contrast optical guide lines & `01–09` tile badges on preview, exporting seamless individual JPG files in one click.
-- **In-Canvas Crop Focus Panning & Reordering**: Drag directly inside any grid cell or slice preview to fine-tune framing, double-tap to reset a cell, or reset all with one click; long-strip templates support pinch/wheel zoom & pan; both Windows and Android support drag-and-drop photo reordering.
+- **Android Motion Photo (Live Photo) Collage & Animated Slicing**: Import Android Motion Photos for mixed live/static multi-photo collages and animated 3×3 / 1×3 / 2×2 social slices; preview synchronized play-once motion right on the stage (with first-frame readiness barrier), export muted by default or optionally keep the first live photo's audio, powered by AndroidX Media3 hardware GPU mini-batch compositing and Google Motion Photo 1.0 (`MVIMG_*.jpg`) muxing.
+- **In-Canvas Crop Focus Panning & Reordering**: Drag directly inside any grid cell or slice preview to fine-tune framing, double-tap to reset a cell, or reset all with one click; when the photo library exceeds a template's slots, clicking any photo starts the collage forward from that photo; long-strip templates support pinch/wheel zoom & pan; both Windows and Android support drag-and-drop photo reordering.
+- **Keyboard Shortcuts**: `Ctrl+O` import photos, `Ctrl+E` export, `Ctrl+S` save workspace, `←` / `→` navigate photos or shift collage start, `Delete` / `Backspace` remove selected photo (with Undo).
 
 ### Fast Native Export & Low-Memory Stability
 - **Streaming Native JPG Encoding**: Supports `1440` (2K), `2160` (HD, default), and `4096` (4K) output widths with configurable JPG quality (default 90) and remembered export preferences.
   - Windows uses native WIC 64-row streaming encoding; Android uses native `Bitmap.compress` (libjpeg-turbo) 64-row streaming encoding to minimize peak memory and export time.
-- **On-Demand Decoding & Bounded LRU Texture Cache**: Both camera templates and high-res stage photos use lightweight thumbnails + bounded LRU full-resolution GPU decoding for instant cold start and low memory footprint; all 65 camera assets are packaged as 100% lossless transparent WebP for zero quality loss and compact downloads.
+- **On-Demand Decoding & Bounded LRU Texture Cache**: Both camera templates and high-res stage photos use lightweight thumbnails + bounded LRU full-resolution GPU decoding for instant cold start and low memory footprint; all 66 camera assets are packaged as 100% lossless transparent WebP for zero quality loss and compact downloads.
 - **Serial Queue + Cooperative Cancel**: Batch exports and multi-tile slices process strictly one file at a time with immediate GPU texture disposal, and can be cancelled cleanly mid-run while keeping completed outputs.
 - **In-App Update Check**: Preferences displays the running version, links directly to GitHub, and checks for new releases on demand.
 
@@ -160,7 +162,7 @@ flutter build apk --release
 
 ```text
 GearLab/
-  flutter_app/          Flutter source, 65 lossless camera templates (51 digital + 14 film), watermark/collage & tests
+  flutter_app/          Flutter source, 66 lossless camera templates (52 digital + 14 film), watermark/collage & tests
   scripts/              Release packaging script (package.ps1)
   docs/examples/        Desktop & Android UI screenshots, sample outputs, and camera lineup preview
   dist/                 Packaged artifacts (Windows ZIP, Android APK, SHA256SUMS.txt)

@@ -90,9 +90,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabBackground => '背景';
 
   @override
-  String get tabScreen => '屏幕';
-
-  @override
   String get cameraHint => '左右滑动浏览';
 
   @override
@@ -388,9 +385,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get languageEn => 'English';
-
-  @override
-  String get more => '更多';
 
   @override
   String get preferences => '偏好设置';
@@ -786,6 +780,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get collageResetCrop => '复位构图';
 
   @override
+  String get collageResetLayout => '恢复默认';
+
+  @override
   String get collageBeforeHint => '左侧/上方（默认 Before）';
 
   @override
@@ -813,4 +810,68 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get exportErrorInProgress => '已有导出任务正在进行';
+
+  @override
+  String get collageStartBadge => '起点';
+
+  @override
+  String get collageStartHint => '点击图片设为起点 · 拖拽调序';
+
+  @override
+  String collageWindowCount(Object count, Object max) {
+    return '已拼 $count/$max';
+  }
+
+  @override
+  String get colorHue => '色相';
+
+  @override
+  String get colorOpacity => '透明度';
+
+  @override
+  String get colorPickerPlane => '饱和度与明度';
+
+  @override
+  String get previousCamera => '上一组相机';
+
+  @override
+  String get nextCamera => '下一组相机';
+
+  @override
+  String get motionLiveBadge => '实况';
+
+  @override
+  String get motionExportToggle => '保留实况动效';
+
+  @override
+  String get motionKeepAudio => '保留首张实况原声';
+
+  @override
+  String get motionAudioHint => '默认静音，开启后仅保留第一张实况照片的原声';
+
+  @override
+  String get motionLongStripNote => '超长拼图将自动导出为静态高清图';
+
+  @override
+  String get motionPreviewPlay => '预览实况';
+
+  @override
+  String get motionPreviewStop => '停止实况';
+
+  @override
+  String get collageImportShort => '导入';
+
+  @override
+  String get collageManage => '管理';
+
+  @override
+  String get collageDirectHint => '轻点加入或移出拼图 · 长按拖拽调序';
+
+  @override
+  String get collageManageHint => '点击右上 × 从照片库移除照片';
+
+  @override
+  String collageStageLiveCount(Object count) {
+    return '$count 实况';
+  }
 }

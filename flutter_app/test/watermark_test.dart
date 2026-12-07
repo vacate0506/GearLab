@@ -256,14 +256,6 @@ void main() {
         WatermarkAspect.values.indexOf(WatermarkAspect.r9x16),
         WatermarkAspect.values.indexOf(WatermarkAspect.r16x9) - 1,
       );
-      final double unrestrictedW = WatermarkPlan.resolveUnrestrictedWidth(
-        photoWidth: 4000,
-        photoHeight: 2667,
-        settings: WatermarkSettings(aspect: WatermarkAspect.original),
-        lineCount: 2,
-      );
-      expect(unrestrictedW, greaterThanOrEqualTo(4000));
-      expect(unrestrictedW, lessThanOrEqualTo(6000));
     });
 
     test('renderWatermark outputs valid image with custom text color in blur and solid modes', () async {
@@ -733,7 +725,7 @@ void main() {
             ctrl.cancelExport();
           }
         }
-        ctrl.addListener(onProgress);
+        ctrl.exportProgress.addListener(onProgress);
         final ExportResult res = await ctrl.export(
           ExportOptions(
             scope: ExportScope.all,
@@ -743,7 +735,7 @@ void main() {
             folder: '${tmp.path}/exports',
           ),
         );
-        ctrl.removeListener(onProgress);
+        ctrl.exportProgress.removeListener(onProgress);
 
         expect(res.cancelled, isTrue);
         expect(res.files.length, lessThan(4));

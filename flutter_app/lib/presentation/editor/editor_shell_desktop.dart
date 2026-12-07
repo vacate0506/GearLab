@@ -4,17 +4,32 @@ part of 'editor_page.dart';
 // Shell
 // ---------------------------------------------------------------------------
 
+String _exportActionLabel(GearLabController controller, AppLocalizations l10n) {
+  if (controller.currentStyle.mode == ComposeMode.collage) {
+    final CollageTemplate tpl = controller.currentStyle.collage.template;
+    return tpl.isSlice
+        ? l10n.collageSliceCount(tpl.sliceCount)
+        : l10n.collageExport;
+  }
+  return l10n.exportWork;
+}
+
+IconData _exportActionIcon(GearLabController controller) {
+  return controller.currentStyle.mode == ComposeMode.collage &&
+          controller.currentStyle.collage.template.isSlice
+      ? Icons.grid_on_outlined
+      : Icons.download_outlined;
+}
+
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.controller,
-    required this.compact,
     required this.onImport,
     required this.onExport,
     required this.onPreferences,
   });
 
   final GearLabController controller;
-  final bool compact;
   final VoidCallback onImport;
   final ValueChanged<ExportScope?> onExport;
   final VoidCallback onPreferences;
@@ -23,104 +38,106 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
-    final double width = MediaQuery.sizeOf(context).width;
-    final bool showNote = width >= 960;
-    final bool showMenus = !compact;
-    return Container(
-      height: compact ? GlSize.topBarCompact : GlSize.topBar,
-      padding: EdgeInsets.symmetric(horizontal: compact ? GlSpace.md : GlSpace.xl),
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border(bottom: BorderSide(color: p.line)),
-      ),
-      child: Row(
-        children: <Widget>[
-          _Brand(compact: compact),
-          if (showNote) ...<Widget>[
-            const SizedBox(width: GlSpace.xl),
-            Expanded(
-              child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(Icons.lock_outline, size: 13, color: p.ink3),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        l10n.localOnlyNote,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.caption.copyWith(color: p.ink3),
-                      ),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double width = constraints.maxWidth;
+        final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final bool showSubtitle = width >= 880 && textScale <= 1.25;
+        final bool showNote =
+            width >= GlBreakpoint.topBarBrandNote && textScale <= 1.25;
+        final bool compactButtons = width < 820 || textScale > 1.25;
+        return Container(
+          constraints: const BoxConstraints(minHeight: GlSize.topBar),
+          padding: EdgeInsets.symmetric(
+            horizontal: compactButtons ? GlSpace.md : GlSpace.xl,
+            vertical: GlSpace.xs,
+          ),
+          decoration: BoxDecoration(
+            color: p.surface,
+            border: Border(bottom: BorderSide(color: p.line)),
+          ),
+          child: Row(
+            children: <Widget>[
+              _Brand(showSubtitle: showSubtitle),
+              if (showNote) ...<Widget>[
+                const SizedBox(width: GlSpace.xl),
+                Expanded(
+                  child: Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(Icons.lock_outline, size: 13, color: p.ink3),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            l10n.localOnlyNote,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GlType.caption.copyWith(color: p.ink3),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
+              ] else
+                const Spacer(),
+              _ThemeMenu(controller: controller),
+              const SizedBox(width: 2),
+              _LanguageMenu(controller: controller),
+              const SizedBox(width: 2),
+              GlIconButton(
+                icon: Icons.tune,
+                tooltip: l10n.preferences,
+                onPressed: onPreferences,
               ),
-            ),
-          ] else
-            const Spacer(),
-          if (showMenus) ...<Widget>[
-            _ThemeMenu(controller: controller),
-            const SizedBox(width: 2),
-            _LanguageMenu(controller: controller),
-            const SizedBox(width: 2),
-            GlIconButton(
-              icon: Icons.tune,
-              tooltip: l10n.preferences,
-              onPressed: onPreferences,
-            ),
-            const SizedBox(width: GlSpace.sm),
-          ] else
-            GlIconButton(
-              icon: Icons.more_horiz,
-              tooltip: l10n.preferences,
-              onPressed: onPreferences,
-            ),
-          if (compact)
-            GlIconButton(
-              icon: Icons.add_photo_alternate_outlined,
-              tooltip: l10n.importPhotos,
-              onPressed: onImport,
-            )
-          else ...<Widget>[
-            GlButton(
-              label: l10n.importPhotos,
-              icon: Icons.add_photo_alternate_outlined,
-              onPressed: onImport,
-            ),
-            const SizedBox(width: GlSpace.sm),
-            GlButton(
-              label: controller.currentStyle.mode == ComposeMode.collage
-                  ? (controller.currentStyle.collage.template.isSlice
-                        ? l10n.collageSliceCount(
-                            controller.currentStyle.collage.template.sliceCount,
-                          )
-                        : l10n.collageExport)
-                  : l10n.exportWork,
-              icon:
-                  controller.currentStyle.mode == ComposeMode.collage &&
-                      controller.currentStyle.collage.template.isSlice
-                  ? Icons.grid_on_outlined
-                  : Icons.download_outlined,
-              onPressed: controller.photos.isEmpty ? null : () => onExport(null),
-            ),
-          ],
-        ],
-      ),
+              const SizedBox(width: GlSpace.sm),
+              if (compactButtons) ...<Widget>[
+                GlIconButton(
+                  icon: Icons.add_photo_alternate_outlined,
+                  tooltip: l10n.importPhotos,
+                  onPressed: onImport,
+                ),
+                const SizedBox(width: GlSpace.xs),
+                GlIconButton(
+                  icon: _exportActionIcon(controller),
+                  tooltip: _exportActionLabel(controller, l10n),
+                  onPressed: controller.photos.isEmpty
+                      ? null
+                      : () => onExport(null),
+                ),
+              ] else ...<Widget>[
+                GlButton(
+                  label: l10n.importPhotos,
+                  icon: Icons.add_photo_alternate_outlined,
+                  onPressed: onImport,
+                ),
+                const SizedBox(width: GlSpace.sm),
+                GlButton(
+                  label: _exportActionLabel(controller, l10n),
+                  icon: _exportActionIcon(controller),
+                  onPressed: controller.photos.isEmpty
+                      ? null
+                      : () => onExport(null),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
 class _Brand extends StatelessWidget {
-  const _Brand({required this.compact});
+  const _Brand({required this.showSubtitle});
 
-  final bool compact;
+  final bool showSubtitle;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
-    final double iconSize = compact ? 24 : 28;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -128,20 +145,17 @@ class _Brand extends StatelessWidget {
           borderRadius: BorderRadius.circular(GlRadius.sm),
           child: Image.asset(
             'assets/app_icon.png',
-            width: iconSize,
-            height: iconSize,
+            width: 28,
+            height: 28,
             fit: BoxFit.cover,
           ),
         ),
         const SizedBox(width: GlSpace.sm),
         Text(
           'GEARLAB',
-          style: GlType.wordmark.copyWith(
-            color: p.ink,
-            fontSize: compact ? 13 : 15,
-          ),
+          style: GlType.wordmark.copyWith(color: p.ink),
         ),
-        if (!compact) ...<Widget>[
+        if (showSubtitle) ...<Widget>[
           const SizedBox(width: GlSpace.md),
           Container(width: 1, height: 13, color: p.line),
           const SizedBox(width: GlSpace.md),
@@ -186,13 +200,16 @@ class _ThemeMenu extends StatelessWidget {
           child: Text(l10n.themeDark),
         ),
       ],
-      child: SizedBox(
-        width: context.density.iconButtonSize,
-        height: context.density.iconButtonSize,
-        child: Icon(
-          dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-          size: 18,
-          color: p.ink2,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: SizedBox(
+          width: context.density.iconButtonSize,
+          height: context.density.iconButtonSize,
+          child: Icon(
+            dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+            size: 18,
+            color: p.ink2,
+          ),
         ),
       ),
     );
@@ -232,10 +249,13 @@ class _LanguageMenu extends StatelessWidget {
           child: Text(l10n.languageEn),
         ),
       ],
-      child: SizedBox(
-        width: context.density.iconButtonSize,
-        height: context.density.iconButtonSize,
-        child: Icon(Icons.translate, size: 18, color: p.ink2),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: SizedBox(
+          width: context.density.iconButtonSize,
+          height: context.density.iconButtonSize,
+          child: Icon(Icons.translate, size: 18, color: p.ink2),
+        ),
       ),
     );
   }
@@ -258,7 +278,6 @@ class _DesktopLayout extends StatelessWidget {
     required this.onReset,
     required this.onClear,
     required this.onRemovePhoto,
-    required this.onPreferences,
   });
 
   final GearLabController controller;
@@ -276,19 +295,41 @@ class _DesktopLayout extends StatelessWidget {
   final VoidCallback onReset;
   final VoidCallback onClear;
   final ValueChanged<int> onRemovePhoto;
-  final VoidCallback onPreferences;
 
   @override
   Widget build(BuildContext context) {
+    final List<ui.DisplayFeature> features =
+        MediaQuery.displayFeaturesOf(context);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
-        final double libraryWidth = width >= 1440
+        final double libraryWidth = width >= GlBreakpoint.wide
             ? GlSize.libraryLarge
             : GlSize.library;
-        final double inspectorWidth = width >= 1440
+        double inspectorWidth = width >= GlBreakpoint.wide
             ? GlSize.inspectorLarge
             : (medium ? GlSize.inspectorMedium : GlSize.inspector);
+        // On foldable/dual-screen hardware with a vertical hinge, align the
+        // inspector split to the hinge so the preview stage avoids the crease.
+        double hingeGap = 0;
+        if (medium) {
+          for (final ui.DisplayFeature feature in features) {
+            final bool isVerticalHinge =
+                (feature.type == ui.DisplayFeatureType.hinge ||
+                    feature.type == ui.DisplayFeatureType.fold) &&
+                feature.bounds.height > feature.bounds.width &&
+                feature.bounds.left > 240 &&
+                feature.bounds.right < width - 260;
+            if (isVerticalHinge) {
+              hingeGap = feature.bounds.width;
+              inspectorWidth = (width - feature.bounds.right).clamp(
+                GlSize.inspectorMedium,
+                width * 0.5,
+              );
+              break;
+            }
+          }
+        }
         Widget inspector() => _InspectorPane(
           controller: controller,
           titleController: titleController,
@@ -301,7 +342,6 @@ class _DesktopLayout extends StatelessWidget {
           collageHeaderFocus: collageHeaderFocus,
           onReset: onReset,
           onExport: onExport,
-          onPreferences: onPreferences,
         );
         if (medium) {
           return Row(
@@ -325,6 +365,7 @@ class _DesktopLayout extends StatelessWidget {
                   ],
                 ),
               ),
+              if (hingeGap > 0) SizedBox(width: hingeGap),
               SizedBox(width: inspectorWidth, child: inspector()),
             ],
           );

@@ -356,10 +356,13 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
                 for (int i = 0; i < WatermarkFont.values.length; i++) ...<Widget>[
                   if (i > 0) const SizedBox(width: GlSpace.xs),
                   Expanded(
-                    child: _FontPill(
-                      font: WatermarkFont.values[i],
+                    child: GlChoicePill(
                       label: _fontLabel(l10n, WatermarkFont.values[i]),
+                      fontFamily: resolveWatermarkFontFamily(
+                        WatermarkFont.values[i],
+                      ),
                       selected: wm.font == WatermarkFont.values[i],
+                      expand: true,
                       onTap: () =>
                           controller.setWatermarkFont(WatermarkFont.values[i]),
                     ),
@@ -388,19 +391,23 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
           Row(
             children: <Widget>[
               Expanded(
-                child: _TogglePill(
+                child: GlChoicePill(
                   icon: Icons.format_bold,
                   label: l10n.watermarkBold,
                   selected: wm.bold,
+                  expand: true,
+                  toggled: true,
                   onTap: () => controller.setWatermarkBold(!wm.bold),
                 ),
               ),
               const SizedBox(width: GlSpace.sm),
               Expanded(
-                child: _TogglePill(
+                child: GlChoicePill(
                   icon: Icons.format_italic,
                   label: l10n.watermarkItalic,
                   selected: wm.italic,
+                  expand: true,
+                  toggled: true,
                   onTap: () => controller.setWatermarkItalic(!wm.italic),
                 ),
               ),
@@ -411,62 +418,40 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
           const SizedBox(height: GlSpace.md),
           Row(
             children: <Widget>[
-              Text(
-                l10n.watermarkTextColor,
-                style: GlType.label.copyWith(color: p.ink2),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () => _pickTextColor(context, effectiveInk),
-                borderRadius: BorderRadius.circular(GlRadius.sm),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: effectiveInk,
-                    borderRadius: BorderRadius.circular(GlRadius.sm),
-                    border: Border.all(color: p.lineStrong),
-                  ),
-                  child: Text(
-                    isAutoColor
-                        ? '${l10n.watermarkTextColorAuto} · $hexCode'
-                        : hexCode,
-                    style: GlType.numeric.copyWith(
-                      color: GlColorFormat.contrastLabelOn(effectiveInk),
-                    ),
-                  ),
+              Expanded(
+                child: Text(
+                  l10n.watermarkTextColor,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GlType.label.copyWith(color: p.ink2),
                 ),
+              ),
+              const SizedBox(width: GlSpace.sm),
+              GlColorHexBadge(
+                color: effectiveInk,
+                semanticLabel: l10n.watermarkTextColor,
+                displayText: isAutoColor
+                    ? '${l10n.watermarkTextColorAuto} · $hexCode'
+                    : hexCode,
+                onTap: () => _pickTextColor(context, effectiveInk),
               ),
             ],
           ),
           const SizedBox(height: GlSpace.sm),
-          Wrap(
-            spacing: GlSpace.sm,
-            runSpacing: GlSpace.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              _AutoColorSwatch(
-                selected: isAutoColor,
-                tooltip: l10n.watermarkTextColorAuto,
-                onTap: () => controller.setWatermarkTextColor(null),
-              ),
-              for (final Color preset in kWatermarkTextColors)
-                _ColorDotSwatch(
-                  color: preset,
-                  selected:
-                      !isAutoColor &&
-                      wm.textColor!.toARGB32() == preset.toARGB32(),
-                  onTap: () => controller.setWatermarkTextColor(preset),
-                ),
-              GlIconButton(
-                icon: Icons.colorize_outlined,
-                tooltip: l10n.watermarkTextColor,
-                size: 16,
-                onPressed: () => _pickTextColor(context, effectiveInk),
-              ),
-            ],
+          GlColorSwatches(
+            colors: GlBackdrops.watermarkText,
+            value: wm.textColor,
+            size: 24,
+            autoSelected: isAutoColor,
+            autoTooltip: l10n.watermarkTextColorAuto,
+            onAutoSelected: () => controller.setWatermarkTextColor(null),
+            onChanged: controller.setWatermarkTextColor,
+            trailing: GlIconButton(
+              icon: Icons.colorize_outlined,
+              tooltip: l10n.watermarkTextColor,
+              size: 16,
+              onPressed: () => _pickTextColor(context, effectiveInk),
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -546,6 +531,9 @@ class _WatermarkFieldRow extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: InkWell(
+                  mouseCursor: editable
+                      ? SystemMouseCursors.click
+                      : SystemMouseCursors.basic,
                   onTap: editable ? onToggleEdit : null,
                   borderRadius: BorderRadius.circular(GlRadius.xs),
                   child: Column(
@@ -658,20 +646,28 @@ class _WatermarkFieldRow extends StatelessWidget {
               ],
               const SizedBox(width: 2),
               if (context.density.touch)
-                Switch(
-                  value: enabled,
-                  onChanged: onToggleEnabled,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                Semantics(
+                  label: label,
+                  toggled: enabled,
+                  child: Switch(
+                    value: enabled,
+                    onChanged: onToggleEnabled,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                  ),
                 )
               else
-                SizedBox(
-                  height: 24,
-                  child: FittedBox(
-                    fit: BoxFit.contain,
-                    child: Switch(
-                      value: enabled,
-                      onChanged: onToggleEnabled,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                Semantics(
+                  label: label,
+                  toggled: enabled,
+                  child: SizedBox(
+                    height: 24,
+                    child: FittedBox(
+                      fit: BoxFit.contain,
+                      child: Switch(
+                        value: enabled,
+                        onChanged: onToggleEnabled,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                     ),
                   ),
                 ),
@@ -705,131 +701,37 @@ class _MiniIconButton extends StatelessWidget {
     final GlPalette p = context.gl;
     final bool touch = context.density.touch;
     final bool enabled = onPressed != null;
-    final double boxSize = touch ? 36 : 24;
+    final double boxSize = touch ? 48 : 24;
     return Semantics(
       button: true,
       enabled: enabled,
+      excludeSemantics: true,
       label: tooltip,
       child: Tooltip(
         message: tooltip,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(GlRadius.sm),
-          child: Container(
-            width: boxSize,
-            height: boxSize,
-            margin: EdgeInsets.symmetric(horizontal: touch ? 2 : 1),
-            decoration: BoxDecoration(
-              color: active ? p.accentSoft : Colors.transparent,
-              borderRadius: BorderRadius.circular(GlRadius.sm),
-              border: active ? Border.all(color: p.accent) : null,
-            ),
-            child: Icon(
-              icon,
-              size: touch ? 16 : 13,
-              color: !enabled
-                  ? p.lineStrong
-                  : (active ? p.accent : p.ink2),
-            ),
+        child: Material(
+          color: active ? p.accentSoft : Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GlRadius.sm),
+            side: active ? BorderSide(color: p.accent) : BorderSide.none,
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AutoColorSwatch extends StatelessWidget {
-  const _AutoColorSwatch({
-    required this.selected,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final bool selected;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: InkResponse(
-          onTap: onTap,
-          radius: 16,
-          child: Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                stops: <double>[0.5, 0.5],
-                colors: <Color>[Color(0xFFFFFFFF), Color(0xFF171411)],
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            mouseCursor: enabled
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.basic,
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(GlRadius.sm),
+            child: SizedBox(
+              width: boxSize,
+              height: boxSize,
+              child: Icon(
+                icon,
+                size: touch ? 18 : 13,
+                color: !enabled
+                    ? p.lineStrong
+                    : (active ? p.accent : p.ink2),
               ),
-              border: Border.all(
-                color: selected ? p.ink : p.lineStrong,
-                width: selected ? 2 : 1,
-              ),
-              boxShadow: selected
-                  ? <BoxShadow>[
-                      BoxShadow(color: p.surface, spreadRadius: 2),
-                      BoxShadow(color: p.ink, spreadRadius: 3, blurRadius: 0),
-                    ]
-                  : null,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ColorDotSwatch extends StatelessWidget {
-  const _ColorDotSwatch({
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    final String code = GlColorFormat.hex(color);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: code,
-      child: Tooltip(
-        message: code,
-        child: InkResponse(
-          onTap: onTap,
-          radius: 16,
-          child: Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: selected ? p.ink : p.lineStrong,
-                width: selected ? 2 : 1,
-              ),
-              boxShadow: selected
-                  ? <BoxShadow>[
-                      BoxShadow(color: p.surface, spreadRadius: 2),
-                      BoxShadow(color: p.ink, spreadRadius: 3, blurRadius: 0),
-                    ]
-                  : null,
             ),
           ),
         ),
@@ -861,23 +763,10 @@ class _WatermarkBackdropSection extends StatelessWidget {
       padding: padding,
       showHeader: showHeader,
       trailing: isSolid
-          ? InkWell(
+          ? GlColorHexBadge(
+              color: wm.bgColor,
+              semanticLabel: l10n.backgroundLabel,
               onTap: () => _pickColor(context),
-              borderRadius: BorderRadius.circular(GlRadius.sm),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: wm.bgColor,
-                  borderRadius: BorderRadius.circular(GlRadius.sm),
-                  border: Border.all(color: p.line),
-                ),
-                child: Text(
-                  GlColorFormat.hex(wm.bgColor),
-                  style: GlType.numeric.copyWith(
-                    color: GlColorFormat.contrastLabelOn(wm.bgColor),
-                  ),
-                ),
-              ),
             )
           : null,
       child: Column(
@@ -1020,6 +909,7 @@ class _WatermarkFrameSection extends StatelessWidget {
             const SizedBox(height: 2),
             GlSliderRow(
               label: '',
+              semanticLabel: l10n.watermarkRadius,
               value: wm.cornerRadius,
               min: 0.0,
               max: 5.0,
@@ -1038,6 +928,7 @@ class _WatermarkFrameSection extends StatelessWidget {
             const SizedBox(height: 2),
             GlSliderRow(
               label: '',
+              semanticLabel: l10n.watermarkShadow,
               value: wm.shadowBlur,
               min: 0.0,
               max: 10.0,
@@ -1047,128 +938,6 @@ class _WatermarkFrameSection extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _TogglePill extends StatelessWidget {
-  const _TogglePill({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    final bool touch = context.density.touch;
-    return Semantics(
-      button: true,
-      toggled: selected,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(GlRadius.sm),
-        child: AnimatedContainer(
-          duration: context.glDuration(GlDuration.fast),
-          curve: GlCurve.standard,
-          constraints: BoxConstraints(minHeight: touch ? 40 : 32),
-          padding: const EdgeInsets.symmetric(
-            horizontal: GlSpace.sm,
-            vertical: 6,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? p.raised : p.sunken,
-            borderRadius: BorderRadius.circular(GlRadius.sm),
-            border: Border.all(
-              color: selected ? p.ink : p.line,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(
-                icon,
-                size: 15,
-                color: selected ? p.ink : p.ink3,
-              ),
-              const SizedBox(width: GlSpace.xs),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GlType.label.copyWith(
-                    color: selected ? p.ink : p.ink2,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FontPill extends StatelessWidget {
-  const _FontPill({
-    required this.font,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final WatermarkFont font;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    final bool touch = context.density.touch;
-    final String? family = resolveWatermarkFontFamily(font);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(GlRadius.sm),
-        child: AnimatedContainer(
-          duration: context.glDuration(GlDuration.fast),
-          curve: GlCurve.standard,
-          constraints: BoxConstraints(minHeight: touch ? 38 : 30),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(
-            horizontal: GlSpace.xs,
-            vertical: 6,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? p.ink : p.raised,
-            borderRadius: BorderRadius.circular(GlRadius.sm),
-            border: Border.all(color: selected ? p.ink : p.line),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GlType.caption.copyWith(
-              fontFamily: family,
-              color: selected ? p.surface : p.ink2,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -35,6 +35,8 @@ class _ExportDialogState extends State<ExportDialog> {
   late ExportScope _scope;
   int _width = 2160;
   double _quality = 90;
+  bool _preserveMotion = true;
+  bool _keepMotionAudio = false;
   bool _pickingFolder = false;
   _ExportStage _stage = _ExportStage.configure;
   ExportResult? _result;
@@ -44,6 +46,8 @@ class _ExportDialogState extends State<ExportDialog> {
     super.initState();
     _width = widget.controller.exportWidth;
     _quality = widget.controller.exportQuality.toDouble();
+    _preserveMotion = widget.controller.exportPreserveMotion;
+    _keepMotionAudio = widget.controller.exportKeepMotionAudio;
     _scope = widget.initialScope ??
         (widget.controller.photos.isEmpty
             ? ExportScope.current
@@ -69,6 +73,8 @@ class _ExportDialogState extends State<ExportDialog> {
       scope: widget.controller.currentStyle.mode == ComposeMode.collage
           ? null
           : _scope,
+      preserveMotionPhoto: _preserveMotion,
+      keepMotionAudio: _keepMotionAudio,
     );
     final ExportOptions options = ExportOptions(
       scope: _scope,
@@ -76,6 +82,8 @@ class _ExportDialogState extends State<ExportDialog> {
       format: ExportFormat.jpg,
       quality: _quality.round(),
       folder: widget.controller.exportFolder,
+      preserveMotionPhoto: _preserveMotion,
+      keepMotionAudio: _keepMotionAudio,
     );
     if (!widget.executeInline) {
       Navigator.pop(context, options);
@@ -196,6 +204,35 @@ class _ExportDialogState extends State<ExportDialog> {
             supporting: controller.platform.usesGallery ? null : l10n.qualityHint,
             onChanged: (double value) => setState(() => _quality = value),
           ),
+          if (controller.activeCollageSupportsMotionExport) ...<Widget>[
+            const SizedBox(height: GlSpace.md),
+            GlSwitchRow(
+              label: l10n.motionExportToggle,
+              value: _preserveMotion,
+              onChanged: (bool value) => setState(() => _preserveMotion = value),
+            ),
+            if (_preserveMotion &&
+                controller.activeCollageHasMotionAudio) ...<Widget>[
+              const SizedBox(height: GlSpace.xs),
+              GlSwitchRow(
+                label: l10n.motionKeepAudio,
+                value: _keepMotionAudio,
+                onChanged: (bool value) =>
+                    setState(() => _keepMotionAudio = value),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                l10n.motionAudioHint,
+                style: GlType.micro.copyWith(color: p.ink3),
+              ),
+            ],
+          ] else if (controller.activeCollageHasMotionPhoto) ...<Widget>[
+            const SizedBox(height: GlSpace.md),
+            Text(
+              l10n.motionLongStripNote,
+              style: GlType.caption.copyWith(color: p.ink3),
+            ),
+          ],
           const SizedBox(height: GlSpace.lg),
           _DialogLabel(
             controller.platform.usesGallery ? l10n.saveToGallery : l10n.saveTo,
@@ -251,6 +288,9 @@ class _ExportDialogState extends State<ExportDialog> {
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
+                          mouseCursor: _pickingFolder
+                              ? SystemMouseCursors.basic
+                              : SystemMouseCursors.click,
                           borderRadius: BorderRadius.circular(GlRadius.sm),
                           onTap: _pickingFolder
                               ? null

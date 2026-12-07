@@ -26,11 +26,17 @@ class _LibraryPane extends StatelessWidget {
         isCollage && controller.currentStyle.collage.template.isSlice;
     final bool isMultiCollage = isCollage && !isSlice;
     final List<PhotoItem> activeCollage = controller.collagePhotos;
+    final bool windowMode = isMultiCollage && controller.hasCollageWindowMode;
     return GlPane(
       header: GlPaneHeader(
         title: l10n.library,
         meta: isMultiCollage
-            ? l10n.collageSelectedCount(activeCollage.length)
+            ? (windowMode
+                  ? l10n.collageWindowCount(
+                      activeCollage.length,
+                      controller.collageMaxSlots!,
+                    )
+                  : l10n.collageSelectedCount(activeCollage.length))
             : (controller.photos.length == 1
                   ? l10n.allPhotosOne
                   : l10n.allPhotos(controller.photos.length)),
@@ -51,6 +57,24 @@ class _LibraryPane extends StatelessWidget {
       ),
       child: Column(
         children: <Widget>[
+          if (windowMode)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: GlSpace.md,
+                vertical: GlSpace.xs,
+              ),
+              decoration: BoxDecoration(
+                color: p.raised,
+                border: Border(bottom: BorderSide(color: p.lineSoft)),
+              ),
+              child: Text(
+                l10n.collageStartHint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GlType.caption.copyWith(color: p.ink3),
+              ),
+            ),
           Expanded(
             child: controller.photos.isEmpty
                 ? GlEmptyState(
@@ -75,15 +99,20 @@ class _LibraryPane extends StatelessWidget {
                           int index,
                           Animation<double> animation,
                         ) {
-                          return Material(
-                            color: p.raised,
-                            elevation: 6,
-                            shadowColor: p.shadow,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(GlRadius.sm),
-                              side: BorderSide(color: p.accent, width: 1.2),
+                          return MouseRegion(
+                            cursor: SystemMouseCursors.grabbing,
+                            child: Material(
+                              color: p.raised,
+                              elevation: 6,
+                              shadowColor: p.shadow,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  GlRadius.sm,
+                                ),
+                                side: BorderSide(color: p.accent, width: 1.2),
+                              ),
+                              child: child,
                             ),
-                            child: child,
                           );
                         },
                     itemBuilder: (BuildContext context, int index) {
@@ -94,6 +123,9 @@ class _LibraryPane extends StatelessWidget {
                         index: index,
                         photo: photo,
                         orderNumber: orderPos >= 0 ? orderPos + 1 : null,
+                        isStart: controller.collageStartPhotoIndex == index,
+                        onStartFromHere: () =>
+                            controller.setCollageStartIndex(index),
                         onToggle: () => controller.toggleCollagePhoto(index),
                         onRemove: () => onRemovePhoto(index),
                       );
@@ -131,6 +163,11 @@ class _LibraryPane extends StatelessWidget {
                           fit: BoxFit.cover,
                         ),
                         selected: index == controller.selectedIndex,
+                        isMotionPhoto:
+                            controller.currentStyle.mode ==
+                                ComposeMode.collage &&
+                            photo.isMotionPhoto,
+                        motionBadgeLabel: l10n.motionLiveBadge,
                         onTap: () => controller.selectPhoto(index),
                         onRemove: () => onRemovePhoto(index),
                         removeTooltip: l10n.deletePhoto,
@@ -164,12 +201,39 @@ class _LibraryPane extends StatelessWidget {
   }
 }
 
+class _CollageStartBadge extends StatelessWidget {
+  const _CollageStartBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: p.accent,
+        borderRadius: BorderRadius.circular(GlRadius.xs),
+      ),
+      child: Text(
+        AppLocalizations.of(context).collageStartBadge,
+        style: GlType.caption.copyWith(
+          fontSize: 9.5,
+          height: 1.2,
+          color: p.onAccent,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
 class _CollagePhotoRow extends StatelessWidget {
   const _CollagePhotoRow({
     super.key,
     required this.index,
     required this.photo,
     required this.orderNumber,
+    required this.isStart,
+    required this.onStartFromHere,
     required this.onToggle,
     required this.onRemove,
   });
@@ -177,6 +241,8 @@ class _CollagePhotoRow extends StatelessWidget {
   final int index;
   final PhotoItem photo;
   final int? orderNumber;
+  final bool isStart;
+  final VoidCallback onStartFromHere;
   final VoidCallback onToggle;
   final VoidCallback onRemove;
 
@@ -185,24 +251,34 @@ class _CollagePhotoRow extends StatelessWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
     final bool active = orderNumber != null;
-    return ReorderableDragStartListener(
-      index: index,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.grab,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(6, 8, GlSpace.sm, 8),
-          decoration: BoxDecoration(
-            color: active
-                ? p.accentSoft.withValues(alpha: 0.45)
-                : Colors.transparent,
-            border: Border(bottom: BorderSide(color: p.lineSoft)),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 8, GlSpace.sm, 8),
+      decoration: BoxDecoration(
+        color: active
+            ? p.accentSoft.withValues(alpha: 0.45)
+            : Colors.transparent,
+        border: Border(
+          left: BorderSide(
+            color: active ? p.accent : Colors.transparent,
+            width: 2.5,
           ),
-          child: Row(
-            children: <Widget>[
-              Tooltip(
+          bottom: BorderSide(color: p.lineSoft),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: ReorderableDragStartListener(
+              index: index,
+              child: Tooltip(
                 message: l10n.collageDragHint,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Container(
+                  color: Colors.transparent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 8,
+                  ),
                   child: Icon(
                     Icons.drag_indicator,
                     size: 16,
@@ -210,248 +286,140 @@ class _CollagePhotoRow extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 2),
-              Semantics(
-                button: true,
-                selected: active,
-                label: photo.name,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onToggle,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: active ? p.accent : p.raised,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: active ? p.accent : p.lineStrong,
-                        ),
-                      ),
-                      child: Text(
-                        active ? '$orderNumber' : '',
-                        style: GlType.numeric.copyWith(
-                          fontSize: 10.5,
-                          color: p.onAccent,
-                          fontWeight: FontWeight.w700,
-                        ),
+            ),
+          ),
+          const SizedBox(width: 2),
+          Semantics(
+            button: true,
+            selected: active,
+            label: photo.name,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onToggle,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: active ? p.accent : p.raised,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: active ? p.accent : p.lineStrong,
                       ),
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(GlRadius.sm),
-                child: SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: RawImage(
-                    image: photo.previewThumbnail,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      photo.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GlType.label.copyWith(
-                        color: active ? p.ink : p.ink3,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      '${photo.sourceWidth} × ${photo.sourceHeight}',
+                    child: Text(
+                      active ? '$orderNumber' : '',
                       style: GlType.numeric.copyWith(
                         fontSize: 10.5,
-                        color: p.ink3,
+                        color: p.onAccent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onStartFromHere,
+                child: Row(
+                  children: <Widget>[
+                    Opacity(
+                      opacity: active ? 1.0 : 0.56,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(GlRadius.sm),
+                        child: SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: <Widget>[
+                              RawImage(
+                                image: photo.previewThumbnail,
+                                fit: BoxFit.cover,
+                              ),
+                              if (photo.isMotionPhoto)
+                                Positioned(
+                                  right: 2,
+                                  top: 2,
+                                  child: GlMotionBadge(
+                                    size: 11,
+                                    semanticLabel: l10n.motionLiveBadge,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  photo.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GlType.label.copyWith(
+                                    color: active ? p.ink : p.ink3,
+                                    fontWeight: active
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              if (isStart) ...<Widget>[
+                                const SizedBox(width: GlSpace.xs),
+                                const _CollageStartBadge(),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            '${photo.sourceWidth} × ${photo.sourceHeight}',
+                            style: GlType.numeric.copyWith(
+                              fontSize: 10.5,
+                              color: p.ink3,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                onPressed: onRemove,
-                tooltip: l10n.deletePhoto,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                icon: Icon(Icons.close, size: 14, color: p.ink3),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CollageFilmstripCard extends StatelessWidget {
-  const _CollageFilmstripCard({
-    super.key,
-    required this.index,
-    required this.photo,
-    required this.orderNumber,
-    required this.onToggle,
-    required this.onRemove,
-  });
-
-  final int index;
-  final PhotoItem photo;
-  final int? orderNumber;
-  final VoidCallback onToggle;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    final bool active = orderNumber != null;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Opacity(
-        opacity: active ? 1.0 : 0.56,
-        child: Container(
-          width: 86,
-          decoration: BoxDecoration(
-            color: p.raised,
-            borderRadius: BorderRadius.circular(GlRadius.md),
-            border: Border.all(
-              color: active ? p.accent : p.line,
-              width: active ? 1.5 : 1.0,
             ),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                child: ReorderableDelayedDragStartListener(
-                  index: index,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      RawImage(
-                        image: photo.previewThumbnail,
-                        fit: BoxFit.cover,
-                      ),
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        child: Semantics(
-                          button: true,
-                          selected: active,
-                          label: photo.name,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onToggle,
-                            child: SizedBox(
-                              width: 34,
-                              height: 34,
-                              child: Align(
-                                alignment: Alignment.topLeft,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 5, left: 5),
-                                  child: Container(
-                                    width: 22,
-                                    height: 22,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: active ? p.accent : p.raised,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: active ? p.accent : p.lineStrong,
-                                        width: 1.5,
-                                      ),
-                                      boxShadow: const <BoxShadow>[
-                                        BoxShadow(
-                                          color: Color(0x4D000000),
-                                          blurRadius: 4,
-                                          offset: Offset(0, 1),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Text(
-                                      active ? '$orderNumber' : '',
-                                      style: GlType.numeric.copyWith(
-                                        fontSize: 10.5,
-                                        color: p.onAccent,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        child: Semantics(
-                          button: true,
-                          label: AppLocalizations.of(context).deletePhoto,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onRemove,
-                            child: const SizedBox(
-                              width: 34,
-                              height: 34,
-                              child: Align(
-                                alignment: Alignment.topRight,
-                                child: Padding(
-                                  padding: EdgeInsets.only(top: 5, right: 5),
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: Color(0x8C171411),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: Icon(
-                                        Icons.close,
-                                        size: 13,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              ReorderableDragStartListener(
-                index: index,
-                child: Container(
-                  height: 22,
-                  color: p.raised,
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.drag_handle,
-                    size: 14,
-                    color: p.lineStrong,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+          if (context.density.touch)
+            GlIconButton(
+              icon: Icons.close,
+              tooltip: l10n.deletePhoto,
+              size: 16,
+              onPressed: onRemove,
+            )
+          else
+            IconButton(
+              onPressed: onRemove,
+              tooltip: l10n.deletePhoto,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+              icon: Icon(Icons.close, size: 14, color: p.ink3),
+            ),
+        ],
       ),
     );
   }
@@ -476,8 +444,13 @@ class _PhotoStripHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
+    final bool isMultiCollage =
+        controller.currentStyle.mode == ComposeMode.collage &&
+        !controller.currentStyle.collage.template.isSlice;
+    final bool windowMode = isMultiCollage && controller.hasCollageWindowMode;
+    final bool touch = context.density.touch;
     return Container(
-      height: 38,
+      constraints: BoxConstraints(minHeight: touch ? 48 : 38),
       padding: const EdgeInsets.only(left: GlSpace.lg, right: GlSpace.sm),
       color: p.surface,
       child: Row(
@@ -488,7 +461,12 @@ class _PhotoStripHeader extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            controller.photos.length.toString().padLeft(2, '0'),
+            windowMode
+                ? l10n.collageWindowCount(
+                    controller.collagePhotos.length,
+                    controller.collageMaxSlots!,
+                  )
+                : controller.photos.length.toString().padLeft(2, '0'),
             style: GlType.numeric.copyWith(color: p.ink3),
           ),
           const Spacer(),
@@ -524,13 +502,16 @@ class _PhotoStripHeader extends StatelessWidget {
                         child: Text(l10n.clearPhotos),
                       ),
                   ],
-              child: SizedBox(
-                width: 32,
-                height: 32,
-                child: Icon(
-                  Icons.delete_outline,
-                  size: 16,
-                  color: controller.photos.isEmpty ? p.ink3 : p.ink2,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: SizedBox(
+                  width: touch ? 48 : 32,
+                  height: touch ? 48 : 32,
+                  child: Icon(
+                    Icons.delete_outline,
+                    size: touch ? 18 : 16,
+                    color: p.ink2,
+                  ),
                 ),
               ),
             ),
@@ -556,9 +537,12 @@ class _PhotoStrip extends StatelessWidget {
     final GlPalette p = context.gl;
     if (controller.photos.isEmpty) {
       return Container(
-        height: 70,
+        constraints: const BoxConstraints(minHeight: 70),
         color: p.surface,
-        padding: const EdgeInsets.symmetric(horizontal: GlSpace.lg),
+        padding: const EdgeInsets.symmetric(
+          horizontal: GlSpace.lg,
+          vertical: GlSpace.sm,
+        ),
         alignment: Alignment.centerLeft,
         child: Text(
           AppLocalizations.of(context).emptyLibraryBody,
@@ -566,6 +550,12 @@ class _PhotoStrip extends StatelessWidget {
         ),
       );
     }
+    final bool isMultiCollage =
+        controller.currentStyle.mode == ComposeMode.collage &&
+        !controller.currentStyle.collage.template.isSlice;
+    final List<PhotoItem> activeCollage = isMultiCollage
+        ? controller.collagePhotos
+        : const <PhotoItem>[];
     return Container(
       height: 70,
       color: p.surface,
@@ -577,14 +567,41 @@ class _PhotoStrip extends StatelessWidget {
             const SizedBox(width: GlSpace.sm),
         itemBuilder: (BuildContext context, int index) {
           final PhotoItem photo = controller.photos[index];
+          final int orderPos = isMultiCollage
+              ? activeCollage.indexOf(photo)
+              : -1;
+          final bool isStart =
+              isMultiCollage && controller.collageStartPhotoIndex == index;
           return GlPhotoStripCard(
             index: index,
-            thumbnail: RawImage(
-              image: photo.previewThumbnail,
-              fit: BoxFit.cover,
+            thumbnail: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                Opacity(
+                  opacity: !isMultiCollage || orderPos >= 0 ? 1.0 : 0.52,
+                  child: RawImage(
+                    image: photo.previewThumbnail,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                if (isStart)
+                  const Positioned(
+                    right: 3,
+                    bottom: 3,
+                    child: _CollageStartBadge(),
+                  ),
+              ],
             ),
-            selected: index == controller.selectedIndex,
-            onTap: () => controller.selectPhoto(index),
+            selected: isMultiCollage
+                ? orderPos >= 0
+                : index == controller.selectedIndex,
+            isMotionPhoto:
+                controller.currentStyle.mode == ComposeMode.collage &&
+                photo.isMotionPhoto,
+            motionBadgeLabel: AppLocalizations.of(context).motionLiveBadge,
+            onTap: () => isMultiCollage
+                ? controller.setCollageStartIndex(index)
+                : controller.selectPhoto(index),
             label: photo.name,
           );
         },

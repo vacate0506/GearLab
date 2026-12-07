@@ -10,7 +10,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('catalog contains digital back-view and film front-view templates', () {
     final ids = CameraCatalog.all.map((template) => template.id).toSet();
-    expect(CameraCatalog.all.length, 65);
+    expect(CameraCatalog.all.length, 66);
     expect(ids.length, CameraCatalog.all.length);
     expect(ids, isNot(contains('nikon-fe')));
     expect(ids, contains('ricoh-gr4'));
@@ -35,6 +35,7 @@ void main() {
     expect(ids, contains('lumix-s5ii'));
     expect(ids, contains('lumix-s1r2'));
     expect(ids, contains('lumix-s1m2'));
+    expect(ids, contains('lumix-s1h'));
     for (final String filmId in const <String>[
       'canon-ae1-film',
       'contax-g1-film',
@@ -96,6 +97,7 @@ void main() {
       'lumix-s5',
       'lumix-s1r2',
       'lumix-s1m2',
+      'lumix-s1h',
       'nikon-z9',
       'canon-eos-r5c',
       'canon-eos-r6-mark-ii',
@@ -123,6 +125,7 @@ void main() {
       'ricoh-gr4',
       'ricoh-gr3x',
       'lumix-s9-s',
+      'lumix-s1h',
       'sony-a6700',
       'sony-a7-v',
       'sony-a7r-v',

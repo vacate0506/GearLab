@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/components.dart';
@@ -92,7 +93,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
     final bool touch = context.density.touch;
-    final double sliderHitHeight = touch ? 44 : 24;
+    final double sliderHitHeight = touch ? 48 : 24;
     return GlDialogFrame(
       title: widget.title ?? l10n.backgroundLabel,
       maxWidth: 390,
@@ -114,6 +115,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
           SizedBox(
             height: 150,
             child: _SaturationValueField(
+              semanticLabel: l10n.colorPickerPlane,
               hue: _hsv.hue,
               saturation: _hsv.saturation,
               value: _hsv.value,
@@ -128,8 +130,10 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
           _SliderField(
             barHeight: 16,
             hitHeight: sliderHitHeight,
-            semanticLabel: 'Hue',
+            value: _hsv.hue / 360.0,
+            semanticLabel: l10n.colorHue,
             semanticValue: '${_hsv.hue.round()}°',
+            formatValue: (double v) => '${(v * 360.0).round()}°',
             painter: _HuePainter(_hsv.hue),
             onChanged: (double value) {
               _setHsv(
@@ -145,8 +149,10 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
           _SliderField(
             barHeight: 16,
             hitHeight: sliderHitHeight,
-            semanticLabel: 'Opacity',
+            value: _alpha,
+            semanticLabel: l10n.colorOpacity,
             semanticValue: '${(_alpha * 100).round()}%',
+            formatValue: (double v) => '${(v * 100).round()}%',
             painter: _AlphaPainter(_hsv.withAlpha(1).toColor(), _alpha),
             onChanged: _setAlpha,
           ),
@@ -167,6 +173,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
                 child: GlTextField(
                   controller: _hexController,
                   hint: '#FFFFFF',
+                  semanticLabel: widget.title ?? l10n.backgroundLabel,
                   textInputAction: TextInputAction.done,
                   onChanged: _onHexChanged,
                   onSubmitted: _onHexSubmitted,
@@ -191,12 +198,14 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
 
 class _SaturationValueField extends StatelessWidget {
   const _SaturationValueField({
+    required this.semanticLabel,
     required this.hue,
     required this.saturation,
     required this.value,
     required this.onChanged,
   });
 
+  final String semanticLabel;
   final double hue;
   final double saturation;
   final double value;
@@ -209,31 +218,72 @@ class _SaturationValueField extends StatelessWidget {
     );
   }
 
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    const double step = 0.05;
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      onChanged((saturation - step).clamp(0.0, 1.0), value);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      onChanged((saturation + step).clamp(0.0, 1.0), value);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      onChanged(saturation, (value + step).clamp(0.0, 1.0));
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      onChanged(saturation, (value - step).clamp(0.0, 1.0));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final Size size = Size(constraints.maxWidth, constraints.maxHeight);
-        return GestureDetector(
-          onPanDown: (DragDownDetails details) =>
-              _update(details.localPosition, size),
-          onPanUpdate: (DragUpdateDetails details) =>
-              _update(details.localPosition, size),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(GlRadius.sm),
-            child: CustomPaint(
-              painter: _SaturationValuePainter(
-                hue: hue,
-                saturation: saturation,
-                value: value,
-                border: p.line,
+    final double incV = (value + 0.05).clamp(0.0, 1.0);
+    final double decV = (value - 0.05).clamp(0.0, 1.0);
+    return Semantics(
+      slider: true,
+      label: semanticLabel,
+      value: '${(saturation * 100).round()}% / ${(value * 100).round()}%',
+      increasedValue: '${(saturation * 100).round()}% / ${(incV * 100).round()}%',
+      decreasedValue: '${(saturation * 100).round()}% / ${(decV * 100).round()}%',
+      onIncrease: () => onChanged(saturation, incV),
+      onDecrease: () => onChanged(saturation, decV),
+      child: Focus(
+        onKeyEvent: _handleKey,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final Size size = Size(constraints.maxWidth, constraints.maxHeight);
+            return MouseRegion(
+              cursor: SystemMouseCursors.precise,
+              child: GestureDetector(
+                onPanDown: (DragDownDetails details) =>
+                    _update(details.localPosition, size),
+                onPanUpdate: (DragUpdateDetails details) =>
+                    _update(details.localPosition, size),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(GlRadius.sm),
+                  child: CustomPaint(
+                    painter: _SaturationValuePainter(
+                      hue: hue,
+                      saturation: saturation,
+                      value: value,
+                      border: p.line,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
               ),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -242,58 +292,96 @@ class _SliderField extends StatelessWidget {
   const _SliderField({
     required this.barHeight,
     required this.hitHeight,
+    required this.value,
     required this.semanticLabel,
     required this.semanticValue,
+    required this.formatValue,
     required this.painter,
     required this.onChanged,
   });
 
   final double barHeight;
   final double hitHeight;
+  final double value;
   final String semanticLabel;
   final String semanticValue;
+  final String Function(double) formatValue;
   final CustomPainter painter;
   final ValueChanged<double> onChanged;
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    const double step = 0.05;
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+        event.logicalKey == LogicalKeyboardKey.arrowDown) {
+      onChanged((value - step).clamp(0.0, 1.0));
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
+        event.logicalKey == LogicalKeyboardKey.arrowUp) {
+      onChanged((value + step).clamp(0.0, 1.0));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
+    final double inc = (value + 0.05).clamp(0.0, 1.0);
+    final double dec = (value - 0.05).clamp(0.0, 1.0);
     return Semantics(
       slider: true,
       label: semanticLabel,
       value: semanticValue,
-      child: SizedBox(
-        height: hitHeight,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final double width = math.max(1.0, constraints.maxWidth);
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onPanDown: (DragDownDetails details) =>
-                  onChanged((details.localPosition.dx / width).clamp(0.0, 1.0)),
-              onPanUpdate: (DragUpdateDetails details) =>
-                  onChanged((details.localPosition.dx / width).clamp(0.0, 1.0)),
-              child: Center(
-                child: SizedBox(
-                  height: barHeight,
-                  width: double.infinity,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(GlRadius.pill),
-                    child: CustomPaint(
-                      painter: painter,
-                      foregroundPainter: null,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: p.line),
-                          borderRadius: BorderRadius.circular(GlRadius.pill),
+      increasedValue: formatValue(inc),
+      decreasedValue: formatValue(dec),
+      onIncrease: () => onChanged(inc),
+      onDecrease: () => onChanged(dec),
+      child: Focus(
+        onKeyEvent: _handleKey,
+        child: SizedBox(
+          height: hitHeight,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double width = math.max(1.0, constraints.maxWidth);
+              return MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanDown: (DragDownDetails details) => onChanged(
+                    (details.localPosition.dx / width).clamp(0.0, 1.0),
+                  ),
+                  onPanUpdate: (DragUpdateDetails details) => onChanged(
+                    (details.localPosition.dx / width).clamp(0.0, 1.0),
+                  ),
+                  child: Center(
+                    child: SizedBox(
+                      height: barHeight,
+                      width: double.infinity,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(GlRadius.pill),
+                        child: CustomPaint(
+                          painter: painter,
+                          foregroundPainter: null,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: p.line),
+                              borderRadius: BorderRadius.circular(
+                                GlRadius.pill,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -329,6 +417,16 @@ class _SaturationValuePainter extends CustomPainter {
         colors: <Color>[Colors.transparent, Colors.black],
       ).createShader(rect);
     canvas.drawRect(rect, black);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect.deflate(0.5),
+        const Radius.circular(GlRadius.sm),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = border,
+    );
     final Offset handle = Offset(
       saturation.clamp(0, 1) * size.width,
       (1 - value.clamp(0, 1)) * size.height,
@@ -355,7 +453,8 @@ class _SaturationValuePainter extends CustomPainter {
   bool shouldRepaint(covariant _SaturationValuePainter oldDelegate) =>
       oldDelegate.hue != hue ||
       oldDelegate.saturation != saturation ||
-      oldDelegate.value != value;
+      oldDelegate.value != value ||
+      oldDelegate.border != border;
 }
 
 class _HuePainter extends CustomPainter {

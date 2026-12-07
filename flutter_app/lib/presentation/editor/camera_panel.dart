@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/components.dart';
@@ -19,7 +21,7 @@ Future<void> showCameraPanel(
   BuildContext context,
   GearLabController controller,
 ) {
-  final bool compact = MediaQuery.sizeOf(context).width < 720;
+  final bool compact = context.isCompactLayout;
   if (compact) {
     return showModalBottomSheet<void>(
       context: context,
@@ -29,12 +31,15 @@ Future<void> showCameraPanel(
       builder: (BuildContext sheetContext) {
         final double screenHeight = MediaQuery.sizeOf(sheetContext).height;
         final double keyboardInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
-        final double maxHeight =
-            (screenHeight - keyboardInset) * (keyboardInset > 0 ? 0.94 : 0.90);
+        final double avail = math.max(0.0, screenHeight - keyboardInset);
+        final double target = avail * (keyboardInset > 0 ? 0.94 : 0.90);
+        final double sheetHeight = avail <= 220.0
+            ? avail
+            : target.clamp(220.0, avail * 0.96);
         return Padding(
           padding: EdgeInsets.only(bottom: keyboardInset),
           child: SizedBox(
-            height: maxHeight.clamp(220.0, screenHeight * 0.92),
+            height: sheetHeight,
             child: CameraPanel(
               controller: controller,
               autofocusSearch: false,
@@ -288,7 +293,7 @@ class _CameraPanelState extends State<CameraPanel> {
     }
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        if (constraints.maxWidth < 720) {
+        if (constraints.maxWidth < GlBreakpoint.compact) {
           return _buildCompactSheet(context);
         }
         return _buildDesktopDialog(context);
@@ -343,7 +348,10 @@ class _CameraPanelState extends State<CameraPanel> {
             _query.isNotEmpty;
 
         const double stageHeight = 64;
-        final double mainAxisExtent = stageHeight + (showCardBrand ? 54 : 42);
+        final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final double textBudget =
+            (showCardBrand ? 54.0 : 42.0) * math.max(1.0, textScale);
+        final double mainAxisExtent = stageHeight + textBudget;
         final SliverGridDelegateWithFixedCrossAxisCount gridDelegate =
             SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
@@ -414,168 +422,192 @@ class _CameraPanelState extends State<CameraPanel> {
             top: Radius.circular(GlRadius.lg + 4),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // Top drag grabber
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(top: 8, bottom: 4),
-                  decoration: BoxDecoration(
-                    color: p.lineStrong,
-                    borderRadius: BorderRadius.circular(GlRadius.pill),
-                  ),
-                ),
-              ),
-              // Compact single-line header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 2, 10, 6),
-                child: Row(
-                  children: <Widget>[
-                    Text(
-                      l10n.sectionCamera,
-                      style: GlType.paneTitle.copyWith(color: p.ink),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.sunken,
-                        borderRadius: BorderRadius.circular(GlRadius.pill),
-                      ),
-                      child: Text(
-                        items.length.toString(),
-                        style: GlType.numeric.copyWith(
-                          fontSize: 11,
-                          color: p.ink3,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints sheetBounds) {
+              final bool tightHeight = sheetBounds.maxHeight < 220;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (!tightHeight) ...<Widget>[
+                    // Top drag grabber
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        margin: const EdgeInsets.only(top: 8, bottom: 4),
+                        decoration: BoxDecoration(
+                          color: p.lineStrong,
+                          borderRadius: BorderRadius.circular(GlRadius.pill),
                         ),
                       ),
                     ),
-                    const Spacer(),
-                    GlIconButton(
-                      icon: Icons.close,
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonLabel,
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
-              ),
-              // Search box
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: GlTextField(
-                  controller: _search,
-                  focusNode: _searchFocus,
-                  hint: l10n.cameraSearchHint,
-                  onChanged: (String value) =>
-                      setState(() => _query = value.trim()),
-                ),
-              ),
-              const SizedBox(height: 8),
-              // Top 3-way category segmented bar
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: GlSegmentedControl<String>(
-                  value: _compactCategory,
-                  options: <GlSegmentedOption<String>>[
-                    GlSegmentedOption<String>(value: '', label: l10n.filterAll),
-                    GlSegmentedOption<String>(
-                      value: _digitalKey,
-                      label: l10n.cameraCategoryDigital,
-                    ),
-                    GlSegmentedOption<String>(
-                      value: _filmKey,
-                      label: l10n.cameraCategoryFilm,
-                    ),
-                  ],
-                  onChanged: _setCompactCategory,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Divider(height: 1, thickness: 1, color: p.lineSoft),
-              // Split body: Left vertical brand rail + Right 2-column grid
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Container(
-                      width: 82,
-                      decoration: BoxDecoration(
-                        color: p.sunken,
-                        border: Border(right: BorderSide(color: p.lineSoft)),
-                      ),
-                      child: ListView(
-                        padding: EdgeInsets.only(
-                          top: 4,
-                          bottom: 28 + bottomInset,
-                        ),
+                    // Compact single-line header
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 2, 10, 6),
+                      child: Row(
                         children: <Widget>[
-                          _BrandRailItem(
-                            label: l10n.filterAll,
-                            selected: _compactBrand.isEmpty,
-                            onTap: () => _setCompactBrand(''),
+                          Text(
+                            l10n.sectionCamera,
+                            style: GlType.paneTitle.copyWith(color: p.ink),
                           ),
-                          if (recentCount > 0)
-                            _BrandRailItem(
-                              label: l10n.filterRecent,
-                              icon: Icons.history,
-                              selected: _compactBrand == _recentKey,
-                              onTap: () => _setCompactBrand(_recentKey),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
                             ),
-                          if (favoriteCount > 0)
-                            _BrandRailItem(
-                              label: l10n.filterFavorites,
-                              icon: Icons.star_rounded,
-                              selected: _compactBrand == _favoriteKey,
-                              onTap: () => _setCompactBrand(_favoriteKey),
+                            decoration: BoxDecoration(
+                              color: p.sunken,
+                              borderRadius: BorderRadius.circular(
+                                GlRadius.pill,
+                              ),
                             ),
-                          for (final String brand in availableBrands)
-                            _BrandRailItem(
-                              label: brand,
-                              selected: _compactBrand == brand,
-                              onTap: () => _setCompactBrand(brand),
+                            child: Text(
+                              items.length.toString(),
+                              style: GlType.numeric.copyWith(
+                                fontSize: 11,
+                                color: p.ink3,
+                              ),
                             ),
+                          ),
+                          const Spacer(),
+                          GlIconButton(
+                            icon: Icons.close,
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).closeButtonLabel,
+                            onPressed: () => Navigator.pop(context),
+                          ),
                         ],
                       ),
                     ),
-                    Expanded(
-                      child: items.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(GlSpace.lg),
-                                child: Text(
-                                  l10n.noCameraMatch,
-                                  style: GlType.caption.copyWith(color: p.ink3),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            )
-                          : CustomScrollView(
-                              controller: _scrollController,
-                              slivers: <Widget>[
-                                SliverPadding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    8,
-                                    8,
-                                    8,
-                                    28 + bottomInset,
-                                  ),
-                                  sliver: SliverMainAxisGroup(slivers: slivers),
-                                ),
-                              ],
-                            ),
+                  ],
+                  // Search box
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      tightHeight ? 8 : 0,
+                      12,
+                      0,
+                    ),
+                    child: GlTextField(
+                      controller: _search,
+                      focusNode: _searchFocus,
+                      hint: l10n.cameraSearchHint,
+                      semanticLabel: l10n.cameraSearchHint,
+                      onChanged: (String value) =>
+                          setState(() => _query = value.trim()),
+                    ),
+                  ),
+                  if (!tightHeight) ...<Widget>[
+                    const SizedBox(height: 8),
+                    // Top 3-way category segmented bar
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: GlSegmentedControl<String>(
+                        value: _compactCategory,
+                        options: <GlSegmentedOption<String>>[
+                          GlSegmentedOption<String>(
+                            value: '',
+                            label: l10n.filterAll,
+                          ),
+                          GlSegmentedOption<String>(
+                            value: _digitalKey,
+                            label: l10n.cameraCategoryDigital,
+                          ),
+                          GlSegmentedOption<String>(
+                            value: _filmKey,
+                            label: l10n.cameraCategoryFilm,
+                          ),
+                        ],
+                        onChanged: _setCompactCategory,
+                      ),
                     ),
                   ],
-                ),
-              ),
-            ],
+                  const SizedBox(height: 8),
+                  Divider(height: 1, thickness: 1, color: p.lineSoft),
+                  // Split body: Left vertical brand rail + Right 2-column grid
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Container(
+                          width: 82,
+                          decoration: BoxDecoration(
+                            color: p.sunken,
+                            border: Border(right: BorderSide(color: p.lineSoft)),
+                          ),
+                          child: ListView(
+                            padding: EdgeInsets.only(
+                              top: 4,
+                              bottom: 28 + bottomInset,
+                            ),
+                            children: <Widget>[
+                              _BrandRailItem(
+                                label: l10n.filterAll,
+                                selected: _compactBrand.isEmpty,
+                                onTap: () => _setCompactBrand(''),
+                              ),
+                              if (recentCount > 0)
+                                _BrandRailItem(
+                                  label: l10n.filterRecent,
+                                  icon: Icons.history,
+                                  selected: _compactBrand == _recentKey,
+                                  onTap: () => _setCompactBrand(_recentKey),
+                                ),
+                              if (favoriteCount > 0)
+                                _BrandRailItem(
+                                  label: l10n.filterFavorites,
+                                  icon: Icons.star_rounded,
+                                  selected: _compactBrand == _favoriteKey,
+                                  onTap: () => _setCompactBrand(_favoriteKey),
+                                ),
+                              for (final String brand in availableBrands)
+                                _BrandRailItem(
+                                  label: brand,
+                                  selected: _compactBrand == brand,
+                                  onTap: () => _setCompactBrand(brand),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: items.isEmpty
+                              ? Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(GlSpace.lg),
+                                    child: Text(
+                                      l10n.noCameraMatch,
+                                      style: GlType.caption.copyWith(
+                                        color: p.ink3,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                )
+                              : CustomScrollView(
+                                  controller: _scrollController,
+                                  slivers: <Widget>[
+                                    SliverPadding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        8,
+                                        8,
+                                        8,
+                                        28 + bottomInset,
+                                      ),
+                                      sliver: SliverMainAxisGroup(
+                                        slivers: slivers,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         );
       },
@@ -718,11 +750,16 @@ class _CameraPanelState extends State<CameraPanel> {
                         builder:
                             (BuildContext context, BoxConstraints constraints) {
                               final bool compactGrid =
-                                  constraints.maxWidth < 420;
+                                  constraints.maxWidth <
+                                  GlBreakpoint.narrowModal;
                               final int crossAxisCount = compactGrid ? 2 : 4;
                               final double stageHeight = compactGrid ? 62 : 66;
+                              final double textScale =
+                                  MediaQuery.textScalerOf(context).scale(1.0);
                               final double mainAxisExtent =
-                                  stageHeight + (showCardBrand ? 54 : 42);
+                                  stageHeight +
+                                  (showCardBrand ? 54.0 : 42.0) *
+                                      math.max(1.0, textScale);
 
                               final SliverGridDelegateWithFixedCrossAxisCount
                               gridDelegate =
@@ -853,52 +890,57 @@ class _BrandRailItem extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      excludeSemantics: true,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: context.glDuration(GlDuration.fast),
-          constraints: BoxConstraints(minHeight: context.density.touch ? 48 : 42),
-        decoration: BoxDecoration(
-          color: selected ? p.surface : Colors.transparent,
-          border: Border(
-            left: BorderSide(
-              color: selected ? p.accent : Colors.transparent,
-              width: 3,
+      child: Material(
+        color: selected ? p.surface : Colors.transparent,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: onTap,
+          child: Container(
+            constraints: BoxConstraints(
+              minHeight: context.density.touch ? 48 : 42,
             ),
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (icon != null) ...<Widget>[
-              Icon(
-                icon,
-                size: 11,
-                color: selected ? p.accentText : p.ink3,
-              ),
-              const SizedBox(width: 2),
-            ],
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: GlType.caption.copyWith(
-                  fontSize: 10.5,
-                  color: selected ? p.accentText : p.ink2,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: selected ? p.accent : Colors.transparent,
+                  width: 3,
                 ),
               ),
             ),
-          ],
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (icon != null) ...<Widget>[
+                  Icon(
+                    icon,
+                    size: 11,
+                    color: selected ? p.accentText : p.ink3,
+                  ),
+                  const SizedBox(width: 2),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: GlType.caption.copyWith(
+                      fontSize: 10.5,
+                      color: selected ? p.accentText : p.ink2,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
 
@@ -985,43 +1027,45 @@ class _FilterChipState extends State<_FilterChip> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: Material(
-          color: Colors.transparent,
+          color: widget.selected ? p.accentSoft : p.raised,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GlRadius.pill),
+            side: BorderSide(color: border),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
             onTap: widget.onTap,
             borderRadius: BorderRadius.circular(GlRadius.pill),
-            child: AnimatedContainer(
-              duration: context.glDuration(GlDuration.fast),
-              constraints: BoxConstraints(minHeight: touch ? 36 : 26),
-              padding: EdgeInsets.symmetric(
-                horizontal: touch ? 12 : 10,
-                vertical: touch ? 6 : 3,
-              ),
-              decoration: BoxDecoration(
-                color: widget.selected ? p.accentSoft : p.raised,
-                borderRadius: BorderRadius.circular(GlRadius.pill),
-                border: Border.all(color: border),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (widget.icon != null) ...<Widget>[
-                    Icon(
-                      widget.icon,
-                      size: 12,
-                      color: widget.selected ? p.accentText : p.ink3,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: touch ? 48 : 26),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: touch ? 12 : 10,
+                  vertical: touch ? 8 : 3,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (widget.icon != null) ...<Widget>[
+                      Icon(
+                        widget.icon,
+                        size: 12,
+                        color: widget.selected ? p.accentText : p.ink3,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      widget.label,
+                      style: GlType.caption.copyWith(
+                        color: widget.selected ? p.accentText : p.ink2,
+                        fontWeight: widget.selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
                     ),
-                    const SizedBox(width: 4),
                   ],
-                  Text(
-                    widget.label,
-                    style: GlType.caption.copyWith(
-                      color: widget.selected ? p.accentText : p.ink2,
-                      fontWeight: widget.selected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1097,30 +1141,33 @@ class _PanelCardState extends State<_PanelCard> {
               child: Tooltip(
                 message: widget.favoriteTooltip,
                 waitDuration: const Duration(milliseconds: 400),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onToggleFavorite,
-                  child: SizedBox(
-                    width: touch ? 36 : 24,
-                    height: touch ? 36 : 24,
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: Container(
-                        width: touch ? 24 : 20,
-                        height: touch ? 24 : 20,
-                        decoration: BoxDecoration(
-                          color: p.raised.withValues(alpha: 0.94),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: widget.favorite ? p.accent : p.line,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onToggleFavorite,
+                    child: SizedBox(
+                      width: touch ? 48 : 24,
+                      height: touch ? 48 : 24,
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: Container(
+                          width: touch ? 24 : 20,
+                          height: touch ? 24 : 20,
+                          decoration: BoxDecoration(
+                            color: p.raised.withValues(alpha: 0.94),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: widget.favorite ? p.accent : p.line,
+                            ),
                           ),
-                        ),
-                        child: Icon(
-                          widget.favorite
-                              ? Icons.star_rounded
-                              : Icons.star_border_rounded,
-                          size: touch ? 15 : 13,
-                          color: widget.favorite ? p.accent : p.ink3,
+                          child: Icon(
+                            widget.favorite
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            size: touch ? 15 : 13,
+                            color: widget.favorite ? p.accent : p.ink3,
+                          ),
                         ),
                       ),
                     ),

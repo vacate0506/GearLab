@@ -51,6 +51,23 @@ class _SectionContent extends StatelessWidget {
           showHeader: !compact,
         );
       case 2:
+        if (compact && controller.template.hasScreen) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _LayoutSection(
+                controller: controller,
+                padding: padding,
+                showHeader: false,
+              ),
+              _ScreenSection(
+                controller: controller,
+                padding: padding,
+                showHeader: true,
+              ),
+            ],
+          );
+        }
         return _LayoutSection(
           controller: controller,
           padding: padding,
@@ -93,10 +110,14 @@ class _CameraSection extends StatelessWidget {
       trailing: TextButton(
         onPressed: () => showCameraPanel(context, controller),
         style: TextButton.styleFrom(
-          minimumSize: const Size(0, 26),
+          minimumSize: Size(0, context.density.touch ? 48 : 28),
           padding: const EdgeInsets.symmetric(horizontal: GlSpace.sm),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
+          tapTargetSize: context.density.touch
+              ? MaterialTapTargetSize.padded
+              : MaterialTapTargetSize.shrinkWrap,
+          visualDensity: context.density.touch
+              ? VisualDensity.standard
+              : VisualDensity.compact,
           foregroundColor: context.gl.ink2,
         ),
         child: Row(
@@ -153,6 +174,7 @@ class _CameraStripState extends State<_CameraStrip> {
     _category = widget.controller.template.category;
     widget.controller.addListener(_onControllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _onScroll();
       _scrollToSelected();
     });
@@ -174,6 +196,7 @@ class _CameraStripState extends State<_CameraStrip> {
     if (nextCat != _category) {
       setState(() => _category = nextCat);
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         _scrollToSelected();
         _onScroll();
       });
@@ -186,7 +209,7 @@ class _CameraStripState extends State<_CameraStrip> {
     if (next == _category) return;
     setState(() => _category = next);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
+      if (!mounted || !_scroll.hasClients) return;
       final int idx = _visibleTemplates.indexWhere(
         (CameraTemplate t) => t.id == widget.controller.currentStyle.cameraId,
       );
@@ -226,7 +249,7 @@ class _CameraStripState extends State<_CameraStrip> {
     _scroll.animateTo(
       target,
       duration: duration,
-      curve: Curves.easeOutCubic,
+      curve: GlCurve.standard,
     );
   }
 
@@ -265,7 +288,7 @@ class _CameraStripState extends State<_CameraStrip> {
     _scroll.animateTo(
       target,
       duration: duration,
-      curve: Curves.easeOutCubic,
+      curve: GlCurve.standard,
     );
   }
 
@@ -274,6 +297,9 @@ class _CameraStripState extends State<_CameraStrip> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final String selected = widget.controller.currentStyle.cameraId;
     final List<CameraTemplate> templates = _visibleTemplates;
+    final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final double stripHeight =
+        GlSize.cameraStrip + math.max(0.0, textScale - 1.0) * 44.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -295,7 +321,7 @@ class _CameraStripState extends State<_CameraStrip> {
         Column(
           children: <Widget>[
             SizedBox(
-              height: GlSize.cameraStrip,
+              height: stripHeight,
               child: Listener(
                 onPointerSignal: (PointerSignalEvent event) {
                   if (event is PointerScrollEvent && _scroll.hasClients) {
@@ -344,13 +370,13 @@ class _CameraStripState extends State<_CameraStrip> {
             ),
             ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: context.density.touch ? 36 : 24,
+                minHeight: context.density.touch ? 48 : 24,
               ),
               child: Row(
                 children: <Widget>[
                   _StripArrow(
                     icon: Icons.chevron_left,
-                    tooltip: l10n.previousPhoto,
+                    tooltip: l10n.previousCamera,
                     enabled: _canBack,
                     onPressed: () => _page(-1),
                   ),
@@ -366,7 +392,7 @@ class _CameraStripState extends State<_CameraStrip> {
                   ),
                   _StripArrow(
                     icon: Icons.chevron_right,
-                    tooltip: l10n.nextPhoto,
+                    tooltip: l10n.nextCamera,
                     enabled: _canForward,
                     onPressed: () => _page(1),
                   ),
@@ -396,7 +422,7 @@ class _StripArrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    final double box = context.density.touch ? 36 : 24;
+    final double box = context.density.touch ? 48 : 24;
     return SizedBox(
       width: box,
       height: box,
@@ -407,7 +433,7 @@ class _StripArrow extends StatelessWidget {
         constraints: BoxConstraints(minWidth: box, minHeight: box),
         icon: Icon(
           icon,
-          size: 16,
+          size: context.density.touch ? 20 : 16,
           color: enabled ? p.ink2 : p.lineStrong,
         ),
       ),
@@ -445,21 +471,35 @@ class _TextSection extends StatelessWidget {
       showHeader: showHeader,
       trailing: Semantics(
         toggled: style.showTitle,
+        excludeSemantics: true,
         label: l10n.showTitle,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: () => controller.setShowTitle(!style.showTitle),
           borderRadius: BorderRadius.circular(GlRadius.sm),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(l10n.showTitle, style: GlType.label.copyWith(color: p.ink3)),
-              Transform.scale(
-                scale: 0.74,
-                child: Switch(
-                  value: style.showTitle,
-                  onChanged: controller.setShowTitle,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
+              const SizedBox(width: GlSpace.xs),
+              ExcludeSemantics(
+                child: context.density.touch
+                    ? Switch(
+                        value: style.showTitle,
+                        onChanged: controller.setShowTitle,
+                      )
+                    : SizedBox(
+                        height: 26,
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: Switch(
+                            value: style.showTitle,
+                            onChanged: controller.setShowTitle,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
+                      ),
               ),
             ],
           ),
@@ -474,6 +514,7 @@ class _TextSection extends StatelessWidget {
               controller: titleController,
               focusNode: titleFocus,
               hint: l10n.titleHint,
+              semanticLabel: l10n.titleLabel,
               enabled: style.showTitle,
               maxLength: 80,
               textInputAction: TextInputAction.next,
@@ -487,6 +528,7 @@ class _TextSection extends StatelessWidget {
               controller: subtitleController,
               focusNode: subtitleFocus,
               hint: l10n.subtitleHint,
+              semanticLabel: l10n.subtitleLabel,
               maxLength: 120,
               onChanged: controller.setSubtitle,
             ),
@@ -563,23 +605,10 @@ class _BackgroundSection extends StatelessWidget {
       title: l10n.sectionBackground,
       padding: padding,
       showHeader: showHeader,
-      trailing: InkWell(
+      trailing: GlColorHexBadge(
+        color: color,
+        semanticLabel: l10n.backgroundLabel,
         onTap: () => _pickColor(context),
-        borderRadius: BorderRadius.circular(GlRadius.sm),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(GlRadius.sm),
-            border: Border.all(color: p.line),
-          ),
-          child: Text(
-            GlColorFormat.hex(color),
-            style: GlType.numeric.copyWith(
-              color: GlColorFormat.contrastLabelOn(color),
-            ),
-          ),
-        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

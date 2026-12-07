@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -6,78 +7,115 @@ import 'package:flutter/rendering.dart';
 import 'models.dart';
 import 'poster_renderer.dart' show inkOn, mutedInkOn;
 
+/// Returns a fresh [CollageSettings] populated with the editorial defaults for [template].
+CollageSettings collageDefaultsFor(CollageTemplate template) {
+  final CollageSettings defaults = CollageSettings();
+  applyCollageTemplateDefaults(defaults, template);
+  return defaults;
+}
+
+/// Whether [settings] diverges from its active template's default layout or
+/// carries user-customized spacing/radius preferences.
+bool hasCustomCollageLayoutSettings(CollageSettings settings) {
+  final CollageSettings defaults = collageDefaultsFor(settings.template);
+  if (!settings.template.isLongStrip && settings.aspect != defaults.aspect) {
+    return true;
+  }
+  if (!settings.template.isSlice) {
+    if ((settings.outerPadding - defaults.outerPadding).abs() > 0.0005 ||
+        (settings.spacing - defaults.spacing).abs() > 0.0005 ||
+        settings.preferredOuterPadding != null ||
+        settings.preferredSpacing != null) {
+      return true;
+    }
+  }
+  return (settings.cornerRadius - defaults.cornerRadius).abs() > 0.0005 ||
+      settings.preferredCornerRadius != null;
+}
+
 /// Applies tasteful editorial defaults when switching [CollageTemplate].
+///
+/// When [preserveUserStyle] is true, any padding, spacing, corner radius, or
+/// background color explicitly customized by the user is carried over onto the
+/// newly selected template (slice templates always stay zero-margin).
 void applyCollageTemplateDefaults(
   CollageSettings settings,
-  CollageTemplate template,
-) {
+  CollageTemplate template, {
+  bool preserveUserStyle = false,
+}) {
   settings.template = template;
   switch (template) {
     case CollageTemplate.grid9:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.r1x1;
-      settings.outerPadding = 0.045;
-      settings.spacing = 0.016;
+      settings.outerPadding = 0.01;
+      settings.spacing = 0.005;
       settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
     case CollageTemplate.grid9Numbered:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.r3x4;
-      settings.outerPadding = 0.055;
-      settings.spacing = 0.018;
+      settings.outerPadding = 0.03;
+      settings.spacing = 0.01;
       settings.cornerRadius = 0.0;
       settings.showHeader = true;
       settings.showNumbers = true;
     case CollageTemplate.grid4:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.r1x1;
-      settings.outerPadding = 0.045;
-      settings.spacing = 0.016;
+      settings.outerPadding = 0.01;
+      settings.spacing = 0.005;
+      settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
     case CollageTemplate.grid6:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.r3x4;
-      settings.outerPadding = 0.048;
-      settings.spacing = 0.016;
+      settings.outerPadding = 0.01;
+      settings.spacing = 0.005;
+      settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
     case CollageTemplate.triptych:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.r3x4;
-      settings.outerPadding = 0.085;
-      settings.spacing = 0.024;
+      settings.outerPadding = 0.04;
+      settings.spacing = 0.01;
       settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
     case CollageTemplate.longVertical:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.auto;
-      settings.outerPadding = 0.035;
-      settings.spacing = 0.018;
+      settings.outerPadding = 0.01;
+      settings.spacing = 0.005;
+      settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
     case CollageTemplate.longHorizontal:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.auto;
-      settings.outerPadding = 0.030;
-      settings.spacing = 0.016;
+      settings.outerPadding = 0.01;
+      settings.spacing = 0.005;
+      settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
     case CollageTemplate.beforeAfterH:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.r4x5;
-      settings.outerPadding = 0.030;
-      settings.spacing = 0.012;
+      settings.outerPadding = 0.01;
+      settings.spacing = 0.005;
+      settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
       settings.showBeforeAfterLabels = false;
     case CollageTemplate.beforeAfterV:
       settings.bgColor = const Color(0xFFFFFFFF);
       settings.aspect = CollageAspect.r3x4;
-      settings.outerPadding = 0.030;
-      settings.spacing = 0.012;
+      settings.outerPadding = 0.01;
+      settings.spacing = 0.005;
+      settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
       settings.showBeforeAfterLabels = false;
@@ -105,6 +143,22 @@ void applyCollageTemplateDefaults(
       settings.cornerRadius = 0.0;
       settings.showHeader = false;
       settings.showNumbers = false;
+  }
+  if (preserveUserStyle) {
+    if (!template.isSlice) {
+      if (settings.preferredOuterPadding != null) {
+        settings.outerPadding = settings.preferredOuterPadding!;
+      }
+      if (settings.preferredSpacing != null) {
+        settings.spacing = settings.preferredSpacing!;
+      }
+    }
+    if (settings.preferredCornerRadius != null) {
+      settings.cornerRadius = settings.preferredCornerRadius!;
+    }
+    if (settings.preferredBgColor != null) {
+      settings.bgColor = settings.preferredBgColor!;
+    }
   }
 }
 
@@ -192,14 +246,7 @@ class CollagePlan {
       );
     }
 
-    final int maxSlots = switch (settings.template) {
-      CollageTemplate.grid9 || CollageTemplate.grid9Numbered => 9,
-      CollageTemplate.grid4 => 4,
-      CollageTemplate.grid6 => 6,
-      CollageTemplate.triptych => 3,
-      CollageTemplate.beforeAfterH || CollageTemplate.beforeAfterV => 2,
-      _ => safeAspects.length,
-    };
+    final int maxSlots = settings.template.maxSlots ?? safeAspects.length;
     final int count = math.min(safeAspects.length, maxSlots);
 
     final int cols;
@@ -501,76 +548,27 @@ void paintCollage({
   final Color ink = inkOn(settings.bgColor);
   final Color muted = mutedInkOn(settings.bgColor);
 
-  if (plan.headerRect != null && settings.headerTitle.trim().isNotEmpty) {
-    final double fontSize = math.min(
-      plan.headerRect!.height * 0.62,
-      (plan.canvasWidth * 0.036).clamp(6.0, plan.canvasWidth * 0.06),
-    ).clamp(6.0, plan.canvasWidth * 0.06);
-    final TextPainter titlePainter = TextPainter(
-      text: TextSpan(
-        text: settings.headerTitle.trim(),
-        style: TextStyle(
-          color: muted.withValues(alpha: 0.85),
-          fontSize: fontSize,
-          fontWeight: FontWeight.w500,
-          letterSpacing: fontSize * 0.03,
-          height: 1.2,
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      ellipsis: '…',
-    )..layout(maxWidth: plan.headerRect!.width);
-    try {
-      final double y =
-          plan.headerRect!.top +
-          (plan.headerRect!.height - titlePainter.height) * 0.5;
-      titlePainter.paint(canvas, Offset(plan.headerRect!.left, y));
-    } finally {
-      titlePainter.dispose();
-    }
-  }
+  _paintCollageHeader(
+    canvas: canvas,
+    plan: plan,
+    settings: settings,
+    muted: muted,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+  );
 
   for (int i = 0; i < plan.cells.length; i++) {
     final CollageCell cell = plan.cells[i];
-    final RRect rrect = RRect.fromRectAndRadius(
-      cell.rect,
-      Radius.circular(plan.cornerRadius),
+    final RRect rrect = _paintCollageCell(
+      canvas: canvas,
+      cell: cell,
+      cornerRadius: plan.cornerRadius,
+      photos: photos,
+      cellAlignments: cellAlignments,
+      muted: muted,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
     );
-    canvas.save();
-    canvas.clipRRect(rrect);
-    if (cell.photoIndex >= 0 && cell.photoIndex < photos.length) {
-      final ui.Image photo = photos[cell.photoIndex];
-      final Offset align =
-          cellAlignments != null && cell.photoIndex < cellAlignments.length
-          ? cellAlignments[cell.photoIndex]
-          : Offset.zero;
-      final Rect src = computeCoverSourceRect(
-        Size(photo.width.toDouble(), photo.height.toDouble()),
-        cell.rect.size,
-        align: align,
-      );
-      canvas.drawImageRect(
-        photo,
-        src,
-        cell.rect,
-        Paint()..filterQuality = FilterQuality.high,
-      );
-    } else {
-      canvas.drawRect(cell.rect, Paint()..color = muted.withValues(alpha: 0.14));
-    }
-    if (cell.badgeLabel != null) {
-      _paintBadge(
-        canvas,
-        cell.rect,
-        cell.badgeLabel!,
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-      );
-    }
-    canvas.restore();
 
     if (activeCellIndex == i) {
       canvas.drawRRect(
@@ -589,37 +587,143 @@ void paintCollage({
       );
     }
 
-    if (cell.numberLabel != null && plan.numberHeight > 0) {
-      final double numSize = (plan.numberHeight * 0.56).clamp(5.0, 48.0);
-      final TextPainter numPainter = TextPainter(
-        text: TextSpan(
-          text: cell.numberLabel,
-          style: TextStyle(
-            color: ink.withValues(alpha: 0.72),
-            fontSize: numSize,
-            fontWeight: FontWeight.w500,
-            letterSpacing: numSize * 0.08,
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-            fontFamily: fontFamily,
-            fontFamilyFallback: fontFamilyFallback,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout(maxWidth: cell.rect.width);
-      try {
-        final double nx =
-            cell.rect.left + (cell.rect.width - numPainter.width) * 0.5;
-        final double ny =
-            cell.rect.bottom + (plan.numberHeight - numPainter.height) * 0.55;
-        numPainter.paint(canvas, Offset(nx, ny));
-      } finally {
-        numPainter.dispose();
-      }
-    }
+    _paintCollageNumber(
+      canvas: canvas,
+      cell: cell,
+      numberHeight: plan.numberHeight,
+      ink: ink,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
   }
 
   canvas.restore();
+}
+
+void _paintCollageHeader({
+  required Canvas canvas,
+  required CollagePlan plan,
+  required CollageSettings settings,
+  required Color muted,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
+  if (plan.headerRect == null || settings.headerTitle.trim().isEmpty) return;
+  final double fontSize = math.min(
+    plan.headerRect!.height * 0.62,
+    (plan.canvasWidth * 0.036).clamp(6.0, plan.canvasWidth * 0.06),
+  ).clamp(6.0, plan.canvasWidth * 0.06);
+  final TextPainter titlePainter = TextPainter(
+    text: TextSpan(
+      text: settings.headerTitle.trim(),
+      style: TextStyle(
+        color: muted.withValues(alpha: 0.85),
+        fontSize: fontSize,
+        fontWeight: FontWeight.w500,
+        letterSpacing: fontSize * 0.03,
+        height: 1.2,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+    ellipsis: '…',
+  )..layout(maxWidth: plan.headerRect!.width);
+  try {
+    final double y =
+        plan.headerRect!.top +
+        (plan.headerRect!.height - titlePainter.height) * 0.5;
+    titlePainter.paint(canvas, Offset(plan.headerRect!.left, y));
+  } finally {
+    titlePainter.dispose();
+  }
+}
+
+RRect _paintCollageCell({
+  required Canvas canvas,
+  required CollageCell cell,
+  required double cornerRadius,
+  required List<ui.Image> photos,
+  required List<Offset>? cellAlignments,
+  required Color muted,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
+  final RRect rrect = RRect.fromRectAndRadius(
+    cell.rect,
+    Radius.circular(cornerRadius),
+  );
+  canvas.save();
+  canvas.clipRRect(rrect);
+  if (cell.photoIndex >= 0 && cell.photoIndex < photos.length) {
+    final ui.Image photo = photos[cell.photoIndex];
+    final Offset align =
+        cellAlignments != null && cell.photoIndex < cellAlignments.length
+        ? cellAlignments[cell.photoIndex]
+        : Offset.zero;
+    final Rect src = computeCoverSourceRect(
+      Size(photo.width.toDouble(), photo.height.toDouble()),
+      cell.rect.size,
+      align: align,
+    );
+    canvas.drawImageRect(
+      photo,
+      src,
+      cell.rect,
+      Paint()..filterQuality = FilterQuality.high,
+    );
+  } else {
+    canvas.drawRect(cell.rect, Paint()..color = muted.withValues(alpha: 0.14));
+  }
+  if (cell.badgeLabel != null) {
+    _paintBadge(
+      canvas,
+      cell.rect,
+      cell.badgeLabel!,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
+  }
+  canvas.restore();
+  return rrect;
+}
+
+void _paintCollageNumber({
+  required Canvas canvas,
+  required CollageCell cell,
+  required double numberHeight,
+  required Color ink,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
+  if (cell.numberLabel == null || numberHeight <= 0) return;
+  final double numSize = (numberHeight * 0.56).clamp(5.0, 48.0);
+  final TextPainter numPainter = TextPainter(
+    text: TextSpan(
+      text: cell.numberLabel,
+      style: TextStyle(
+        color: ink.withValues(alpha: 0.72),
+        fontSize: numSize,
+        fontWeight: FontWeight.w500,
+        letterSpacing: numSize * 0.08,
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout(maxWidth: cell.rect.width);
+  try {
+    final double nx =
+        cell.rect.left + (cell.rect.width - numPainter.width) * 0.5;
+    final double ny =
+        cell.rect.bottom + (numberHeight - numPainter.height) * 0.55;
+    numPainter.paint(canvas, Offset(nx, ny));
+  } finally {
+    numPainter.dispose();
+  }
 }
 
 void _paintSlicePreview({
@@ -876,6 +980,171 @@ Future<ui.Image> renderSliceTile({
     return await picture.toImage(outW, outH);
   } finally {
     picture.dispose();
+  }
+}
+
+/// Renders the two static PNG plates used by Android Media3 GPU Motion Photo
+/// compositing:
+/// - `basePng`: opaque canvas background + all non-live static photo cells.
+/// - `overlayPng`: transparent top layer carrying anti-aliased rounded-corner
+///   cutout wedges around live cells, `Before/After` badges, `01..09` numbers,
+///   and the optional top header title.
+Future<({Uint8List basePng, Uint8List overlayPng})> renderCollageMotionPlates({
+  required CollagePlan plan,
+  required CollageSettings settings,
+  required List<ui.Image> photos,
+  required Set<int> livePhotoIndices,
+  List<Offset>? cellAlignments,
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) async {
+  final int w = math.max(2, plan.canvasWidth.round());
+  final int h = math.max(2, plan.canvasHeight.round());
+  final Rect bounds = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
+  final Color ink = inkOn(settings.bgColor);
+  final Color muted = mutedInkOn(settings.bgColor);
+
+  // 1. Base plate: background + static photo cells only.
+  final ui.PictureRecorder baseRec = ui.PictureRecorder();
+  final Canvas baseCanvas = Canvas(baseRec, bounds);
+  baseCanvas.clipRect(bounds);
+  baseCanvas.drawRect(bounds, Paint()..color = settings.bgColor);
+  for (final CollageCell cell in plan.cells) {
+    if (livePhotoIndices.contains(cell.photoIndex)) continue;
+    _paintCollageCell(
+      canvas: baseCanvas,
+      cell: cell,
+      cornerRadius: plan.cornerRadius,
+      photos: photos,
+      cellAlignments: cellAlignments,
+      muted: muted,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
+  }
+  final ui.Picture basePic = baseRec.endRecording();
+  final ui.Image baseImg;
+  try {
+    baseImg = await basePic.toImage(w, h);
+  } finally {
+    basePic.dispose();
+  }
+  final Uint8List basePng;
+  try {
+    final ByteData? data = await baseImg.toByteData(
+      format: ui.ImageByteFormat.png,
+    );
+    if (data == null) throw StateError('Failed to encode base plate PNG');
+    basePng = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  } finally {
+    baseImg.dispose();
+  }
+
+  // 2. Overlay plate: transparent canvas with rounded-corner masks around live
+  //    cells + badges + header + cell numbers.
+  final ui.PictureRecorder ovRec = ui.PictureRecorder();
+  final Canvas ovCanvas = Canvas(ovRec, bounds);
+  ovCanvas.clipRect(bounds);
+
+  final Paint bgPaint = Paint()..color = settings.bgColor;
+  for (final CollageCell cell in plan.cells) {
+    if (!livePhotoIndices.contains(cell.photoIndex)) continue;
+    final RRect rrect = RRect.fromRectAndRadius(
+      cell.rect,
+      Radius.circular(plan.cornerRadius),
+    );
+    if (plan.cornerRadius > 0.5) {
+      final Path outer = Path()..addRect(cell.rect.inflate(1.0));
+      final Path inner = Path()..addRRect(rrect);
+      final Path corners = Path.combine(PathOperation.difference, outer, inner);
+      ovCanvas.drawPath(corners, bgPaint);
+    }
+    if (cell.badgeLabel != null) {
+      ovCanvas.save();
+      ovCanvas.clipRRect(rrect);
+      _paintBadge(
+        ovCanvas,
+        cell.rect,
+        cell.badgeLabel!,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      );
+      ovCanvas.restore();
+    }
+  }
+
+  _paintCollageHeader(
+    canvas: ovCanvas,
+    plan: plan,
+    settings: settings,
+    muted: muted,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+  );
+
+  for (final CollageCell cell in plan.cells) {
+    _paintCollageNumber(
+      canvas: ovCanvas,
+      cell: cell,
+      numberHeight: plan.numberHeight,
+      ink: ink,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
+  }
+
+  final ui.Picture ovPic = ovRec.endRecording();
+  final ui.Image ovImg;
+  try {
+    ovImg = await ovPic.toImage(w, h);
+  } finally {
+    ovPic.dispose();
+  }
+  final Uint8List overlayPng;
+  try {
+    final ByteData? data = await ovImg.toByteData(
+      format: ui.ImageByteFormat.png,
+    );
+    if (data == null) throw StateError('Failed to encode overlay plate PNG');
+    overlayPng = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  } finally {
+    ovImg.dispose();
+  }
+
+  return (basePng: basePng, overlayPng: overlayPng);
+}
+
+/// Renders an optional transparent corner-mask PNG for rounded social slice
+/// live tiles; returns null when corner radius is zero.
+Future<Uint8List?> renderSliceCornerOverlayPng({
+  required int width,
+  required int height,
+  required CollageSettings settings,
+}) async {
+  if (settings.cornerRadius <= 0.001) return null;
+  final Rect dst = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
+  final double r = math.min(width, height) * settings.cornerRadius;
+  final ui.PictureRecorder rec = ui.PictureRecorder();
+  final Canvas canvas = Canvas(rec, dst);
+  final Path outer = Path()..addRect(dst);
+  final Path inner = Path()..addRRect(RRect.fromRectAndRadius(dst, Radius.circular(r)));
+  canvas.drawPath(
+    Path.combine(PathOperation.difference, outer, inner),
+    Paint()..color = settings.bgColor,
+  );
+  final ui.Picture pic = rec.endRecording();
+  final ui.Image img;
+  try {
+    img = await pic.toImage(width, height);
+  } finally {
+    pic.dispose();
+  }
+  try {
+    final ByteData? data = await img.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) return null;
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  } finally {
+    img.dispose();
   }
 }
 

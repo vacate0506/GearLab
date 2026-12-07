@@ -8,14 +8,6 @@ import '../../l10n/generated/app_localizations.dart';
 import 'color_picker_dialog.dart';
 import 'editor_controller.dart';
 
-const List<Color> kCollageBgPresets = <Color>[
-  Color(0xFFFFFFFF),
-  Color(0xFFFAF7F2),
-  Color(0xFFEAE4D9),
-  Color(0xFF232528),
-  Color(0xFF0E0F11),
-];
-
 class CollageSectionContent extends StatelessWidget {
   const CollageSectionContent({
     super.key,
@@ -91,22 +83,32 @@ class _CollageTemplateSection extends StatelessWidget {
         .toList(growable: false);
 
     Widget buildGrid(List<CollageTemplate> templates) {
-      return GridView.count(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 3,
-        mainAxisSpacing: GlSpace.sm,
-        crossAxisSpacing: GlSpace.sm,
-        childAspectRatio: 1.02,
-        children: templates.map((CollageTemplate tpl) {
-          final bool selected = col.template == tpl;
-          return _TemplateCard(
-            template: tpl,
-            label: _templateLabel(l10n, tpl),
-            selected: selected,
-            onTap: () => controller.setCollageTemplate(tpl),
+      return LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          const int cols = 3;
+          final double cellW =
+              (constraints.maxWidth - GlSpace.sm * (cols - 1)) / cols;
+          final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+          final double cellH =
+              (cellW / 1.02) + (textScale > 1.0 ? (textScale - 1.0) * 20.0 : 0);
+          return Wrap(
+            spacing: GlSpace.sm,
+            runSpacing: GlSpace.sm,
+            children: templates.map((CollageTemplate tpl) {
+              final bool selected = col.template == tpl;
+              return SizedBox(
+                width: cellW > 0 ? cellW : null,
+                height: cellH > 0 ? cellH : null,
+                child: _TemplateCard(
+                  template: tpl,
+                  label: _templateLabel(l10n, tpl),
+                  selected: selected,
+                  onTap: () => controller.setCollageTemplate(tpl),
+                ),
+              );
+            }).toList(growable: false),
           );
-        }).toList(growable: false),
+        },
       );
     }
 
@@ -182,49 +184,50 @@ class _TemplateCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      excludeSemantics: true,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(GlRadius.md),
-        child: AnimatedContainer(
-          duration: context.glDuration(GlDuration.fast),
-          curve: GlCurve.standard,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          decoration: BoxDecoration(
-            color: selected ? p.accentSoft : p.raised,
-            borderRadius: BorderRadius.circular(GlRadius.md),
-            border: Border.all(
-              color: selected ? p.accent : p.line,
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              SizedBox(
-                width: 34,
-                height: 34,
-                child: CustomPaint(
-                  painter: _TemplateGlyphPainter(
-                    template: template,
-                    fg: selected ? p.accent : p.ink2,
-                    bg: p.surface,
-                    border: selected ? p.accent : p.lineStrong,
+      child: Material(
+        color: selected ? p.accentSoft : p.raised,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GlRadius.md),
+          side: BorderSide(color: selected ? p.accent : p.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(GlRadius.md),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: CustomPaint(
+                    painter: _TemplateGlyphPainter(
+                      template: template,
+                      fg: selected ? p.accent : p.ink2,
+                      bg: p.surface,
+                      border: selected ? p.accent : p.lineStrong,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: GlType.caption.copyWith(
-                  fontSize: 10.5,
-                  color: selected ? p.accentText : p.ink2,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: GlType.caption.copyWith(
+                    fontSize: 10.5,
+                    color: selected ? p.accentText : p.ink2,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -369,13 +372,59 @@ class _CollageLayoutSection extends StatelessWidget {
     final bool isSlice = col.template.isSlice;
     final bool supportsPan = col.template.supportsCellPan;
 
+    final bool hasCustomLayout = controller.hasCustomCollageLayout;
+    final GlDensity density = context.density;
+
+    Widget buildInlineResetButton({
+      required String label,
+      required VoidCallback onPressed,
+    }) => TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(
+          horizontal: GlSpace.sm,
+          vertical: 2,
+        ),
+        minimumSize: Size(0, density.touch ? density.tapTarget : 26),
+        tapTargetSize: density.touch
+            ? MaterialTapTargetSize.padded
+            : MaterialTapTargetSize.shrinkWrap,
+        visualDensity: density.touch
+            ? VisualDensity.standard
+            : VisualDensity.compact,
+      ),
+      child: Text(
+        label,
+        style: GlType.caption.copyWith(
+          color: p.accentText,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+
     return GlSection(
       title: l10n.collageSectionLayout,
       padding: padding,
       showHeader: showHeader,
+      trailing: hasCustomLayout
+          ? buildInlineResetButton(
+              label: l10n.collageResetLayout,
+              onPressed: controller.resetCollageLayoutToDefaults,
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (!showHeader && hasCustomLayout) ...<Widget>[
+            Align(
+              alignment: Alignment.centerRight,
+              child: buildInlineResetButton(
+                label: l10n.collageResetLayout,
+                onPressed: controller.resetCollageLayoutToDefaults,
+              ),
+            ),
+            const SizedBox(height: GlSpace.xs),
+          ],
           if (isSlice) ...<Widget>[
             Text(
               l10n.collageSliceNote(col.template.sliceCount),
@@ -446,24 +495,9 @@ class _CollageLayoutSection extends StatelessWidget {
                 ),
                 if (col.hasCustomCropAlign) ...<Widget>[
                   const SizedBox(width: GlSpace.sm),
-                  TextButton(
+                  buildInlineResetButton(
+                    label: l10n.collageResetCrop,
                     onPressed: controller.resetCollageCropAligns,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: GlSpace.sm,
-                        vertical: 2,
-                      ),
-                      minimumSize: const Size(0, 26),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    child: Text(
-                      l10n.collageResetCrop,
-                      style: GlType.caption.copyWith(
-                        color: p.accentText,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
                   ),
                 ],
               ],
@@ -504,7 +538,6 @@ class _CollageStyleSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final GlPalette p = context.gl;
     final CollageSettings col = controller.currentStyle.collage;
     final bool isSlice = col.template.isSlice;
     final bool isBeforeAfter =
@@ -515,23 +548,10 @@ class _CollageStyleSection extends StatelessWidget {
       title: l10n.collageSectionStyle,
       padding: padding,
       showHeader: showHeader,
-      trailing: InkWell(
+      trailing: GlColorHexBadge(
+        color: col.bgColor,
+        semanticLabel: l10n.backgroundLabel,
         onTap: () => _pickColor(context),
-        borderRadius: BorderRadius.circular(GlRadius.sm),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: col.bgColor,
-            borderRadius: BorderRadius.circular(GlRadius.sm),
-            border: Border.all(color: p.lineStrong),
-          ),
-          child: Text(
-            GlColorFormat.hex(col.bgColor),
-            style: GlType.numeric.copyWith(
-              color: GlColorFormat.contrastLabelOn(col.bgColor),
-            ),
-          ),
-        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -540,7 +560,7 @@ class _CollageStyleSection extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: GlColorSwatches(
-                  colors: kCollageBgPresets,
+                  colors: GlBackdrops.collage,
                   value: col.bgColor,
                   size: 24,
                   onChanged: controller.setCollageBgColor,
@@ -662,6 +682,7 @@ class _BeforeAfterLabelInputsState extends State<_BeforeAfterLabelInputs> {
             controller: _beforeController,
             focusNode: _beforeFocus,
             hint: l10n.collageBeforeHint,
+            semanticLabel: l10n.collageBeforeHint,
             maxLength: 24,
             onChanged: widget.controller.setCollageBeforeLabel,
           ),
@@ -672,6 +693,7 @@ class _BeforeAfterLabelInputsState extends State<_BeforeAfterLabelInputs> {
             controller: _afterController,
             focusNode: _afterFocus,
             hint: l10n.collageAfterHint,
+            semanticLabel: l10n.collageAfterHint,
             maxLength: 24,
             onChanged: widget.controller.setCollageAfterLabel,
           ),

@@ -10,12 +10,9 @@ class GlDensity extends ThemeExtension<GlDensity> {
 
   final bool touch;
 
-  double get controlHeight => touch ? 40 : GlSize.action;
-  double get iconButtonSize => touch ? 44 : 36;
+  double get controlHeight => touch ? 44 : GlSize.action;
+  double get iconButtonSize => touch ? 48 : 36;
   double get tapTarget => touch ? 48 : 36;
-  double get topBarHeight => touch ? GlSize.topBarCompact : GlSize.topBar;
-  double get sectionGap => touch ? GlSpace.xl : 20;
-  double get pagePadding => touch ? GlSpace.md : 0;
   double get panePadding => touch ? GlSpace.md : GlSpace.lg;
 
   static GlDensity of(BuildContext context) =>
@@ -33,14 +30,12 @@ extension GlThemeContext on BuildContext {
   GlPalette get gl => Theme.of(this).extension<GlPalette>()!;
   GlDensity get density => GlDensity.of(this);
 
-  TextStyle glStyle(TextStyle base, {Color? color, FontWeight? weight}) =>
-      base.copyWith(color: color ?? gl.ink, fontWeight: weight);
-
   /// Respects OS Reduce Motion / disableAnimations accessibility settings.
   Duration glDuration(Duration duration) =>
       MediaQuery.disableAnimationsOf(this) ? Duration.zero : duration;
 
-  bool get isCompactLayout => MediaQuery.sizeOf(this).width < 720;
+  bool get isCompactLayout =>
+      MediaQuery.sizeOf(this).width < GlBreakpoint.compact;
 
   bool get isTouchPlatform =>
       Theme.of(this).platform == TargetPlatform.android ||
@@ -105,7 +100,18 @@ abstract final class GlTheme {
       labelSmall: GlType.micro.copyWith(color: p.ink3),
     );
 
+    final WidgetStateProperty<MouseCursor?> clickableCursor =
+        WidgetStateProperty.resolveWith<MouseCursor?>((
+          Set<WidgetState> states,
+        ) {
+          if (states.contains(WidgetState.disabled)) {
+            return SystemMouseCursors.basic;
+          }
+          return SystemMouseCursors.click;
+        });
+
     final ButtonStyle filledButton = ButtonStyle(
+      mouseCursor: clickableCursor,
       elevation: const WidgetStatePropertyAll<double>(0),
       backgroundColor: WidgetStateProperty.resolveWith<Color?>((
         Set<WidgetState> states,
@@ -140,6 +146,7 @@ abstract final class GlTheme {
     );
 
     final ButtonStyle outlinedButton = ButtonStyle(
+      mouseCursor: clickableCursor,
       elevation: const WidgetStatePropertyAll<double>(0),
       backgroundColor: WidgetStateProperty.resolveWith<Color?>((
         Set<WidgetState> states,
@@ -182,6 +189,7 @@ abstract final class GlTheme {
     );
 
     final ButtonStyle textButton = ButtonStyle(
+      mouseCursor: clickableCursor,
       elevation: const WidgetStatePropertyAll<double>(0),
       foregroundColor: WidgetStateProperty.resolveWith<Color?>((
         Set<WidgetState> states,
@@ -208,6 +216,7 @@ abstract final class GlTheme {
     );
 
     final ButtonStyle iconButton = ButtonStyle(
+      mouseCursor: clickableCursor,
       foregroundColor: WidgetStateProperty.resolveWith<Color?>((
         Set<WidgetState> states,
       ) {
@@ -298,6 +307,7 @@ abstract final class GlTheme {
         showValueIndicator: ShowValueIndicator.onlyForDiscrete,
       ),
       switchTheme: SwitchThemeData(
+        mouseCursor: clickableCursor,
         thumbColor: WidgetStateProperty.resolveWith<Color?>((
           Set<WidgetState> states,
         ) {
@@ -336,6 +346,7 @@ abstract final class GlTheme {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
+        mouseCursor: clickableCursor,
         color: p.raised,
         surfaceTintColor: Colors.transparent,
         textStyle: GlType.body.copyWith(color: p.ink),
@@ -370,7 +381,7 @@ abstract final class GlTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: p.ink,
         contentTextStyle: GlType.body.copyWith(color: p.surface),
-        actionTextColor: p.accentText,
+        actionTextColor: p.onInverseAccent,
         behavior: SnackBarBehavior.floating,
         elevation: 6,
         shape: RoundedRectangleBorder(

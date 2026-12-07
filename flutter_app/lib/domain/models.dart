@@ -12,7 +12,7 @@ enum ScreenFitMode { fill, fit }
 
 enum ExportFormat { jpg }
 
-enum ExportScope { current, selected, all }
+enum ExportScope { current, all }
 
 enum CameraFinish { black, silver }
 
@@ -42,6 +42,20 @@ extension CollageTemplateInfo on CollageTemplate {
       this == CollageTemplate.longHorizontal;
 
   bool get supportsCellPan => !isLongStrip;
+
+  /// Fixed slot capacity for grid/strip/comparison collage templates, or
+  /// `null` for unconstrained long strips (`longVertical` / `longHorizontal`).
+  int? get maxSlots => switch (this) {
+    CollageTemplate.grid9 || CollageTemplate.grid9Numbered => 9,
+    CollageTemplate.grid4 => 4,
+    CollageTemplate.grid6 => 6,
+    CollageTemplate.triptych => 3,
+    CollageTemplate.beforeAfterH || CollageTemplate.beforeAfterV => 2,
+    CollageTemplate.longVertical || CollageTemplate.longHorizontal => null,
+    CollageTemplate.sliceGrid9 ||
+    CollageTemplate.sliceStrip3 ||
+    CollageTemplate.sliceGrid4 => 1,
+  };
 
   int get sliceCols => switch (this) {
     CollageTemplate.sliceGrid9 => 3,
@@ -252,9 +266,13 @@ class CollageSettings {
     this.template = CollageTemplate.grid9,
     this.aspect = CollageAspect.r1x1,
     this.bgColor = const Color(0xFFFFFFFF),
-    this.outerPadding = 0.045,
-    this.spacing = 0.016,
+    this.outerPadding = 0.01,
+    this.spacing = 0.005,
     this.cornerRadius = 0.0,
+    this.preferredOuterPadding,
+    this.preferredSpacing,
+    this.preferredCornerRadius,
+    this.preferredBgColor,
     this.showHeader = false,
     this.headerTitle = '',
     this.showNumbers = false,
@@ -272,6 +290,10 @@ class CollageSettings {
   double outerPadding;
   double spacing;
   double cornerRadius;
+  double? preferredOuterPadding;
+  double? preferredSpacing;
+  double? preferredCornerRadius;
+  Color? preferredBgColor;
   bool showHeader;
   String headerTitle;
   bool showNumbers;
@@ -296,6 +318,10 @@ class CollageSettings {
     outerPadding: outerPadding,
     spacing: spacing,
     cornerRadius: cornerRadius,
+    preferredOuterPadding: preferredOuterPadding,
+    preferredSpacing: preferredSpacing,
+    preferredCornerRadius: preferredCornerRadius,
+    preferredBgColor: preferredBgColor,
     showHeader: showHeader,
     headerTitle: headerTitle,
     showNumbers: showNumbers,
@@ -312,6 +338,10 @@ class CollageSettings {
     outerPadding = other.outerPadding;
     spacing = other.spacing;
     cornerRadius = other.cornerRadius;
+    preferredOuterPadding = other.preferredOuterPadding;
+    preferredSpacing = other.preferredSpacing;
+    preferredCornerRadius = other.preferredCornerRadius;
+    preferredBgColor = other.preferredBgColor;
     showHeader = other.showHeader;
     headerTitle = other.headerTitle;
     showNumbers = other.showNumbers;
@@ -325,6 +355,9 @@ class CollageSettings {
     outerPadding = outerPadding.clamp(0.0, 0.14).toDouble();
     spacing = spacing.clamp(0.0, 0.06).toDouble();
     cornerRadius = cornerRadius.clamp(0.0, 0.08).toDouble();
+    preferredOuterPadding = preferredOuterPadding?.clamp(0.0, 0.14).toDouble();
+    preferredSpacing = preferredSpacing?.clamp(0.0, 0.06).toDouble();
+    preferredCornerRadius = preferredCornerRadius?.clamp(0.0, 0.08).toDouble();
     if (headerTitle.length > 80) headerTitle = headerTitle.substring(0, 80);
     if (beforeLabel.length > 24) beforeLabel = beforeLabel.substring(0, 24);
     if (afterLabel.length > 24) afterLabel = afterLabel.substring(0, 24);
@@ -414,6 +447,25 @@ class StyleSettings {
   }
 }
 
+/// Extracted Motion Photo (Live Photo) sidecar video metadata attached to a [PhotoItem].
+class MotionPhotoData {
+  const MotionPhotoData({
+    required this.videoPath,
+    required this.presentationTimestampUs,
+    required this.durationMs,
+    required this.width,
+    required this.height,
+    required this.hasAudio,
+  });
+
+  final String videoPath;
+  final int presentationTimestampUs;
+  final int durationMs;
+  final int width;
+  final int height;
+  final bool hasAudio;
+}
+
 class PhotoItem {
   PhotoItem({
     required this.path,
@@ -421,11 +473,14 @@ class PhotoItem {
     required ui.Image image,
     required this.style,
     this.exif = PhotoExif.empty,
+    this.motionPhoto,
+    bool? motionChecked,
     ui.Image? thumbnail,
     int? sourceWidth,
     int? sourceHeight,
   }) : _thumbnail = thumbnail ?? image,
        _stageImage = thumbnail != null ? image : null,
+       motionChecked = motionChecked ?? (motionPhoto != null),
        sourceWidth = sourceWidth ?? image.width,
        sourceHeight = sourceHeight ?? image.height;
 
@@ -437,8 +492,12 @@ class PhotoItem {
   final int sourceHeight;
   StyleSettings style;
   PhotoExif exif;
+  MotionPhotoData? motionPhoto;
+  bool motionChecked;
   bool exportSelected = true;
   bool managed = false;
+
+  bool get isMotionPhoto => motionPhoto != null;
 
   /// High-resolution stage image when resident in the LRU cache, falling back
   /// seamlessly to the lightweight [_thumbnail].
@@ -481,6 +540,8 @@ class ExportOptions {
     this.format = ExportFormat.jpg,
     this.quality = 90,
     this.folder = '',
+    this.preserveMotionPhoto = true,
+    this.keepMotionAudio = false,
   });
 
   final ExportScope scope;
@@ -488,6 +549,8 @@ class ExportOptions {
   final ExportFormat format;
   final int quality;
   final String folder;
+  final bool preserveMotionPhoto;
+  final bool keepMotionAudio;
 
   ExportOptions copyWith({
     ExportScope? scope,
@@ -495,6 +558,8 @@ class ExportOptions {
     ExportFormat? format,
     int? quality,
     String? folder,
+    bool? preserveMotionPhoto,
+    bool? keepMotionAudio,
   }) {
     return ExportOptions(
       scope: scope ?? this.scope,
@@ -502,6 +567,8 @@ class ExportOptions {
       format: format ?? this.format,
       quality: quality ?? this.quality,
       folder: folder ?? this.folder,
+      preserveMotionPhoto: preserveMotionPhoto ?? this.preserveMotionPhoto,
+      keepMotionAudio: keepMotionAudio ?? this.keepMotionAudio,
     );
   }
 }

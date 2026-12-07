@@ -254,12 +254,6 @@ abstract class AppLocalizations {
   /// **'背景'**
   String get tabBackground;
 
-  /// No description provided for @tabScreen.
-  ///
-  /// In zh, this message translates to:
-  /// **'屏幕'**
-  String get tabScreen;
-
   /// No description provided for @cameraHint.
   ///
   /// In zh, this message translates to:
@@ -829,12 +823,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'English'**
   String get languageEn;
-
-  /// No description provided for @more.
-  ///
-  /// In zh, this message translates to:
-  /// **'更多'**
-  String get more;
 
   /// No description provided for @preferences.
   ///
@@ -1574,6 +1562,12 @@ abstract class AppLocalizations {
   /// **'复位构图'**
   String get collageResetCrop;
 
+  /// No description provided for @collageResetLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get collageResetLayout;
+
   /// No description provided for @collageBeforeHint.
   ///
   /// In zh, this message translates to:
@@ -1627,6 +1621,126 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已有导出任务正在进行'**
   String get exportErrorInProgress;
+
+  /// No description provided for @collageStartBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'起点'**
+  String get collageStartBadge;
+
+  /// No description provided for @collageStartHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击图片设为起点 · 拖拽调序'**
+  String get collageStartHint;
+
+  /// No description provided for @collageWindowCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已拼 {count}/{max}'**
+  String collageWindowCount(Object count, Object max);
+
+  /// No description provided for @colorHue.
+  ///
+  /// In zh, this message translates to:
+  /// **'色相'**
+  String get colorHue;
+
+  /// No description provided for @colorOpacity.
+  ///
+  /// In zh, this message translates to:
+  /// **'透明度'**
+  String get colorOpacity;
+
+  /// No description provided for @colorPickerPlane.
+  ///
+  /// In zh, this message translates to:
+  /// **'饱和度与明度'**
+  String get colorPickerPlane;
+
+  /// No description provided for @previousCamera.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一组相机'**
+  String get previousCamera;
+
+  /// No description provided for @nextCamera.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一组相机'**
+  String get nextCamera;
+
+  /// No description provided for @motionLiveBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'实况'**
+  String get motionLiveBadge;
+
+  /// No description provided for @motionExportToggle.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留实况动效'**
+  String get motionExportToggle;
+
+  /// No description provided for @motionKeepAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留首张实况原声'**
+  String get motionKeepAudio;
+
+  /// No description provided for @motionAudioHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认静音，开启后仅保留第一张实况照片的原声'**
+  String get motionAudioHint;
+
+  /// No description provided for @motionLongStripNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'超长拼图将自动导出为静态高清图'**
+  String get motionLongStripNote;
+
+  /// No description provided for @motionPreviewPlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'预览实况'**
+  String get motionPreviewPlay;
+
+  /// No description provided for @motionPreviewStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止实况'**
+  String get motionPreviewStop;
+
+  /// No description provided for @collageImportShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入'**
+  String get collageImportShort;
+
+  /// No description provided for @collageManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理'**
+  String get collageManage;
+
+  /// No description provided for @collageDirectHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'轻点加入或移出拼图 · 长按拖拽调序'**
+  String get collageDirectHint;
+
+  /// No description provided for @collageManageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击右上 × 从照片库移除照片'**
+  String get collageManageHint;
+
+  /// No description provided for @collageStageLiveCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 实况'**
+  String collageStageLiveCount(Object count);
 }
 
 class _AppLocalizationsDelegate

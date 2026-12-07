@@ -1,9 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gearlab/bootstrap.dart';
 import 'package:gearlab/design/components.dart';
 import 'package:gearlab/design/theme.dart';
+import 'package:gearlab/design/tokens.dart';
 import 'package:gearlab/domain/models.dart';
 import 'package:gearlab/l10n/generated/app_localizations.dart';
 import 'package:gearlab/platform/fake_app_platform.dart';
@@ -72,7 +76,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    final Finder hueSlider = find.bySemanticsLabel('Hue');
+    final Finder hueSlider = find.bySemanticsLabel('色相');
     expect(hueSlider, findsOneWidget);
     final Rect hueRect = tester.getRect(hueSlider);
     await tester.tapAt(Offset(hueRect.left + hueRect.width * 0.5, hueRect.center.dy));
@@ -406,5 +410,398 @@ void main() {
     controller.setCollageCellCropAlign('/a.jpg', const Offset(0.3, 0.2));
     expect(rootNotifies, 1);
     expect(stageTicks, 3);
+  });
+
+  testWidgets('clicking a library photo shifts collage start window on desktop and Android', (
+    WidgetTester tester,
+  ) async {
+    final Directory tempDir = Directory.systemTemp.createTempSync(
+      'gearlab_collage_click_ui_',
+    );
+    addTearDown(() {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    final Uint8List jpgBytes = Uint8List.fromList(
+      img.encodeJpg(img.Image(width: 240, height: 180)),
+    );
+    final List<String> paths = <String>[];
+    for (int i = 1; i <= 6; i++) {
+      final File f = File('${tempDir.path}/p0$i.jpg');
+      f.writeAsBytesSync(jpgBytes);
+      paths.add(f.path);
+    }
+
+    // Desktop wide layout: click photo #4 row body -> window shifts to p04..p06 (3/4).
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final FakeAppPlatform desktopPlatform = FakeAppPlatform(
+      dataDirectory: p.join(tempDir.path, 'desktop_data'),
+      exportDirectory: p.join(tempDir.path, 'desktop_exports'),
+    );
+    final GearLabController desktopCtrl = GearLabController(desktopPlatform);
+    bool desktopDisposed = false;
+    addTearDown(() {
+      if (!desktopDisposed) desktopCtrl.dispose();
+    });
+
+    await tester.runAsync(() async {
+      await desktopCtrl.initialize();
+      await desktopCtrl.addPaths(paths);
+      desktopCtrl.setComposeMode(ComposeMode.collage);
+      desktopCtrl.setCollageTemplate(CollageTemplate.grid4);
+      await desktopCtrl.persistNow();
+    });
+
+    await tester.pumpWidget(
+      _wrapTestApp(EditorPage(controller: desktopCtrl), touch: false),
+    );
+    await tester.pump();
+
+    expect(find.text('已拼 4/4'), findsOneWidget);
+    expect(find.text('起点'), findsOneWidget);
+    expect(desktopCtrl.collageStartPhotoIndex, 0);
+
+    await tester.tap(find.text('p04.jpg'));
+    await tester.pump();
+
+    expect(desktopCtrl.collageStartPhotoIndex, 3);
+    expect(
+      desktopCtrl.collagePhotos.map((PhotoItem p) => p.name).toList(),
+      <String>['p04.jpg', 'p05.jpg', 'p06.jpg'],
+    );
+    expect(find.text('已拼 3/4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    desktopCtrl.dispose();
+    desktopDisposed = true;
+
+    // Android compact layout: Scheme 1 Direct-Toggle Contact Sheet.
+    // 1-tap excludes/includes photos with zero layout jump, and Manage mode
+    // exposes quick delete with a 2.2s non-persisting Undo SnackBar.
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+
+    final FakeAppPlatform androidPlatform = FakeAppPlatform(
+      dataDirectory: p.join(tempDir.path, 'android_data'),
+      exportDirectory: p.join(tempDir.path, 'android_exports'),
+      isAndroid: true,
+      isWindows: false,
+      usesGallery: true,
+      supportShare: true,
+    );
+    final GearLabController androidCtrl = GearLabController(androidPlatform);
+    bool androidDisposed = false;
+    addTearDown(() {
+      if (!androidDisposed) androidCtrl.dispose();
+    });
+
+    await tester.runAsync(() async {
+      await androidCtrl.initialize();
+      await androidCtrl.addPaths(paths);
+      androidCtrl.setComposeMode(ComposeMode.collage);
+      androidCtrl.setCollageTemplate(CollageTemplate.grid4);
+      await androidCtrl.persistNow();
+    });
+
+    await tester.pumpWidget(
+      _wrapTestApp(EditorPage(controller: androidCtrl), touch: true),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('照片'));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('已拼 4/4'), findsOneWidget);
+
+    // 1. 1-tap an active tile (p03.jpg) to exclude it immediately.
+    final Finder p03Card = find.byKey(ValueKey<PhotoItem>(androidCtrl.photos[2]));
+    expect(p03Card, findsOneWidget);
+    await tester.tap(p03Card);
+    await tester.pump();
+
+    expect(
+      androidCtrl.collagePhotos.map((PhotoItem p) => p.name).toList(),
+      <String>['p01.jpg', 'p02.jpg', 'p04.jpg'],
+    );
+    expect(find.text('已拼 3/4'), findsOneWidget);
+
+    // 2. 1-tap an inactive tile (p05.jpg) to include it immediately.
+    final Finder p05Card = find.byKey(ValueKey<PhotoItem>(androidCtrl.photos[4]));
+    await tester.tap(p05Card);
+    await tester.pump();
+
+    expect(
+      androidCtrl.collagePhotos.map((PhotoItem p) => p.name).toList(),
+      <String>['p01.jpg', 'p02.jpg', 'p04.jpg', 'p05.jpg'],
+    );
+    expect(find.text('已拼 4/4'), findsOneWidget);
+
+    // 3. Enter Manage mode, delete p01.jpg, and verify non-persisting 2.2s SnackBar.
+    await tester.tap(find.text('管理'));
+    await tester.pump();
+    expect(find.text('完成'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pump();
+
+    expect(androidCtrl.photos.length, 5);
+    final SnackBar undoBar = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(undoBar.persist, isFalse);
+    expect(undoBar.duration, const Duration(milliseconds: 2200));
+    expect(tester.takeException(), isNull);
+
+    // 4. Narrow 320x640 viewport at 1.5x font scale must never overflow in normal or manage mode.
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(320, 640),
+          textScaler: TextScaler.linear(1.5),
+        ),
+        child: _wrapTestApp(EditorPage(controller: androidCtrl), touch: true),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('照片'));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('管理'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    androidCtrl.dispose();
+    androidDisposed = true;
+  });
+
+  testWidgets('Windows desktop shows grab cursor on drag handles and click cursor on buttons', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final Directory tempDir = Directory.systemTemp.createTempSync(
+      'gearlab_cursor_ui_',
+    );
+    addTearDown(() {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    final Uint8List jpgBytes = Uint8List.fromList(
+      img.encodeJpg(img.Image(width: 200, height: 150)),
+    );
+    final List<String> paths = <String>[];
+    for (int i = 1; i <= 3; i++) {
+      final File f = File('${tempDir.path}/c0$i.jpg');
+      f.writeAsBytesSync(jpgBytes);
+      paths.add(f.path);
+    }
+
+    final FakeAppPlatform platform = FakeAppPlatform(
+      dataDirectory: p.join(tempDir.path, 'data'),
+      exportDirectory: p.join(tempDir.path, 'exports'),
+    );
+    final GearLabController controller = GearLabController(platform);
+    bool disposed = false;
+    addTearDown(() {
+      if (!disposed) controller.dispose();
+    });
+
+    await tester.runAsync(() async {
+      await controller.initialize();
+      await controller.addPaths(paths);
+      controller.setComposeMode(ComposeMode.collage);
+      controller.setCollageTemplate(CollageTemplate.grid4);
+      await controller.persistNow();
+    });
+
+    await tester.pumpWidget(
+      _wrapTestApp(EditorPage(controller: controller), touch: false),
+    );
+    await tester.pump();
+
+    final TestGesture mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      pointer: 1,
+    );
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+
+    Future<MouseCursor?> cursorAt(Finder target) async {
+      await mouse.moveTo(tester.getCenter(target));
+      await tester.pump();
+      return RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
+    }
+
+    // Drag handle icon shows grab cursor.
+    expect(
+      await cursorAt(find.byIcon(Icons.drag_indicator).first),
+      SystemMouseCursors.grab,
+    );
+
+    // Export primary GlButton shows click cursor.
+    expect(
+      await cursorAt(find.text('导出拼图').first),
+      SystemMouseCursors.click,
+    );
+
+    // Top-bar GlIconButton (import / add) shows click cursor.
+    expect(
+      await cursorAt(find.byIcon(Icons.add).first),
+      SystemMouseCursors.click,
+    );
+
+    // Top-bar mode segmented control shows click cursor.
+    expect(
+      await cursorAt(find.text('水印').first),
+      SystemMouseCursors.click,
+    );
+
+    // Collage photo row body & remove button show click cursor.
+    expect(
+      await cursorAt(find.text('c01.jpg')),
+      SystemMouseCursors.click,
+    );
+    expect(
+      await cursorAt(find.byIcon(Icons.close).first),
+      SystemMouseCursors.click,
+    );
+
+    // Disabled GlButton shows basic arrow cursor (not click).
+    await tester.pumpWidget(
+      _wrapTestApp(
+        const Scaffold(
+          body: Center(
+            child: GlButton(
+              label: 'Disabled',
+              variant: GlButtonVariant.primary,
+              onPressed: null,
+            ),
+          ),
+        ),
+        touch: false,
+      ),
+    );
+    await tester.pump();
+    expect(
+      await cursorAt(find.text('Disabled')),
+      SystemMouseCursors.basic,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+    disposed = true;
+  });
+
+  test('SnackBar inverted action contrast passes WCAG AA in light and dark palettes', () {
+    double contrastRatio(Color fg, Color bg) {
+      final double l1 = fg.computeLuminance();
+      final double l2 = bg.computeLuminance();
+      final double lighter = l1 > l2 ? l1 : l2;
+      final double darker = l1 > l2 ? l2 : l1;
+      return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    expect(
+      contrastRatio(GlPalette.light.onInverseAccent, GlPalette.light.ink),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      contrastRatio(GlPalette.dark.onInverseAccent, GlPalette.dark.ink),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      contrastRatio(GlPalette.light.success, GlPalette.light.sunken),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
+
+  testWidgets('Safe Mode ErrorWidget renders cleanly and Reduce Motion zeroes glDuration', (
+    WidgetTester tester,
+  ) async {
+    final ErrorWidgetBuilder previous = ErrorWidget.builder;
+    addTearDown(() => ErrorWidget.builder = previous);
+    installSafeModeErrorHandlers();
+
+    final Widget errWidget = ErrorWidget.builder(
+      FlutterErrorDetails(exception: StateError('synthetic boom')),
+    );
+    await tester.pumpWidget(errWidget);
+    expect(find.textContaining('Safe Mode'), findsOneWidget);
+    expect(find.textContaining('synthetic boom'), findsOneWidget);
+
+    Duration? resolved;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: Builder(
+          builder: (BuildContext context) {
+            resolved = context.glDuration(GlDuration.normal);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(resolved, Duration.zero);
+  });
+
+  testWidgets('Android compact landscape with IME open survives bottom sheet and CameraPanel without overflow', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(560, 320);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final FakeAppPlatform fake = FakeAppPlatform(
+      isAndroid: true,
+      isWindows: false,
+      usesGallery: true,
+    );
+    final GearLabController controller = GearLabController(fake);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        touch: true,
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(560, 320),
+            padding: EdgeInsets.only(left: 32, right: 32, top: 8, bottom: 16),
+            viewInsets: EdgeInsets.only(bottom: 140),
+          ),
+          child: EditorPage(controller: controller),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('文字'));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('GearLabController recovers cleanly from corrupt state.json', () async {
+    final Directory tmp = Directory.systemTemp.createTempSync('gearlab_corrupt_');
+    try {
+      final File stateFile = File(p.join(tmp.path, 'state.json'));
+      stateFile.writeAsStringSync('{not-valid-json!!!');
+      final GearLabController controller = GearLabController(
+        FakeAppPlatform(dataDirectory: tmp.path, exportDirectory: tmp.path),
+      );
+      await controller.initialize();
+      expect(controller.photos, isEmpty);
+      expect(controller.selectedIndex, -1);
+      controller.dispose();
+    } finally {
+      tmp.deleteSync(recursive: true);
+    }
   });
 }

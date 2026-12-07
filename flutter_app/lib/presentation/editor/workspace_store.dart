@@ -20,9 +20,11 @@ class WorkspaceStore {
 
   File? _stateFile;
   Directory? _libraryDir;
+  Directory? _motionDir;
   bool _writingState = false;
   bool _stateDirty = false;
   Map<String, dynamic> Function()? _pendingStateProvider;
+  Completer<void>? _writeDone;
 
   Future<Directory> _appDataDirectory() async {
     return Directory(await platform.appDataDirectory());
@@ -34,6 +36,7 @@ class WorkspaceStore {
     final Directory support = await _appDataDirectory();
     _stateFile = File(p.join(support.path, 'state.json'));
     _libraryDir = Directory(p.join(support.path, 'photos'));
+    _motionDir = Directory(p.join(support.path, 'motion'));
     debugPrint('GEARLAB state file: ${_stateFile!.path}');
     if (!await _stateFile!.exists()) return null;
     final dynamic decoded = jsonDecode(await _stateFile!.readAsString());
@@ -48,34 +51,41 @@ class WorkspaceStore {
     if (_writingState) {
       _stateDirty = true;
       _pendingStateProvider = stateProvider;
+      await _writeDone?.future;
       return;
     }
     _writingState = true;
+    final Completer<void> done = Completer<void>();
+    _writeDone = done;
     try {
-      final String json = jsonEncode(stateProvider());
-      await _stateFile!.parent.create(recursive: true);
-      final File temp = File('${_stateFile!.path}.tmp');
-      await temp.writeAsString(json, flush: true);
-      try {
-        await temp.rename(_stateFile!.path);
-      } on FileSystemException {
-        if (await _stateFile!.exists()) {
-          await _stateFile!.delete();
+      Map<String, dynamic> Function()? current = stateProvider;
+      while (current != null) {
+        _stateDirty = false;
+        _pendingStateProvider = null;
+        try {
+          final String json = jsonEncode(current());
+          await _stateFile!.parent.create(recursive: true);
+          final File temp = File('${_stateFile!.path}.tmp');
+          await temp.writeAsString(json, flush: true);
+          try {
+            await temp.rename(_stateFile!.path);
+          } on FileSystemException {
+            if (await _stateFile!.exists()) {
+              await _stateFile!.delete();
+            }
+            await temp.rename(_stateFile!.path);
+          }
+        } catch (e) {
+          debugPrint('GEARLAB state save error: $e');
         }
-        await temp.rename(_stateFile!.path);
+        current = _stateDirty ? _pendingStateProvider : null;
       }
-    } catch (e) {
-      debugPrint('GEARLAB state save error: $e');
     } finally {
       _writingState = false;
-      if (_stateDirty) {
-        _stateDirty = false;
-        final Map<String, dynamic> Function()? next = _pendingStateProvider;
-        _pendingStateProvider = null;
-        if (next != null) {
-          unawaited(writeState(next));
-        }
-      }
+      _stateDirty = false;
+      _pendingStateProvider = null;
+      _writeDone = null;
+      if (!done.isCompleted) done.complete();
     }
   }
 
@@ -118,47 +128,76 @@ class WorkspaceStore {
     }
   }
 
-  Future<String?> copyToLibrary(String source) async {
-    try {
-      final Directory library = await _libraryDirectory();
-      final String extension = p.extension(source);
-      final String base = safeFilePart(p.basenameWithoutExtension(source));
-      final String name =
-          '${DateTime.now().microsecondsSinceEpoch}_${base.length > 48 ? base.substring(0, 48) : base}$extension';
-      final File destination = File(p.join(library.path, name));
-      await File(source).copy(destination.path);
-      return destination.path;
-    } catch (_) {
-      return null;
+  Future<Directory> _motionDirectory() async {
+    final Directory? cached = _motionDir;
+    if (cached != null) {
+      await cached.create(recursive: true);
+      return cached;
+    }
+    final Directory support = await _appDataDirectory();
+    final Directory directory = Directory(p.join(support.path, 'motion'));
+    await directory.create(recursive: true);
+    _motionDir = directory;
+    return directory;
+  }
+
+  Future<String> allocateMotionVideoPath(String source) async {
+    final Directory dir = await _motionDirectory();
+    final String base = safeFilePart(p.basenameWithoutExtension(source));
+    final String trimmed = base.length > 48 ? base.substring(0, 48) : base;
+    return p.join(
+      dir.path,
+      '${DateTime.now().microsecondsSinceEpoch}_$trimmed.mp4',
+    );
+  }
+
+  Future<void> deleteManagedFile(PhotoItem photo) async {
+    if (photo.managed) {
+      try {
+        final File file = File(photo.path);
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // A locked library file can be cleaned up on a later run.
+      }
+    }
+    final String? motionPath = photo.motionPhoto?.videoPath;
+    if (motionPath != null && motionPath.isNotEmpty) {
+      try {
+        final File videoFile = File(motionPath);
+        if (await videoFile.exists()) await videoFile.delete();
+      } catch (_) {
+        // Best-effort sidecar video cleanup.
+      }
     }
   }
 
-  void deleteManagedFile(PhotoItem photo) {
-    if (!photo.managed) return;
-    try {
-      final File file = File(photo.path);
-      if (file.existsSync()) file.deleteSync();
-    } catch (_) {
-      // A locked library file can be cleaned up on a later run.
-    }
-  }
-
-  /// Removes unreferenced files left behind in the managed `photos/` directory
-  /// (e.g. after a crash). Skips files modified within [minAge] to avoid racing
-  /// with an in-flight import.
+  /// Removes unreferenced files left behind in the managed `photos/` and
+  /// `motion/` directories (e.g. after a crash). Skips files modified within
+  /// [minAge] to avoid racing with an in-flight import.
   Future<int> cleanupOrphanPhotos(
     Set<String> activePaths, {
+    Set<String> activeMotionPaths = const <String>{},
     Duration minAge = const Duration(seconds: 60),
   }) async {
+    int removed = 0;
+    removed += await _cleanupOrphanDir(_libraryDir, activePaths, minAge);
+    removed += await _cleanupOrphanDir(_motionDir, activeMotionPaths, minAge);
+    return removed;
+  }
+
+  Future<int> _cleanupOrphanDir(
+    Directory? dir,
+    Set<String> activePaths,
+    Duration minAge,
+  ) async {
     try {
-      final Directory? library = _libraryDir;
-      if (library == null || !await library.exists()) return 0;
+      if (dir == null || !await dir.exists()) return 0;
       final Set<String> normalizedActive = activePaths
           .map((String path) => p.normalize(path).toLowerCase())
           .toSet();
       final DateTime cutoff = DateTime.now().subtract(minAge);
       int removed = 0;
-      await for (final FileSystemEntity entity in library.list(
+      await for (final FileSystemEntity entity in dir.list(
         followLinks: false,
       )) {
         if (entity is! File) continue;
@@ -177,6 +216,31 @@ class WorkspaceStore {
     } catch (_) {
       return 0;
     }
+  }
+
+  static Map<String, dynamic> motionPhotoToJson(MotionPhotoData data) =>
+      <String, dynamic>{
+        'videoPath': data.videoPath,
+        'presentationTimestampUs': data.presentationTimestampUs,
+        'durationMs': data.durationMs,
+        'width': data.width,
+        'height': data.height,
+        'hasAudio': data.hasAudio,
+      };
+
+  static MotionPhotoData? motionPhotoFromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final String? videoPath = raw['videoPath'] as String?;
+    if (videoPath == null || videoPath.isEmpty) return null;
+    return MotionPhotoData(
+      videoPath: videoPath,
+      presentationTimestampUs:
+          (raw['presentationTimestampUs'] as num?)?.toInt() ?? 0,
+      durationMs: (raw['durationMs'] as num?)?.toInt() ?? 0,
+      width: (raw['width'] as num?)?.toInt() ?? 0,
+      height: (raw['height'] as num?)?.toInt() ?? 0,
+      hasAudio: raw['hasAudio'] == true,
+    );
   }
 
   static Map<String, dynamic> styleToJson(StyleSettings style) {
@@ -221,6 +285,14 @@ class WorkspaceStore {
         'outerPadding': style.collage.outerPadding,
         'spacing': style.collage.spacing,
         'cornerRadius': style.collage.cornerRadius,
+        if (style.collage.preferredOuterPadding != null)
+          'preferredOuterPadding': style.collage.preferredOuterPadding,
+        if (style.collage.preferredSpacing != null)
+          'preferredSpacing': style.collage.preferredSpacing,
+        if (style.collage.preferredCornerRadius != null)
+          'preferredCornerRadius': style.collage.preferredCornerRadius,
+        if (style.collage.preferredBgColor != null)
+          'preferredBgColor': style.collage.preferredBgColor!.toARGB32(),
         'showHeader': style.collage.showHeader,
         'headerTitle': style.collage.headerTitle,
         'showNumbers': style.collage.showNumbers,
@@ -378,6 +450,20 @@ class WorkspaceStore {
       }
       if (rawCol['cornerRadius'] is num) {
         col.cornerRadius = (rawCol['cornerRadius'] as num).toDouble();
+      }
+      if (rawCol['preferredOuterPadding'] is num) {
+        col.preferredOuterPadding =
+            (rawCol['preferredOuterPadding'] as num).toDouble();
+      }
+      if (rawCol['preferredSpacing'] is num) {
+        col.preferredSpacing = (rawCol['preferredSpacing'] as num).toDouble();
+      }
+      if (rawCol['preferredCornerRadius'] is num) {
+        col.preferredCornerRadius =
+            (rawCol['preferredCornerRadius'] as num).toDouble();
+      }
+      if (rawCol['preferredBgColor'] is num) {
+        col.preferredBgColor = Color((rawCol['preferredBgColor'] as num).toInt());
       }
       if (rawCol['showHeader'] is bool) {
         col.showHeader = rawCol['showHeader'] as bool;

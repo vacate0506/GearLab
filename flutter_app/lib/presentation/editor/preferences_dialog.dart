@@ -164,11 +164,15 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                       color: p.raised,
                       borderRadius: BorderRadius.circular(GlRadius.sm),
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         borderRadius: BorderRadius.circular(GlRadius.sm),
                         onTap: () => widget.controller.openExternalUrl(
                           kGitHubRepoUrl,
                         ),
                         child: Container(
+                          constraints: BoxConstraints(
+                            minHeight: context.density.touch ? 48 : 0,
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: GlSpace.md,
                             vertical: 7,
@@ -281,9 +285,11 @@ class _UpdateStatusRow extends StatelessWidget {
             TextButton(
               onPressed: onOpenRelease,
               style: TextButton.styleFrom(
-                minimumSize: const Size(0, 26),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: Size(0, context.density.touch ? 48 : 26),
+                padding: const EdgeInsets.symmetric(horizontal: GlSpace.sm),
+                tapTargetSize: context.density.touch
+                    ? MaterialTapTargetSize.padded
+                    : MaterialTapTargetSize.shrinkWrap,
               ),
               child: Text(
                 l10n.openGitHub,

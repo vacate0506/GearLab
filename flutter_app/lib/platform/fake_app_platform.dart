@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/models.dart';
 import 'app_platform.dart';
 
 /// Deterministic platform double used by widget and controller tests.
@@ -13,6 +14,7 @@ class FakeAppPlatform implements AppPlatform {
     this.supportShare = false,
     this.supportsDrop = false,
     this.supportsOpenFolder = false,
+    this.supportsMotionPhoto = false,
     this.dataDirectory = '/tmp/gearlab-test',
     this.exportDirectory = '/tmp/gearlab-test/exports',
   });
@@ -33,6 +35,9 @@ class FakeAppPlatform implements AppPlatform {
 
   @override
   final bool supportsOpenFolder;
+
+  @override
+  final bool supportsMotionPhoto;
 
   final String dataDirectory;
   final String exportDirectory;
@@ -127,4 +132,104 @@ class FakeAppPlatform implements AppPlatform {
 
   @override
   Future<void> cleanupStaleCache() async {}
+
+  final List<String> motionGallerySaves = <String>[];
+  int motionComposeCalls = 0;
+  int sliceMotionComposeCalls = 0;
+  MotionPhotoData? Function(String sourcePath, String outVideoPath)?
+      onExtractMotionPhoto;
+  bool Function(String coverJpgPath, String outJpgPath)?
+      onComposeCollageMotionPhoto;
+  bool Function(String coverJpgPath, String outJpgPath)?
+      onComposeSliceMotionPhoto;
+
+  @override
+  Future<MotionPhotoData?> extractMotionPhoto({
+    required String sourcePath,
+    required String outVideoPath,
+  }) async => onExtractMotionPhoto?.call(sourcePath, outVideoPath);
+
+  @override
+  Future<bool> composeCollageMotionPhoto({
+    required String coverJpgPath,
+    required int outputWidth,
+    required int outputHeight,
+    required String basePngPath,
+    String? overlayPngPath,
+    required List<Map<String, Object?>> cells,
+    required bool keepFirstAudio,
+    required String outJpgPath,
+  }) async {
+    motionComposeCalls += 1;
+    return onComposeCollageMotionPhoto?.call(coverJpgPath, outJpgPath) ?? false;
+  }
+
+  @override
+  Future<bool> composeSliceMotionPhoto({
+    required String coverJpgPath,
+    required String videoPath,
+    required int outputWidth,
+    required int outputHeight,
+    required double fullCanvasAspect,
+    required double cropAlignX,
+    required double cropAlignY,
+    required int col,
+    required int row,
+    required int cols,
+    required int rows,
+    String? overlayPngPath,
+    required bool keepAudio,
+    required String outJpgPath,
+  }) async {
+    sliceMotionComposeCalls += 1;
+    return onComposeSliceMotionPhoto?.call(coverJpgPath, outJpgPath) ?? false;
+  }
+
+  @override
+  Future<void> cancelMotionCompose() async {}
+
+  @override
+  Future<bool> saveMotionPhotoToGallery({
+    required String path,
+    required String displayName,
+    String album = 'GearLab',
+  }) async {
+    motionGallerySaves.add(displayName);
+    gallerySaves.add(1);
+    return true;
+  }
+
+  MotionPreviewSession startMotionPreviewResult = const MotionPreviewSession();
+  Future<MotionPreviewSession> Function(List<String> videoPaths, bool muted)?
+      onStartMotionPreview;
+  int stopMotionPreviewCalls = 0;
+
+  @override
+  Future<MotionPreviewSession> startMotionPreview({
+    required List<String> videoPaths,
+    required bool muted,
+  }) async {
+    final Future<MotionPreviewSession> Function(List<String>, bool)? handler =
+        onStartMotionPreview;
+    if (handler != null) {
+      return handler(videoPaths, muted);
+    }
+    return startMotionPreviewResult;
+  }
+
+  VoidCallback? _motionPreviewCompletedListener;
+
+  void simulateMotionPreviewCompleted() {
+    _motionPreviewCompletedListener?.call();
+  }
+
+  @override
+  Future<void> stopMotionPreview() async {
+    stopMotionPreviewCalls += 1;
+  }
+
+  @override
+  void setMotionPreviewCompletedListener(VoidCallback? listener) {
+    _motionPreviewCompletedListener = listener;
+  }
 }
