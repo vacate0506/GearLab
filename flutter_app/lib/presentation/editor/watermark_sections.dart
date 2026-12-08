@@ -9,6 +9,7 @@ import '../../domain/watermark_renderer.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'color_picker_dialog.dart';
 import 'editor_controller.dart';
+import 'film_stock_picker.dart';
 
 class WatermarkSectionContent extends StatelessWidget {
   const WatermarkSectionContent({
@@ -36,6 +37,30 @@ class WatermarkSectionContent extends StatelessWidget {
             GlSpace.lg,
             GlSpace.md,
           );
+    final bool isFilm =
+        controller.currentStyle.watermark.layout == WatermarkLayout.film;
+    if (isFilm) {
+      switch (index) {
+        case 0:
+          return _FilmEdgeSection(
+            controller: controller,
+            padding: padding,
+            showHeader: !compact,
+          );
+        case 1:
+          return _FilmDateBackSection(
+            controller: controller,
+            padding: padding,
+            showHeader: !compact,
+          );
+        default:
+          return _FilmCraftSection(
+            controller: controller,
+            padding: padding,
+            showHeader: !compact,
+          );
+      }
+    }
     switch (index) {
       case 0:
         return _WatermarkTextSection(
@@ -216,20 +241,7 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          GlSegmentedControl<WatermarkLayout>(
-            value: wm.layout,
-            onChanged: controller.setWatermarkLayout,
-            options: <GlSegmentedOption<WatermarkLayout>>[
-              GlSegmentedOption<WatermarkLayout>(
-                value: WatermarkLayout.centered,
-                label: l10n.watermarkLayoutCentered,
-              ),
-              GlSegmentedOption<WatermarkLayout>(
-                value: WatermarkLayout.splitBar,
-                label: l10n.watermarkLayoutSplit,
-              ),
-            ],
-          ),
+          _WatermarkLayoutSwitcher(controller: controller),
           if (isSplit) ...<Widget>[
             const SizedBox(height: GlSpace.xs),
             Text(
@@ -903,6 +915,790 @@ class _WatermarkFrameSection extends StatelessWidget {
               onChanged: controller.setWatermarkShadowBlur,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _WatermarkLayoutSwitcher extends StatelessWidget {
+  const _WatermarkLayoutSwitcher({required this.controller});
+
+  final GearLabController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return GlSegmentedControl<WatermarkLayout>(
+      value: controller.currentStyle.watermark.layout,
+      onChanged: controller.setWatermarkLayout,
+      options: <GlSegmentedOption<WatermarkLayout>>[
+        GlSegmentedOption<WatermarkLayout>(
+          value: WatermarkLayout.centered,
+          label: l10n.watermarkLayoutCentered,
+        ),
+        GlSegmentedOption<WatermarkLayout>(
+          value: WatermarkLayout.splitBar,
+          label: l10n.watermarkLayoutSplit,
+        ),
+        GlSegmentedOption<WatermarkLayout>(
+          value: WatermarkLayout.film,
+          label: l10n.watermarkLayoutFilm,
+        ),
+      ],
+    );
+  }
+}
+
+class _FilmEdgeSection extends StatelessWidget {
+  const _FilmEdgeSection({
+    required this.controller,
+    required this.padding,
+    required this.showHeader,
+  });
+
+  final GearLabController controller;
+  final EdgeInsets padding;
+  final bool showHeader;
+
+  static String _formatLabel(AppLocalizations l10n, FilmFormat format) {
+    return switch (format) {
+      FilmFormat.f135 => l10n.filmFormat135,
+      FilmFormat.f135Half => l10n.filmFormat135Half,
+      FilmFormat.f135Xpan => l10n.filmFormat135Xpan,
+      FilmFormat.f120 => l10n.filmFormat120,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final FilmEdgeSettings film = controller.currentStyle.watermark.filmEdge;
+    final PhotoItem? photo = controller.selectedPhoto;
+    final bool useMobileSheet = !showHeader || context.isCompactLayout;
+    final bool touch = context.density.touch;
+    final double toggleWidth = touch ? 168 : 144;
+    final bool showSprocketFill =
+        film.format.is135 && film.viewMode == FilmViewMode.strip;
+    final double? forcedAspect = film.format.forcedCropAspect;
+    final bool canPanCrop =
+        forcedAspect != null &&
+        (photo == null || (photo.aspect - forcedAspect).abs() > 0.01);
+
+    return GlSection(
+      title: l10n.filmSectionEdge,
+      padding: padding,
+      showHeader: showHeader,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _WatermarkLayoutSwitcher(controller: controller),
+          const SizedBox(height: GlSpace.lg),
+          if (useMobileSheet)
+            FilmStockMobileTile(
+              selected: film.stock,
+              formatLabel: _formatLabel(l10n, film.format),
+              onSelected: controller.setFilmStock,
+            )
+          else
+            GlField(
+              label: l10n.filmStockLabel,
+              child: FilmStockDropdown(
+                selected: film.stock,
+                onSelected: controller.setFilmStock,
+              ),
+            ),
+          const SizedBox(height: GlSpace.md),
+          GlField(
+            label: l10n.filmFormatLabel,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                GlSegmentedControl<FilmFormat>(
+                  value: film.format,
+                  onChanged: controller.setFilmFormat,
+                  options: <GlSegmentedOption<FilmFormat>>[
+                    for (final FilmFormat format in FilmFormat.values)
+                      GlSegmentedOption<FilmFormat>(
+                        value: format,
+                        label: _formatLabel(l10n, format),
+                      ),
+                  ],
+                ),
+                if (canPanCrop) ...<Widget>[
+                  const SizedBox(height: GlSpace.xs),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          l10n.filmCropHint,
+                          style: GlType.caption.copyWith(color: context.gl.ink3),
+                        ),
+                      ),
+                      if (film.hasCustomCropAlign) ...<Widget>[
+                        const SizedBox(width: GlSpace.xs),
+                        GlCompactPill(
+                          label: l10n.filmCropReset,
+                          onTap: controller.resetFilmCropAlign,
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: GlSpace.md),
+          _InlinePropertyRow(
+            label: l10n.filmViewLabel,
+            control: SizedBox(
+              width: toggleWidth,
+              child: GlSegmentedControl<FilmViewMode>(
+                value: film.viewMode,
+                onChanged: controller.setFilmViewMode,
+                options: <GlSegmentedOption<FilmViewMode>>[
+                  GlSegmentedOption<FilmViewMode>(
+                    value: FilmViewMode.strip,
+                    label: l10n.filmViewStrip,
+                  ),
+                  GlSegmentedOption<FilmViewMode>(
+                    value: FilmViewMode.frame,
+                    label: l10n.filmViewFrame,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (showSprocketFill) ...<Widget>[
+            const SizedBox(height: GlSpace.md),
+            _InlinePropertyRow(
+              label: l10n.filmSprocketBgLabel,
+              control: SizedBox(
+                width: toggleWidth,
+                child: GlSegmentedControl<FilmSprocketBg>(
+                  value: film.sprocketBg,
+                  onChanged: controller.setFilmSprocketBg,
+                  options: <GlSegmentedOption<FilmSprocketBg>>[
+                    GlSegmentedOption<FilmSprocketBg>(
+                      value: FilmSprocketBg.white,
+                      label: l10n.filmSprocketWhite,
+                    ),
+                    GlSegmentedOption<FilmSprocketBg>(
+                      value: FilmSprocketBg.black,
+                      label: l10n.filmSprocketBlack,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: GlSpace.md),
+          _InlinePropertyRow(
+            label: l10n.filmFrameNumberLabel,
+            control: _FilmFrameStepper(
+              frameNumber: film.frameNumber,
+              maxFrame: film.format.maxFrameNumber,
+              onChanged: controller.setFilmFrameNumber,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InlinePropertyRow extends StatelessWidget {
+  const _InlinePropertyRow({required this.label, required this.control});
+
+  final String label;
+  final Widget control;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GlType.label.copyWith(color: p.ink2),
+          ),
+        ),
+        const SizedBox(width: GlSpace.sm),
+        control,
+      ],
+    );
+  }
+}
+
+class _FilmFrameStepper extends StatelessWidget {
+  const _FilmFrameStepper({
+    required this.frameNumber,
+    required this.maxFrame,
+    required this.onChanged,
+  });
+
+  final int frameNumber;
+  final int maxFrame;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final bool touch = context.density.touch;
+    final bool isAuto = frameNumber == 0;
+    final double stepBtnSize = touch ? context.density.tapTarget : 28;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        GlCompactPill(
+          label: l10n.filmFrameAuto,
+          selected: isAuto,
+          toggled: true,
+          onTap: () => onChanged(isAuto ? 1 : 0),
+        ),
+        if (!isAuto) ...<Widget>[
+          const SizedBox(width: GlSpace.xs),
+          Material(
+            color: p.raised,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(GlRadius.sm),
+              side: BorderSide(color: p.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _StepperIconButton(
+                  icon: Icons.remove,
+                  tooltip: l10n.filmFrameDecrement,
+                  size: stepBtnSize,
+                  onPressed: frameNumber > 1
+                      ? () => onChanged(frameNumber - 1)
+                      : null,
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 28),
+                  child: Text(
+                    frameNumber.toString().padLeft(2, '0'),
+                    textAlign: TextAlign.center,
+                    style: GlType.numeric.copyWith(
+                      color: p.ink,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                _StepperIconButton(
+                  icon: Icons.add,
+                  tooltip: l10n.filmFrameIncrement,
+                  size: stepBtnSize,
+                  onPressed: frameNumber < maxFrame
+                      ? () => onChanged(frameNumber + 1)
+                      : null,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StepperIconButton extends StatelessWidget {
+  const _StepperIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.size,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final double size;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    final bool enabled = onPressed != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      onTap: onPressed,
+      excludeSemantics: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          mouseCursor: enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(GlRadius.sm),
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(
+              icon,
+              size: 15,
+              color: enabled ? p.ink2 : p.lineStrong,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _DateBackPlacement {
+  inFrameTL,
+  inFrameTR,
+  inFrameBL,
+  inFrameBR,
+  interFrame,
+}
+
+class _FilmDateBackSection extends StatefulWidget {
+  const _FilmDateBackSection({
+    required this.controller,
+    required this.padding,
+    required this.showHeader,
+  });
+
+  final GearLabController controller;
+  final EdgeInsets padding;
+  final bool showHeader;
+
+  @override
+  State<_FilmDateBackSection> createState() => _FilmDateBackSectionState();
+}
+
+class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
+  final TextEditingController _customController = TextEditingController();
+  final FocusNode _customFocus = FocusNode();
+  String? _lastPhotoPath;
+
+  @override
+  void dispose() {
+    _customController.dispose();
+    _customFocus.dispose();
+    super.dispose();
+  }
+
+  void _scheduleSyncCustomText(String external, String? photoPath) {
+    final bool switchedPhoto = photoPath != _lastPhotoPath;
+    _lastPhotoPath = photoPath;
+    if ((!switchedPhoto && _customFocus.hasFocus) ||
+        _customController.text == external) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _customController.text == external) return;
+      if (switchedPhoto && _customFocus.hasFocus) _customFocus.unfocus();
+      _customController.value = TextEditingValue(
+        text: external,
+        selection: TextSelection.collapsed(offset: external.length),
+      );
+    });
+  }
+
+  static _DateBackPlacement _currentPlacement(DateBackSettings date) {
+    if (date.position == DateBackPosition.interFrame) {
+      return _DateBackPlacement.interFrame;
+    }
+    return switch (date.corner) {
+      DateBackCorner.topLeft => _DateBackPlacement.inFrameTL,
+      DateBackCorner.topRight => _DateBackPlacement.inFrameTR,
+      DateBackCorner.bottomLeft => _DateBackPlacement.inFrameBL,
+      DateBackCorner.bottomRight => _DateBackPlacement.inFrameBR,
+    };
+  }
+
+  static String _placementLabel(
+    AppLocalizations l10n,
+    _DateBackPlacement placement,
+  ) {
+    return switch (placement) {
+      _DateBackPlacement.inFrameTL => l10n.dateBackPlacementInFrameTL,
+      _DateBackPlacement.inFrameTR => l10n.dateBackPlacementInFrameTR,
+      _DateBackPlacement.inFrameBL => l10n.dateBackPlacementInFrameBL,
+      _DateBackPlacement.inFrameBR => l10n.dateBackPlacementInFrameBR,
+      _DateBackPlacement.interFrame => l10n.dateBackPlacementInterFrame,
+    };
+  }
+
+  void _applyPlacement(_DateBackPlacement next) {
+    final GearLabController controller = widget.controller;
+    switch (next) {
+      case _DateBackPlacement.interFrame:
+        controller.setDateBackPlacement(DateBackPosition.interFrame);
+      case _DateBackPlacement.inFrameTL:
+        controller.setDateBackPlacement(
+          DateBackPosition.inFrame,
+          corner: DateBackCorner.topLeft,
+        );
+      case _DateBackPlacement.inFrameTR:
+        controller.setDateBackPlacement(
+          DateBackPosition.inFrame,
+          corner: DateBackCorner.topRight,
+        );
+      case _DateBackPlacement.inFrameBL:
+        controller.setDateBackPlacement(
+          DateBackPosition.inFrame,
+          corner: DateBackCorner.bottomLeft,
+        );
+      case _DateBackPlacement.inFrameBR:
+        controller.setDateBackPlacement(
+          DateBackPosition.inFrame,
+          corner: DateBackCorner.bottomRight,
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final GearLabController controller = widget.controller;
+    final DateBackSettings date = controller.currentStyle.watermark.dateBack;
+    final bool touch = context.density.touch;
+    final double toggleWidth = touch ? 168 : 144;
+    _scheduleSyncCustomText(date.customText, controller.selectedPhoto?.path);
+
+    final Widget? headerSwitch = widget.showHeader
+        ? Semantics(
+            label: l10n.dateBackEnable,
+            toggled: date.enabled,
+            child: SizedBox(
+              height: 24,
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: Switch(
+                  value: date.enabled,
+                  onChanged: controller.setDateBackEnabled,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ),
+          )
+        : null;
+
+    final _DateBackPlacement placement = _currentPlacement(date);
+
+    return GlSection(
+      title: l10n.filmSectionDateBack,
+      padding: widget.padding,
+      showHeader: widget.showHeader,
+      trailing: headerSwitch,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (!widget.showHeader) ...<Widget>[
+            GlSwitchRow(
+              label: l10n.dateBackEnable,
+              value: date.enabled,
+              onChanged: controller.setDateBackEnabled,
+            ),
+            if (date.enabled) const SizedBox(height: GlSpace.md),
+          ],
+          if (date.enabled) ...<Widget>[
+            GlField(
+              label: l10n.dateBackStyleLabel,
+              child: GlSegmentedControl<DateBackStyle>(
+                value: date.style,
+                onChanged: controller.setDateBackStyle,
+                options: <GlSegmentedOption<DateBackStyle>>[
+                  GlSegmentedOption<DateBackStyle>(
+                    value: DateBackStyle.lcd,
+                    label: l10n.dateBackStyleLcd,
+                  ),
+                  GlSegmentedOption<DateBackStyle>(
+                    value: DateBackStyle.dotMatrix,
+                    label: l10n.dateBackStyleDot,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: GlSpace.md),
+            _InlinePropertyRow(
+              label: l10n.dateBackPositionLabel,
+              control: Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: touch ? 200 : 168),
+                  child: Material(
+                    color: p.raised,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(GlRadius.sm),
+                      side: BorderSide(color: p.line),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: PopupMenuButton<_DateBackPlacement>(
+                      initialValue: placement,
+                      tooltip: l10n.dateBackPositionLabel,
+                      position: PopupMenuPosition.under,
+                      offset: const Offset(0, GlSpace.xs),
+                      color: p.raised,
+                      elevation: 6,
+                      shadowColor: p.shadow,
+                      surfaceTintColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(GlRadius.md),
+                        side: BorderSide(color: p.line),
+                      ),
+                      onSelected: _applyPlacement,
+                      itemBuilder: (BuildContext _) =>
+                          <PopupMenuEntry<_DateBackPlacement>>[
+                            for (final _DateBackPlacement opt
+                                in _DateBackPlacement.values)
+                              PopupMenuItem<_DateBackPlacement>(
+                                value: opt,
+                                height: touch ? context.density.tapTarget : 36,
+                                child: Row(
+                                  children: <Widget>[
+                                    Expanded(
+                                      child: Text(
+                                        _placementLabel(l10n, opt),
+                                        style: GlType.label.copyWith(
+                                          color: opt == placement
+                                              ? p.accentText
+                                              : p.ink,
+                                          fontWeight: opt == placement
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                        ),
+                                      ),
+                                    ),
+                                    if (opt == placement)
+                                      Icon(
+                                        Icons.check,
+                                        size: 15,
+                                        color: p.accent,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                      child: SizedBox(
+                        height: touch ? context.density.tapTarget : 32,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: GlSpace.md,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  _placementLabel(l10n, placement),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GlType.label.copyWith(color: p.ink),
+                                ),
+                              ),
+                              const SizedBox(width: GlSpace.xs),
+                              Icon(
+                                Icons.keyboard_arrow_down,
+                                size: 16,
+                                color: p.ink2,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: GlSpace.md),
+            _InlinePropertyRow(
+              label: l10n.dateBackOrderLabel,
+              control: SizedBox(
+                width: toggleWidth,
+                child: GlSegmentedControl<DateBackOrder>(
+                  value: date.dateOrder,
+                  onChanged: controller.setDateBackOrder,
+                  options: <GlSegmentedOption<DateBackOrder>>[
+                    GlSegmentedOption<DateBackOrder>(
+                      value: DateBackOrder.ymd,
+                      label: l10n.dateBackOrderYmd,
+                    ),
+                    GlSegmentedOption<DateBackOrder>(
+                      value: DateBackOrder.mdy,
+                      label: l10n.dateBackOrderMdy,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: GlSpace.md),
+            GlSwitchRow(
+              label: l10n.dateBackShootingData,
+              value: date.showShootingData,
+              onChanged: controller.setDateBackShowShootingData,
+            ),
+            const SizedBox(height: GlSpace.xxs),
+            Text(
+              l10n.dateBackShootingDataHint,
+              style: GlType.caption.copyWith(color: p.ink3),
+            ),
+            const SizedBox(height: GlSpace.md),
+            GlSliderRow(
+              label: l10n.dateBackScaleLabel,
+              value: date.scale,
+              min: 0.60,
+              max: 1.60,
+              divisions: 20,
+              valueLabel: '${date.scale.toStringAsFixed(2)}×',
+              onChanged: controller.setDateBackScale,
+            ),
+            const SizedBox(height: GlSpace.xs),
+            GlSliderRow(
+              label: l10n.dateBackIntensityLabel,
+              value: date.intensity,
+              min: 0.0,
+              max: 6.0,
+              divisions: 24,
+              valueLabel: '${date.intensity.toStringAsFixed(1)} EV',
+              onChanged: controller.setDateBackIntensity,
+            ),
+            const SizedBox(height: GlSpace.md),
+            GlField(
+              label: l10n.dateBackCustomLabel,
+              child: GlTextField(
+                controller: _customController,
+                focusNode: _customFocus,
+                hint: l10n.dateBackCustomHint,
+                semanticLabel: l10n.dateBackCustomLabel,
+                maxLength: 40,
+                onChanged: controller.setDateBackCustomText,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FilmCraftSection extends StatefulWidget {
+  const _FilmCraftSection({
+    required this.controller,
+    required this.padding,
+    required this.showHeader,
+  });
+
+  final GearLabController controller;
+  final EdgeInsets padding;
+  final bool showHeader;
+
+  @override
+  State<_FilmCraftSection> createState() => _FilmCraftSectionState();
+}
+
+class _FilmCraftSectionState extends State<_FilmCraftSection> {
+  final TextEditingController _edgeTextController = TextEditingController();
+  final FocusNode _edgeTextFocus = FocusNode();
+  String? _lastPhotoPath;
+
+  @override
+  void dispose() {
+    _edgeTextController.dispose();
+    _edgeTextFocus.dispose();
+    super.dispose();
+  }
+
+  void _scheduleSyncEdgeText(String external, String? photoPath) {
+    final bool switchedPhoto = photoPath != _lastPhotoPath;
+    _lastPhotoPath = photoPath;
+    if ((!switchedPhoto && _edgeTextFocus.hasFocus) ||
+        _edgeTextController.text == external) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _edgeTextController.text == external) return;
+      if (switchedPhoto && _edgeTextFocus.hasFocus) _edgeTextFocus.unfocus();
+      _edgeTextController.value = TextEditingValue(
+        text: external,
+        selection: TextSelection.collapsed(offset: external.length),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GearLabController controller = widget.controller;
+    final FilmEdgeSettings film = controller.currentStyle.watermark.filmEdge;
+    _scheduleSyncEdgeText(film.customEdgeText, controller.selectedPhoto?.path);
+
+    return GlSection(
+      title: l10n.filmSectionCraft,
+      padding: widget.padding,
+      showHeader: widget.showHeader,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          GlSliderRow(
+            label: l10n.filmEdgeFogLabel,
+            value: film.edgeFog,
+            min: 0.0,
+            max: 2.0,
+            divisions: 40,
+            valueLabel: film.edgeFog.toStringAsFixed(2),
+            onChanged: controller.setFilmEdgeFog,
+          ),
+          const SizedBox(height: GlSpace.xs),
+          GlSliderRow(
+            label: l10n.filmLightLeakLabel,
+            value: film.lightLeak,
+            min: 0.0,
+            max: 2.0,
+            divisions: 40,
+            valueLabel: film.lightLeak.toStringAsFixed(2),
+            onChanged: controller.setFilmLightLeak,
+          ),
+          const SizedBox(height: GlSpace.md),
+          GlField(
+            label: l10n.filmBodyAndRollLabel,
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: GlButton(
+                    label: l10n.filmSwapCamera,
+                    icon: Icons.camera_alt_outlined,
+                    onPressed: controller.randomizeFilmCameraSeed,
+                  ),
+                ),
+                const SizedBox(width: GlSpace.sm),
+                Expanded(
+                  child: GlButton(
+                    label: l10n.filmAdvanceFrame,
+                    icon: Icons.skip_next_outlined,
+                    onPressed: controller.advanceFilmFrameSeed,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: GlSpace.md),
+          GlField(
+            label: l10n.filmCustomEdgeLabel,
+            child: GlTextField(
+              controller: _edgeTextController,
+              focusNode: _edgeTextFocus,
+              hint: l10n.filmCustomEdgeHint,
+              semanticLabel: l10n.filmCustomEdgeLabel,
+              maxLength: 48,
+              onChanged: controller.setFilmCustomEdgeText,
+            ),
+          ),
         ],
       ),
     );

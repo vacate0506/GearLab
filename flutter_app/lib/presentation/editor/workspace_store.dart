@@ -290,6 +290,34 @@ class WorkspaceStore {
         'textScale': wm.textScale,
         'bold': wm.bold,
         'italic': wm.italic,
+        'filmEdge': <String, dynamic>{
+          'stock': wm.filmEdge.stock.name,
+          'format': wm.filmEdge.format.name,
+          'viewMode': wm.filmEdge.viewMode.name,
+          'sprocketBg': wm.filmEdge.sprocketBg.name,
+          'frameNumber': wm.filmEdge.frameNumber,
+          'edgeFog': wm.filmEdge.edgeFog,
+          'lightLeak': wm.filmEdge.lightLeak,
+          'cameraSeed': wm.filmEdge.cameraSeed,
+          'frameSeed': wm.filmEdge.frameSeed,
+          'customEdgeText': wm.filmEdge.customEdgeText,
+          if (wm.filmEdge.hasCustomCropAlign)
+            'cropAlign': <double>[
+              wm.filmEdge.cropAlign.dx,
+              wm.filmEdge.cropAlign.dy,
+            ],
+        },
+        'dateBack': <String, dynamic>{
+          'enabled': wm.dateBack.enabled,
+          'style': wm.dateBack.style.name,
+          'dateOrder': wm.dateBack.dateOrder.name,
+          'position': wm.dateBack.position.name,
+          'corner': wm.dateBack.corner.name,
+          'showShootingData': wm.dateBack.showShootingData,
+          'scale': wm.dateBack.scale,
+          'intensity': wm.dateBack.intensity,
+          'customText': wm.dateBack.customText,
+        },
       },
       'collage': <String, dynamic>{
         'template': style.collage.template.name,
@@ -330,6 +358,9 @@ class WorkspaceStore {
     }
     return fallback;
   }
+
+  static int _intOf(Object? raw, int fallback) =>
+      raw is num ? raw.toInt() : fallback;
 
   static double _doubleOf(Object? raw, double fallback) =>
       raw is num ? raw.toDouble() : fallback;
@@ -399,6 +430,78 @@ class WorkspaceStore {
             for (final WatermarkField f in WatermarkField.values)
               if (f.name == item) f,
         };
+      }
+      final dynamic rawFilm = rawWm['filmEdge'];
+      if (rawFilm is Map) {
+        wm.filmEdge
+          ..stock = _enumOf(rawFilm['stock'], FilmStockId.values, wm.filmEdge.stock)
+          ..format = _enumOf(rawFilm['format'], FilmFormat.values, wm.filmEdge.format)
+          ..viewMode = _enumOf(
+            rawFilm['viewMode'],
+            FilmViewMode.values,
+            wm.filmEdge.viewMode,
+          )
+          ..sprocketBg = _enumOf(
+            rawFilm['sprocketBg'],
+            FilmSprocketBg.values,
+            wm.filmEdge.sprocketBg,
+          )
+          ..frameNumber = _intOf(rawFilm['frameNumber'], wm.filmEdge.frameNumber)
+          ..edgeFog = _doubleOf(rawFilm['edgeFog'], wm.filmEdge.edgeFog)
+          ..lightLeak = _doubleOf(rawFilm['lightLeak'], wm.filmEdge.lightLeak)
+          ..cameraSeed = _intOf(rawFilm['cameraSeed'], wm.filmEdge.cameraSeed)
+          ..frameSeed = _intOf(rawFilm['frameSeed'], wm.filmEdge.frameSeed)
+          ..customEdgeText = _strOf(
+            rawFilm['customEdgeText'],
+            wm.filmEdge.customEdgeText,
+          );
+        final dynamic rawCrop = rawFilm['cropAlign'];
+        if (rawCrop is List &&
+            rawCrop.length >= 2 &&
+            rawCrop[0] is num &&
+            rawCrop[1] is num) {
+          wm.filmEdge.cropAlign = Offset(
+            (rawCrop[0] as num).toDouble(),
+            (rawCrop[1] as num).toDouble(),
+          );
+        }
+      }
+      final dynamic rawDate = rawWm['dateBack'];
+      if (rawDate is Map) {
+        final bool legacyDataStyle = rawDate['style'] == 'data';
+        wm.dateBack
+          ..enabled = _boolOf(rawDate['enabled'], wm.dateBack.enabled)
+          ..style = legacyDataStyle
+              ? DateBackStyle.lcd
+              : _enumOf(
+                  rawDate['style'],
+                  DateBackStyle.values,
+                  wm.dateBack.style,
+                )
+          ..dateOrder = _enumOf(
+            rawDate['dateOrder'],
+            DateBackOrder.values,
+            wm.dateBack.dateOrder,
+          )
+          ..position = _enumOf(
+            rawDate['position'],
+            DateBackPosition.values,
+            wm.dateBack.position,
+          )
+          ..corner = _enumOf(
+            rawDate['corner'],
+            DateBackCorner.values,
+            wm.dateBack.corner,
+          )
+          ..showShootingData = legacyDataStyle
+              ? true
+              : _boolOf(
+                  rawDate['showShootingData'],
+                  wm.dateBack.showShootingData,
+                )
+          ..scale = _doubleOf(rawDate['scale'], wm.dateBack.scale)
+          ..intensity = _doubleOf(rawDate['intensity'], wm.dateBack.intensity)
+          ..customText = _strOf(rawDate['customText'], wm.dateBack.customText);
       }
     }
 

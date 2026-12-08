@@ -979,4 +979,172 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importCancelled => '已取消导入';
+
+  @override
+  String get watermarkLayoutFilm => '胶卷';
+
+  @override
+  String get filmSectionEdge => '胶卷片边';
+
+  @override
+  String get filmSectionDateBack => '日期后背';
+
+  @override
+  String get filmSectionCraft => '暗房质感';
+
+  @override
+  String get filmTabEdge => '片边';
+
+  @override
+  String get filmTabDateBack => '日期';
+
+  @override
+  String get filmTabCraft => '质感';
+
+  @override
+  String get filmStockLabel => '选择胶卷';
+
+  @override
+  String get filmFormatLabel => '画幅';
+
+  @override
+  String get filmFormat135 => '135';
+
+  @override
+  String get filmFormat135Half => '半格';
+
+  @override
+  String get filmFormat135Xpan => 'XPan';
+
+  @override
+  String get filmFormat120 => '120';
+
+  @override
+  String get filmViewLabel => '视图';
+
+  @override
+  String get filmViewStrip => '片条';
+
+  @override
+  String get filmViewFrame => '片窗';
+
+  @override
+  String get filmSprocketBgLabel => '齿孔底色';
+
+  @override
+  String get filmSprocketWhite => '白底';
+
+  @override
+  String get filmSprocketBlack => '黑底';
+
+  @override
+  String get filmFrameNumberLabel => '帧号';
+
+  @override
+  String get filmFrameAuto => '自动';
+
+  @override
+  String get dateBackEnable => '开启日期后背';
+
+  @override
+  String get dateBackStyleLabel => '字体样式';
+
+  @override
+  String get dateBackStyleLcd => 'LCD';
+
+  @override
+  String get dateBackStyleDot => '点阵';
+
+  @override
+  String get dateBackShootingData => '拍摄数据';
+
+  @override
+  String get dateBackShootingDataHint => '固定印在左侧片间，片间日期自动移至右侧';
+
+  @override
+  String get dateBackOrderLabel => '日期顺序';
+
+  @override
+  String get dateBackOrderYmd => '年月日';
+
+  @override
+  String get dateBackOrderMdy => '月日年';
+
+  @override
+  String get dateBackPositionLabel => '印字位置';
+
+  @override
+  String get dateBackScaleLabel => '字号大小';
+
+  @override
+  String get dateBackIntensityLabel => '溢光亮度';
+
+  @override
+  String get dateBackCustomLabel => '自定义印字';
+
+  @override
+  String get dateBackCustomHint => '留空默认读取 EXIF';
+
+  @override
+  String get filmEdgeFogLabel => '边缘灰雾';
+
+  @override
+  String get filmLightLeakLabel => '片轴漏光';
+
+  @override
+  String get filmBodyAndRollLabel => '机身与过片';
+
+  @override
+  String get filmSwapCamera => '换一台机身';
+
+  @override
+  String get filmAdvanceFrame => '再过一格';
+
+  @override
+  String get filmCustomEdgeLabel => '自定义片边字';
+
+  @override
+  String get filmCustomEdgeHint => '留空使用预设原厂字样';
+
+  @override
+  String get filmCropHint => '可在片窗内拖拽取景，双击居中';
+
+  @override
+  String get filmCropReset => '居中复位';
+
+  @override
+  String get filmCategorySlide => '正片';
+
+  @override
+  String get filmCategoryNegative => '负片';
+
+  @override
+  String get filmCategoryBw => '黑白';
+
+  @override
+  String get filmCategoryAll => '全部';
+
+  @override
+  String get filmPickStockTitle => '选择胶卷';
+
+  @override
+  String get filmFrameDecrement => '上一帧';
+
+  @override
+  String get filmFrameIncrement => '下一帧';
+
+  @override
+  String get dateBackPlacementInFrameTL => '画面内 · 左上';
+
+  @override
+  String get dateBackPlacementInFrameTR => '画面内 · 右上';
+
+  @override
+  String get dateBackPlacementInFrameBL => '画面内 · 左下';
+
+  @override
+  String get dateBackPlacementInFrameBR => '画面内 · 右下';
+
+  @override
+  String get dateBackPlacementInterFrame => '片间';
 }

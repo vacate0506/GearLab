@@ -299,6 +299,13 @@ class _AndroidBottomSheet extends StatelessWidget {
           _ => l10n.sectionScreen,
         };
       case ComposeMode.watermark:
+        if (controller.currentStyle.watermark.layout == WatermarkLayout.film) {
+          return switch (sheetIndex) {
+            0 => l10n.filmSectionEdge,
+            1 => l10n.filmSectionDateBack,
+            _ => l10n.filmSectionCraft,
+          };
+        }
         return switch (sheetIndex) {
           0 => l10n.watermarkSectionText,
           1 => l10n.watermarkSectionBackdrop,
@@ -1005,11 +1012,18 @@ class _AndroidDock extends StatelessWidget {
               (index: 2, icon: Icons.aspect_ratio, label: l10n.tabLayout, badge: null),
               (index: 3, icon: Icons.palette_outlined, label: l10n.tabBackground, badge: null),
             ],
-            ComposeMode.watermark => <({int index, IconData icon, String label, String? badge})>[
-              (index: 0, icon: Icons.text_fields, label: l10n.watermarkTabText, badge: null),
-              (index: 1, icon: Icons.blur_on, label: l10n.watermarkTabBackdrop, badge: null),
-              (index: 2, icon: Icons.crop_free, label: l10n.watermarkTabFrame, badge: null),
-            ],
+            ComposeMode.watermark =>
+              controller.currentStyle.watermark.layout == WatermarkLayout.film
+                  ? <({int index, IconData icon, String label, String? badge})>[
+                      (index: 0, icon: Icons.camera_roll_outlined, label: l10n.filmTabEdge, badge: null),
+                      (index: 1, icon: Icons.schedule_outlined, label: l10n.filmTabDateBack, badge: null),
+                      (index: 2, icon: Icons.flare_outlined, label: l10n.filmTabCraft, badge: null),
+                    ]
+                  : <({int index, IconData icon, String label, String? badge})>[
+                      (index: 0, icon: Icons.text_fields, label: l10n.watermarkTabText, badge: null),
+                      (index: 1, icon: Icons.blur_on, label: l10n.watermarkTabBackdrop, badge: null),
+                      (index: 2, icon: Icons.crop_free, label: l10n.watermarkTabFrame, badge: null),
+                    ],
             ComposeMode.collage => <({int index, IconData icon, String label, String? badge})>[
               (index: 0, icon: Icons.grid_view_outlined, label: l10n.collageTabTemplate, badge: null),
               (index: 1, icon: Icons.space_dashboard_outlined, label: l10n.collageTabLayout, badge: null),

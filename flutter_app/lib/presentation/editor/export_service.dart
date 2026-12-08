@@ -12,16 +12,18 @@ import '../../domain/canvas_utils.dart';
 import '../../domain/catalog.dart';
 import '../../domain/collage_renderer.dart';
 import '../../domain/export_naming.dart';
+import '../../domain/film_edge_renderer.dart';
 import '../../domain/models.dart';
 import '../../domain/poster_renderer.dart';
 import '../../domain/watermark_renderer.dart';
 import '../../platform/app_platform.dart';
 
 class ExportJob {
-  ExportJob(this.photo, this.style);
+  ExportJob(this.photo, this.style, {this.frameIndex = 0});
 
   final PhotoItem photo;
   final StyleSettings style;
+  final int frameIndex;
 }
 
 Future<({ui.Image image, int sourceWidth, int sourceHeight})>
@@ -33,9 +35,14 @@ _decodeBufferWithInfo(ui.ImmutableBuffer buffer, {int maxWidth = 1600}) async {
     try {
       final int sourceWidth = descriptor.width;
       final int sourceHeight = descriptor.height;
-      final int? targetWidth = sourceWidth > maxWidth ? maxWidth : null;
+      final bool isLandscape = sourceWidth >= sourceHeight;
+      final int? targetWidth =
+          isLandscape && sourceWidth > maxWidth ? maxWidth : null;
+      final int? targetHeight =
+          !isLandscape && sourceHeight > maxWidth ? maxWidth : null;
       final ui.Codec codec = await descriptor.instantiateCodec(
         targetWidth: targetWidth,
+        targetHeight: targetHeight,
       );
       try {
         final ui.FrameInfo frame = await codec.getNextFrame();
@@ -373,7 +380,34 @@ class ExportService {
       if (isCancelled()) throw const _ExportCancelledException();
       final double sourceAspect =
           source.image.width / math.max(1, source.image.height);
-      if (job.style.mode == ComposeMode.watermark) {
+      if (job.style.mode == ComposeMode.watermark &&
+          job.style.watermark.layout == WatermarkLayout.film) {
+        final WatermarkSettings wm = job.style.watermark;
+        final FilmEdgePlan probe = FilmEdgePlan.compute(
+          outputWidth: requestedWidth.toDouble(),
+          photoAspect: sourceAspect,
+          settings: wm.filmEdge,
+        );
+        final double longest = math.max(probe.canvasWidth, probe.canvasHeight);
+        final double safeWidth = longest > maxEdge
+            ? (requestedWidth * (maxEdge / longest)).roundToDouble()
+            : requestedWidth.toDouble();
+        final FilmEdgePlan plan = FilmEdgePlan.compute(
+          outputWidth: safeWidth,
+          photoAspect: sourceAspect,
+          settings: wm.filmEdge,
+        );
+        rendered = await renderFilmEdge(
+          plan: plan,
+          film: wm.filmEdge,
+          dateBack: wm.dateBack,
+          exif: job.photo.exif,
+          photo: source.image,
+          frameIndex: job.frameIndex,
+          use35mmFocal: wm.use35mmFocal,
+        ).timeout(_renderTimeout);
+        modelPart = FilmStockCatalog.of(wm.filmEdge.stock).displayName;
+      } else if (job.style.mode == ComposeMode.watermark) {
         final List<String> lines = resolveWatermarkTextLines(
           settings: job.style.watermark,
           exif: job.photo.exif,

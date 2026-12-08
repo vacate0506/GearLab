@@ -11,6 +11,7 @@ import '../../design/theme.dart';
 import '../../design/tokens.dart';
 import '../../domain/catalog.dart';
 import '../../domain/collage_renderer.dart';
+import '../../domain/film_edge_renderer.dart';
 import '../../domain/models.dart';
 import '../../domain/poster_renderer.dart';
 import '../../domain/watermark_renderer.dart';

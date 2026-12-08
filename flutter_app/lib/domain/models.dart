@@ -78,7 +78,203 @@ enum CollageAspect { auto, r3x4, r4x5, r1x1, r9x16, r16x9 }
 
 enum WatermarkBgStyle { blur, solid }
 
-enum WatermarkLayout { centered, splitBar }
+enum WatermarkLayout { centered, splitBar, film }
+
+enum FilmStockId {
+  // Slide / Reversal (正片)
+  provia100f,
+  velvia100,
+  ektachrome100,
+  kodachrome64,
+  // Color Negative & Cinema (负片)
+  cinestill800t,
+  fujiC200,
+  pro400h,
+  fujiXtra400,
+  ektar100,
+  gold200,
+  portra160,
+  portra400,
+  portra800,
+  portra800Push1,
+  portra800Push2,
+  ultramax400,
+  verita200d,
+  vision3_200t,
+  vision3_250d,
+  vision3_500t,
+  vision3_50d,
+  // Black & White (黑白)
+  acros100,
+  hp5Plus,
+  tmax100,
+  trix400,
+}
+
+enum FilmFormat { f135, f135Half, f135Xpan, f120 }
+
+extension FilmFormatInfo on FilmFormat {
+  bool get is135 => this != FilmFormat.f120;
+
+  /// Physical maximum frame number printed on the film rebate:
+  /// 36 exposures for 135 rolls (ISO 1007), 16 exposures for 120 rolls (ISO 732).
+  int get maxFrameNumber => is135 ? 36 : 16;
+
+  /// Fixed target crop aspect ratio for half-frame (3:4) and XPan (65:24),
+  /// or `null` when preserving the original photo aspect ratio.
+  double? get forcedCropAspect => switch (this) {
+    FilmFormat.f135Half => 18.0 / 24.0,
+    FilmFormat.f135Xpan => 65.0 / 24.0,
+    FilmFormat.f135 || FilmFormat.f120 => null,
+  };
+}
+
+enum FilmViewMode { strip, frame }
+
+enum FilmSprocketBg { white, black }
+
+enum DateBackStyle { lcd, dotMatrix }
+
+enum DateBackOrder { ymd, mdy }
+
+enum DateBackPosition { inFrame, interFrame }
+
+enum DateBackCorner { topLeft, topRight, bottomLeft, bottomRight }
+
+class FilmEdgeSettings {
+  FilmEdgeSettings({
+    this.stock = FilmStockId.portra400,
+    this.format = FilmFormat.f135,
+    this.viewMode = FilmViewMode.strip,
+    this.sprocketBg = FilmSprocketBg.white,
+    this.frameNumber = 0,
+    this.edgeFog = 0.35,
+    this.lightLeak = 0.0,
+    this.cameraSeed = 104729,
+    this.frameSeed = 1,
+    this.customEdgeText = '',
+    this.cropAlign = Offset.zero,
+  });
+
+  FilmStockId stock;
+  FilmFormat format;
+  FilmViewMode viewMode;
+  FilmSprocketBg sprocketBg;
+
+  /// `0` = automatic sequential numbering from batch index (`1, 2, 3...`),
+  /// `1..99` = manual frame number.
+  int frameNumber;
+
+  /// Edge fog density (`0.0..2.0`).
+  double edgeFog;
+
+  /// Spool light leak intensity (`0.0..2.0`).
+  double lightLeak;
+
+  /// Deterministic camera body seed (gate radius & micro-tolerances).
+  int cameraSeed;
+
+  /// Deterministic per-frame seed (sprocket phase, fog & leak variations).
+  int frameSeed;
+
+  /// Optional custom rebate text overriding the preset stock markings.
+  String customEdgeText;
+
+  /// Normalized crop focus offset in `[-1.0, 1.0]` used by Half-frame & XPan.
+  Offset cropAlign;
+
+  bool get hasCustomCropAlign =>
+      cropAlign.dx.abs() > 0.001 || cropAlign.dy.abs() > 0.001;
+
+  FilmEdgeSettings clone() => FilmEdgeSettings()..copyFrom(this);
+
+  void copyFrom(FilmEdgeSettings other) {
+    stock = other.stock;
+    format = other.format;
+    viewMode = other.viewMode;
+    sprocketBg = other.sprocketBg;
+    frameNumber = other.frameNumber;
+    edgeFog = other.edgeFog;
+    lightLeak = other.lightLeak;
+    cameraSeed = other.cameraSeed;
+    frameSeed = other.frameSeed;
+    customEdgeText = other.customEdgeText;
+    cropAlign = other.cropAlign;
+  }
+
+  void clamp() {
+    frameNumber = frameNumber.clamp(0, format.maxFrameNumber);
+    edgeFog = edgeFog.isFinite ? edgeFog.clamp(0.0, 2.0).toDouble() : 0.35;
+    lightLeak = lightLeak.isFinite ? lightLeak.clamp(0.0, 2.0).toDouble() : 0.0;
+    if (customEdgeText.length > 48) {
+      customEdgeText = customEdgeText.substring(0, 48);
+    }
+    final double dx = cropAlign.dx.isFinite
+        ? cropAlign.dx.clamp(-1.0, 1.0).toDouble()
+        : 0.0;
+    final double dy = cropAlign.dy.isFinite
+        ? cropAlign.dy.clamp(-1.0, 1.0).toDouble()
+        : 0.0;
+    cropAlign = (dx.abs() <= 0.001 && dy.abs() <= 0.001)
+        ? Offset.zero
+        : Offset(dx, dy);
+  }
+}
+
+class DateBackSettings {
+  DateBackSettings({
+    this.enabled = false,
+    this.style = DateBackStyle.lcd,
+    this.dateOrder = DateBackOrder.ymd,
+    this.position = DateBackPosition.inFrame,
+    this.corner = DateBackCorner.bottomRight,
+    this.showShootingData = false,
+    this.scale = 1.0,
+    this.intensity = 3.5,
+    this.customText = '',
+  });
+
+  bool enabled;
+  DateBackStyle style;
+  DateBackOrder dateOrder;
+  DateBackPosition position;
+  DateBackCorner corner;
+
+  /// Whether to imprint EXIF exposure data (`1/200 F8 50mm`) in the left
+  /// inter-frame gap alongside the date stamp.
+  bool showShootingData;
+
+  /// Relative glyph scale (`0.60..1.60`).
+  double scale;
+
+  /// Optical halation / LED bloom intensity in EV (`0.0..6.0`).
+  double intensity;
+
+  /// Optional custom override text; empty falls back to EXIF date.
+  String customText;
+
+  DateBackSettings clone() => DateBackSettings()..copyFrom(this);
+
+  void copyFrom(DateBackSettings other) {
+    enabled = other.enabled;
+    style = other.style;
+    dateOrder = other.dateOrder;
+    position = other.position;
+    corner = other.corner;
+    showShootingData = other.showShootingData;
+    scale = other.scale;
+    intensity = other.intensity;
+    customText = other.customText;
+  }
+
+  void clamp() {
+    scale = scale.isFinite ? scale.clamp(0.60, 1.60).toDouble() : 1.0;
+    intensity = intensity.isFinite ? intensity.clamp(0.0, 6.0).toDouble() : 3.5;
+    if (customText.length > 40) {
+      customText = customText.substring(0, 40);
+    }
+  }
+}
 
 enum WatermarkFont { system, sans, serif, mono }
 
@@ -156,10 +352,14 @@ class WatermarkSettings {
     this.textScale = 1.0,
     this.bold = true,
     this.italic = false,
+    FilmEdgeSettings? filmEdge,
+    DateBackSettings? dateBack,
   }) : fieldOrder = _normalizeFieldOrder(fieldOrder),
        enabledFields = enabledFields == null
            ? <WatermarkField>{WatermarkField.model, WatermarkField.params}
-           : Set<WatermarkField>.from(enabledFields);
+           : Set<WatermarkField>.from(enabledFields),
+       filmEdge = filmEdge ?? FilmEdgeSettings(),
+       dateBack = dateBack ?? DateBackSettings();
 
   static const List<WatermarkField> defaultFieldOrder = <WatermarkField>[
     WatermarkField.model,
@@ -203,6 +403,8 @@ class WatermarkSettings {
   double textScale;
   bool bold;
   bool italic;
+  FilmEdgeSettings filmEdge;
+  DateBackSettings dateBack;
 
   WatermarkSettings clone() => WatermarkSettings()..copyFrom(this);
 
@@ -226,6 +428,8 @@ class WatermarkSettings {
     textScale = other.textScale;
     bold = other.bold;
     italic = other.italic;
+    filmEdge.copyFrom(other.filmEdge);
+    dateBack.copyFrom(other.dateBack);
   }
 
   void clamp() {
@@ -238,6 +442,8 @@ class WatermarkSettings {
     if (customText.length > 120) {
       customText = customText.substring(0, 120);
     }
+    filmEdge.clamp();
+    dateBack.clamp();
   }
 }
 

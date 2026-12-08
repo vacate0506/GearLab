@@ -999,4 +999,173 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importCancelled => 'Import cancelled';
+
+  @override
+  String get watermarkLayoutFilm => 'Film';
+
+  @override
+  String get filmSectionEdge => 'Film edge';
+
+  @override
+  String get filmSectionDateBack => 'Date back';
+
+  @override
+  String get filmSectionCraft => 'Darkroom craft';
+
+  @override
+  String get filmTabEdge => 'Film';
+
+  @override
+  String get filmTabDateBack => 'Date';
+
+  @override
+  String get filmTabCraft => 'Craft';
+
+  @override
+  String get filmStockLabel => 'Select film';
+
+  @override
+  String get filmFormatLabel => 'Format';
+
+  @override
+  String get filmFormat135 => '135';
+
+  @override
+  String get filmFormat135Half => 'Half';
+
+  @override
+  String get filmFormat135Xpan => 'XPan';
+
+  @override
+  String get filmFormat120 => '120';
+
+  @override
+  String get filmViewLabel => 'View';
+
+  @override
+  String get filmViewStrip => 'Strip';
+
+  @override
+  String get filmViewFrame => 'Frame';
+
+  @override
+  String get filmSprocketBgLabel => 'Sprocket fill';
+
+  @override
+  String get filmSprocketWhite => 'Light';
+
+  @override
+  String get filmSprocketBlack => 'Dark';
+
+  @override
+  String get filmFrameNumberLabel => 'Frame #';
+
+  @override
+  String get filmFrameAuto => 'Auto';
+
+  @override
+  String get dateBackEnable => 'Enable date back';
+
+  @override
+  String get dateBackStyleLabel => 'Style';
+
+  @override
+  String get dateBackStyleLcd => 'LCD';
+
+  @override
+  String get dateBackStyleDot => 'LED Dot';
+
+  @override
+  String get dateBackShootingData => 'Shooting data';
+
+  @override
+  String get dateBackShootingDataHint =>
+      'Printed on left gap; inter-frame date shifts right';
+
+  @override
+  String get dateBackOrderLabel => 'Date order';
+
+  @override
+  String get dateBackOrderYmd => 'Y M D';
+
+  @override
+  String get dateBackOrderMdy => 'M D Y';
+
+  @override
+  String get dateBackPositionLabel => 'Position';
+
+  @override
+  String get dateBackScaleLabel => 'Size';
+
+  @override
+  String get dateBackIntensityLabel => 'Glow';
+
+  @override
+  String get dateBackCustomLabel => 'Custom stamp';
+
+  @override
+  String get dateBackCustomHint => 'Empty uses EXIF';
+
+  @override
+  String get filmEdgeFogLabel => 'Edge fog';
+
+  @override
+  String get filmLightLeakLabel => 'Light leak';
+
+  @override
+  String get filmBodyAndRollLabel => 'Body & advance';
+
+  @override
+  String get filmSwapCamera => 'Swap body';
+
+  @override
+  String get filmAdvanceFrame => 'Next frame';
+
+  @override
+  String get filmCustomEdgeLabel => 'Custom edge text';
+
+  @override
+  String get filmCustomEdgeHint => 'Empty uses stock marking';
+
+  @override
+  String get filmCropHint => 'Drag inside frame to pan · Double-tap to center';
+
+  @override
+  String get filmCropReset => 'Reset crop';
+
+  @override
+  String get filmCategorySlide => 'Slide';
+
+  @override
+  String get filmCategoryNegative => 'Negative';
+
+  @override
+  String get filmCategoryBw => 'B&W';
+
+  @override
+  String get filmCategoryAll => 'All';
+
+  @override
+  String get filmPickStockTitle => 'Select film stock';
+
+  @override
+  String get filmFrameDecrement => 'Previous frame';
+
+  @override
+  String get filmFrameIncrement => 'Next frame';
+
+  @override
+  String get dateBackPlacementInFrameTL => 'In-frame · TL';
+
+  @override
+  String get dateBackPlacementInFrameTR => 'In-frame · TR';
+
+  @override
+  String get dateBackPlacementInFrameBL => 'In-frame · BL';
+
+  @override
+  String get dateBackPlacementInFrameBR => 'In-frame · BR';
+
+  @override
+  String get dateBackPlacementInterFrame => 'Between frames';
 }

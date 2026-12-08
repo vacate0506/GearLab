@@ -891,6 +891,10 @@ class GearLabController extends ChangeNotifier {
     if (!syncAll) {
       _loadPhotoStylePreservingMode(photos[index]);
       _pinAndLoadCamera(currentStyle.cameraId);
+    } else {
+      // Keep per-photo film crop framing isolated when switching photos under syncAll.
+      currentStyle.watermark.filmEdge.cropAlign =
+          photos[index].style.watermark.filmEdge.cropAlign;
     }
     unawaited(_ensureStageImage(photos[index]));
     notifyListeners();
@@ -1242,6 +1246,101 @@ class GearLabController extends ChangeNotifier {
   void setWatermarkItalic(bool v) =>
       _mutateStyle((StyleSettings s) => s.watermark.italic = v);
 
+  // Film Edge & Date Back setters
+  void setFilmStock(FilmStockId v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.filmEdge.stock = v);
+  void setFilmFormat(FilmFormat v) => _mutateStyle((StyleSettings s) {
+    if (s.watermark.filmEdge.format == v) return;
+    s.watermark.filmEdge.format = v;
+    s.watermark.filmEdge.cropAlign = Offset.zero;
+  });
+  void setFilmViewMode(FilmViewMode v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.filmEdge.viewMode = v);
+  void setFilmSprocketBg(FilmSprocketBg v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.filmEdge.sprocketBg = v);
+  void setFilmFrameNumber(int v) => _mutateStyle((StyleSettings s) {
+    final FilmEdgeSettings film = s.watermark.filmEdge;
+    film.frameNumber = v;
+    if (v == 0) {
+      // Returning to Auto resets the manual roll-advance offset back to #1.
+      film.frameSeed = 1;
+    }
+  });
+  void setFilmEdgeFog(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.filmEdge.edgeFog = v);
+  void setFilmLightLeak(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.filmEdge.lightLeak = v);
+  void randomizeFilmCameraSeed() => _mutateStyle((StyleSettings s) {
+    final int next = (s.watermark.filmEdge.cameraSeed * 1664525 + 1013904223) & 0x7FFFFFFF;
+    s.watermark.filmEdge.cameraSeed = next == s.watermark.filmEdge.cameraSeed
+        ? next + 1
+        : next;
+  });
+  void advanceFilmFrameSeed() => _mutateStyle((StyleSettings s) {
+    final FilmEdgeSettings film = s.watermark.filmEdge;
+    final int maxFrame = film.format.maxFrameNumber;
+    film.frameSeed = (film.frameSeed + 1) & 0x7FFFFFFF;
+    if (film.frameNumber > 0) {
+      film.frameNumber = (film.frameNumber % maxFrame) + 1;
+    }
+  });
+  void setFilmCustomEdgeText(String v) => _mutateStyle(
+    (StyleSettings s) => s.watermark.filmEdge.customEdgeText = v,
+  );
+
+  void setFilmCropAlign(Offset align) {
+    final FilmEdgeSettings film = currentStyle.watermark.filmEdge;
+    final bool hadCustomBefore = film.hasCustomCropAlign;
+    final double dx = align.dx.isFinite
+        ? align.dx.clamp(-1.0, 1.0).toDouble()
+        : 0.0;
+    final double dy = align.dy.isFinite
+        ? align.dy.clamp(-1.0, 1.0).toDouble()
+        : 0.0;
+    final Offset next = (dx.abs() <= 0.001 && dy.abs() <= 0.001)
+        ? Offset.zero
+        : Offset(dx, dy);
+    if (film.cropAlign == next) return;
+    film.cropAlign = next;
+    final PhotoItem? photo = selectedPhoto;
+    if (photo != null) {
+      photo.style.watermark.filmEdge.cropAlign = next;
+    }
+    stageRevision.value++;
+    if (hadCustomBefore != film.hasCustomCropAlign) {
+      notifyListeners();
+    } else {
+      _scheduleSave();
+    }
+  }
+
+  void resetFilmCropAlign() => setFilmCropAlign(Offset.zero);
+
+  void setDateBackEnabled(bool v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.dateBack.enabled = v);
+  void setDateBackStyle(DateBackStyle v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.dateBack.style = v);
+  void setDateBackOrder(DateBackOrder v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.dateBack.dateOrder = v);
+  void setDateBackPlacement(
+    DateBackPosition position, {
+    DateBackCorner? corner,
+  }) => _mutateStyle((StyleSettings s) {
+    s.watermark.dateBack.position = position;
+    if (corner != null) {
+      s.watermark.dateBack.corner = corner;
+    }
+  });
+  void setDateBackShowShootingData(bool v) => _mutateStyle(
+    (StyleSettings s) => s.watermark.dateBack.showShootingData = v,
+  );
+  void setDateBackScale(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.dateBack.scale = v);
+  void setDateBackIntensity(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.dateBack.intensity = v);
+  void setDateBackCustomText(String v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.dateBack.customText = v);
+
   int? get collageMaxSlots => currentStyle.collage.template.maxSlots;
 
   /// Whether the active multi-photo collage template has a fixed slot limit
@@ -1490,13 +1589,28 @@ class GearLabController extends ChangeNotifier {
 
   void resetStyle() {
     final ComposeMode activeMode = currentStyle.mode;
+    final WatermarkLayout activeWatermarkLayout = currentStyle.watermark.layout;
     currentStyle = StyleSettings(mode: activeMode);
-    _commitStyle();
+    if (activeMode == ComposeMode.watermark) {
+      currentStyle.watermark.layout = activeWatermarkLayout;
+    }
+    currentStyle.clamp();
+    if (syncAll) {
+      _copyStyleToAll(preservePerPhotoFilmCrop: false);
+    } else {
+      _copyStyleToSelected();
+    }
+    notifyListeners();
   }
 
-  void _copyStyleToAll() {
+  void _copyStyleToAll({bool preservePerPhotoFilmCrop = true}) {
+    final PhotoItem? active = selectedPhoto;
     for (final PhotoItem photo in photos) {
+      final Offset savedCrop = photo.style.watermark.filmEdge.cropAlign;
       photo.style.copyFrom(currentStyle);
+      if (preservePerPhotoFilmCrop && !identical(photo, active)) {
+        photo.style.watermark.filmEdge.cropAlign = savedCrop;
+      }
     }
   }
 
@@ -1612,11 +1726,15 @@ class GearLabController extends ChangeNotifier {
       if (options.scope == ExportScope.current) {
         final PhotoItem? photo = selectedPhoto;
         if (photo != null) {
-          jobs.add(ExportJob(photo, currentStyle.clone()));
+          jobs.add(
+            ExportJob(photo, currentStyle.clone(), frameIndex: selectedIndex),
+          );
         }
       } else {
-        for (final PhotoItem photo in photos) {
-          jobs.add(ExportJob(photo, photo.style.clone()));
+        for (int i = 0; i < photos.length; i++) {
+          jobs.add(
+            ExportJob(photos[i], photos[i].style.clone(), frameIndex: i),
+          );
         }
       }
 

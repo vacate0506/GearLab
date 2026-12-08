@@ -1927,6 +1927,342 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已取消导入'**
   String get importCancelled;
+
+  /// No description provided for @watermarkLayoutFilm.
+  ///
+  /// In zh, this message translates to:
+  /// **'胶卷'**
+  String get watermarkLayoutFilm;
+
+  /// No description provided for @filmSectionEdge.
+  ///
+  /// In zh, this message translates to:
+  /// **'胶卷片边'**
+  String get filmSectionEdge;
+
+  /// No description provided for @filmSectionDateBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期后背'**
+  String get filmSectionDateBack;
+
+  /// No description provided for @filmSectionCraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'暗房质感'**
+  String get filmSectionCraft;
+
+  /// No description provided for @filmTabEdge.
+  ///
+  /// In zh, this message translates to:
+  /// **'片边'**
+  String get filmTabEdge;
+
+  /// No description provided for @filmTabDateBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期'**
+  String get filmTabDateBack;
+
+  /// No description provided for @filmTabCraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'质感'**
+  String get filmTabCraft;
+
+  /// No description provided for @filmStockLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择胶卷'**
+  String get filmStockLabel;
+
+  /// No description provided for @filmFormatLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'画幅'**
+  String get filmFormatLabel;
+
+  /// No description provided for @filmFormat135.
+  ///
+  /// In zh, this message translates to:
+  /// **'135'**
+  String get filmFormat135;
+
+  /// No description provided for @filmFormat135Half.
+  ///
+  /// In zh, this message translates to:
+  /// **'半格'**
+  String get filmFormat135Half;
+
+  /// No description provided for @filmFormat135Xpan.
+  ///
+  /// In zh, this message translates to:
+  /// **'XPan'**
+  String get filmFormat135Xpan;
+
+  /// No description provided for @filmFormat120.
+  ///
+  /// In zh, this message translates to:
+  /// **'120'**
+  String get filmFormat120;
+
+  /// No description provided for @filmViewLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'视图'**
+  String get filmViewLabel;
+
+  /// No description provided for @filmViewStrip.
+  ///
+  /// In zh, this message translates to:
+  /// **'片条'**
+  String get filmViewStrip;
+
+  /// No description provided for @filmViewFrame.
+  ///
+  /// In zh, this message translates to:
+  /// **'片窗'**
+  String get filmViewFrame;
+
+  /// No description provided for @filmSprocketBgLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'齿孔底色'**
+  String get filmSprocketBgLabel;
+
+  /// No description provided for @filmSprocketWhite.
+  ///
+  /// In zh, this message translates to:
+  /// **'白底'**
+  String get filmSprocketWhite;
+
+  /// No description provided for @filmSprocketBlack.
+  ///
+  /// In zh, this message translates to:
+  /// **'黑底'**
+  String get filmSprocketBlack;
+
+  /// No description provided for @filmFrameNumberLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'帧号'**
+  String get filmFrameNumberLabel;
+
+  /// No description provided for @filmFrameAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get filmFrameAuto;
+
+  /// No description provided for @dateBackEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启日期后背'**
+  String get dateBackEnable;
+
+  /// No description provided for @dateBackStyleLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体样式'**
+  String get dateBackStyleLabel;
+
+  /// No description provided for @dateBackStyleLcd.
+  ///
+  /// In zh, this message translates to:
+  /// **'LCD'**
+  String get dateBackStyleLcd;
+
+  /// No description provided for @dateBackStyleDot.
+  ///
+  /// In zh, this message translates to:
+  /// **'点阵'**
+  String get dateBackStyleDot;
+
+  /// No description provided for @dateBackShootingData.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍摄数据'**
+  String get dateBackShootingData;
+
+  /// No description provided for @dateBackShootingDataHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定印在左侧片间，片间日期自动移至右侧'**
+  String get dateBackShootingDataHint;
+
+  /// No description provided for @dateBackOrderLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期顺序'**
+  String get dateBackOrderLabel;
+
+  /// No description provided for @dateBackOrderYmd.
+  ///
+  /// In zh, this message translates to:
+  /// **'年月日'**
+  String get dateBackOrderYmd;
+
+  /// No description provided for @dateBackOrderMdy.
+  ///
+  /// In zh, this message translates to:
+  /// **'月日年'**
+  String get dateBackOrderMdy;
+
+  /// No description provided for @dateBackPositionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'印字位置'**
+  String get dateBackPositionLabel;
+
+  /// No description provided for @dateBackScaleLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'字号大小'**
+  String get dateBackScaleLabel;
+
+  /// No description provided for @dateBackIntensityLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'溢光亮度'**
+  String get dateBackIntensityLabel;
+
+  /// No description provided for @dateBackCustomLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义印字'**
+  String get dateBackCustomLabel;
+
+  /// No description provided for @dateBackCustomHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空默认读取 EXIF'**
+  String get dateBackCustomHint;
+
+  /// No description provided for @filmEdgeFogLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'边缘灰雾'**
+  String get filmEdgeFogLabel;
+
+  /// No description provided for @filmLightLeakLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'片轴漏光'**
+  String get filmLightLeakLabel;
+
+  /// No description provided for @filmBodyAndRollLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'机身与过片'**
+  String get filmBodyAndRollLabel;
+
+  /// No description provided for @filmSwapCamera.
+  ///
+  /// In zh, this message translates to:
+  /// **'换一台机身'**
+  String get filmSwapCamera;
+
+  /// No description provided for @filmAdvanceFrame.
+  ///
+  /// In zh, this message translates to:
+  /// **'再过一格'**
+  String get filmAdvanceFrame;
+
+  /// No description provided for @filmCustomEdgeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义片边字'**
+  String get filmCustomEdgeLabel;
+
+  /// No description provided for @filmCustomEdgeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空使用预设原厂字样'**
+  String get filmCustomEdgeHint;
+
+  /// No description provided for @filmCropHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可在片窗内拖拽取景，双击居中'**
+  String get filmCropHint;
+
+  /// No description provided for @filmCropReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'居中复位'**
+  String get filmCropReset;
+
+  /// No description provided for @filmCategorySlide.
+  ///
+  /// In zh, this message translates to:
+  /// **'正片'**
+  String get filmCategorySlide;
+
+  /// No description provided for @filmCategoryNegative.
+  ///
+  /// In zh, this message translates to:
+  /// **'负片'**
+  String get filmCategoryNegative;
+
+  /// No description provided for @filmCategoryBw.
+  ///
+  /// In zh, this message translates to:
+  /// **'黑白'**
+  String get filmCategoryBw;
+
+  /// No description provided for @filmCategoryAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get filmCategoryAll;
+
+  /// No description provided for @filmPickStockTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择胶卷'**
+  String get filmPickStockTitle;
+
+  /// No description provided for @filmFrameDecrement.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一帧'**
+  String get filmFrameDecrement;
+
+  /// No description provided for @filmFrameIncrement.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一帧'**
+  String get filmFrameIncrement;
+
+  /// No description provided for @dateBackPlacementInFrameTL.
+  ///
+  /// In zh, this message translates to:
+  /// **'画面内 · 左上'**
+  String get dateBackPlacementInFrameTL;
+
+  /// No description provided for @dateBackPlacementInFrameTR.
+  ///
+  /// In zh, this message translates to:
+  /// **'画面内 · 右上'**
+  String get dateBackPlacementInFrameTR;
+
+  /// No description provided for @dateBackPlacementInFrameBL.
+  ///
+  /// In zh, this message translates to:
+  /// **'画面内 · 左下'**
+  String get dateBackPlacementInFrameBL;
+
+  /// No description provided for @dateBackPlacementInFrameBR.
+  ///
+  /// In zh, this message translates to:
+  /// **'画面内 · 右下'**
+  String get dateBackPlacementInFrameBR;
+
+  /// No description provided for @dateBackPlacementInterFrame.
+  ///
+  /// In zh, this message translates to:
+  /// **'片间'**
+  String get dateBackPlacementInterFrame;
 }
 
 class _AppLocalizationsDelegate

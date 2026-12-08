@@ -269,6 +269,7 @@ class _PosterStage extends StatefulWidget {
 class _PosterStageState extends State<_PosterStage> {
   bool _hover = false;
   int? _draggingCellIndex;
+  bool _draggingFilmCrop = false;
   Offset? _lastDoubleTapLocal;
 
   ui.Image? _blurredBackdrop;
@@ -399,17 +400,26 @@ class _PosterStageState extends State<_PosterStage> {
     WatermarkPlan? watermarkProbe;
     switch (mode) {
       case ComposeMode.watermark:
-        final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
-          settings: style.watermark,
-          exif: photo.exif,
-        );
-        watermarkProbe = WatermarkPlan.compute(
-          outputWidth: 1000.0,
-          photoAspect: aspect,
-          settings: style.watermark,
-          lineCount: effectiveLineCount,
-        );
-        stageAspect = watermarkProbe.aspect;
+        if (style.watermark.layout == WatermarkLayout.film) {
+          final FilmEdgePlan filmProbe = FilmEdgePlan.compute(
+            outputWidth: 1000.0,
+            photoAspect: aspect,
+            settings: style.watermark.filmEdge,
+          );
+          stageAspect = filmProbe.aspect;
+        } else {
+          final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
+            settings: style.watermark,
+            exif: photo.exif,
+          );
+          watermarkProbe = WatermarkPlan.compute(
+            outputWidth: 1000.0,
+            photoAspect: aspect,
+            settings: style.watermark,
+            lineCount: effectiveLineCount,
+          );
+          stageAspect = watermarkProbe.aspect;
+        }
       case ComposeMode.collage:
         final CollagePlan plan = CollagePlan.compute(
           outputWidth: 1000.0,
@@ -451,6 +461,19 @@ class _PosterStageState extends State<_PosterStage> {
         final double maxHeight = math.max(120, constraints.maxHeight - verticalMargin);
         final double width = math.min(maxWidth, maxHeight * stageAspect);
         final double height = width / stageAspect;
+        final bool supportsFilmCropPan =
+            mode == ComposeMode.watermark &&
+            style.watermark.layout == WatermarkLayout.film &&
+            style.watermark.filmEdge.format.forcedCropAspect != null &&
+            (aspect - style.watermark.filmEdge.format.forcedCropAspect!).abs() >
+                0.01;
+        final FilmEdgePlan? filmStagePlan = supportsFilmCropPan
+            ? FilmEdgePlan.compute(
+                outputWidth: width,
+                photoAspect: aspect,
+                settings: style.watermark.filmEdge,
+              )
+            : null;
         final CollagePlan? collageStagePlan =
             (supportsCellPan || widget.controller.activeCollageHasMotionPhoto)
             ? CollagePlan.compute(
@@ -495,6 +518,8 @@ class _PosterStageState extends State<_PosterStage> {
                   settings: style.watermark,
                   exif: photo.exif,
                   photo: photo.image,
+                  frameIndex: index,
+                  filmCropDragging: _draggingFilmCrop,
                   preblurredBackdrop: activeBlurredBackdrop,
                   fontFamily: defaultText.fontFamily,
                   fontFamilyFallback: defaultText.fontFamilyFallback,
@@ -553,7 +578,52 @@ class _PosterStageState extends State<_PosterStage> {
             },
           );
         }
-        if (supportsCellPan && interactivePlan != null) {
+        if (supportsFilmCropPan && filmStagePlan != null) {
+          void clearFilmDrag() {
+            if (_draggingFilmCrop) {
+              setState(() => _draggingFilmCrop = false);
+            }
+          }
+
+          canvasWidget = MouseRegion(
+            cursor: _draggingFilmCrop
+                ? SystemMouseCursors.grabbing
+                : SystemMouseCursors.grab,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (DragStartDetails details) {
+                if (filmStagePlan.photoRect.contains(details.localPosition) &&
+                    !_draggingFilmCrop) {
+                  setState(() => _draggingFilmCrop = true);
+                }
+              },
+              onPanUpdate: (DragUpdateDetails details) {
+                if (!_draggingFilmCrop) return;
+                final Offset next = panCropAlignment(
+                  current: style.watermark.filmEdge.cropAlign,
+                  dragDelta: details.delta,
+                  photoSize: Size(
+                    photo.image.width.toDouble(),
+                    photo.image.height.toDouble(),
+                  ),
+                  cellSize: filmStagePlan.photoRect.size,
+                );
+                widget.controller.setFilmCropAlign(next);
+              },
+              onPanEnd: (_) => clearFilmDrag(),
+              onPanCancel: clearFilmDrag,
+              onDoubleTapDown: (TapDownDetails d) =>
+                  _lastDoubleTapLocal = d.localPosition,
+              onDoubleTap: () {
+                final Offset? pos = _lastDoubleTapLocal;
+                if (pos == null || filmStagePlan.photoRect.contains(pos)) {
+                  widget.controller.resetFilmCropAlign();
+                }
+              },
+              child: canvasWidget,
+            ),
+          );
+        } else if (supportsCellPan && interactivePlan != null) {
           int? hitCellIndex(Offset localPos) {
             if (isSlice) return collageItems.isNotEmpty ? 0 : null;
             for (int i = 0; i < interactivePlan.cells.length; i++) {
