@@ -123,17 +123,12 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
   }
 
   Future<void> _pickTextColor(BuildContext context, Color initial) async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final Color? picked = await showDialog<Color>(
-      context: context,
-      builder: (BuildContext context) => GlColorPickerDialog(
-        initial: initial,
-        title: l10n.watermarkTextColor,
-      ),
+    final Color? picked = await GlColorPickerDialog.pick(
+      context,
+      initial: initial,
+      title: AppLocalizations.of(context).watermarkTextColor,
     );
-    if (picked != null) {
-      widget.controller.setWatermarkTextColor(picked);
-    }
+    if (picked != null) widget.controller.setWatermarkTextColor(picked);
   }
 
   void _openFieldEditor(WatermarkField field, String currentValue) {
@@ -308,6 +303,7 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
                                 controller: widget.customController,
                                 focusNode: widget.customFocus,
                                 hint: _fieldHint(l10n, field),
+                                semanticLabel: _fieldLabel(l10n, field),
                                 maxLength: 120,
                                 onChanged: controller.setWatermarkCustomText,
                               )
@@ -318,6 +314,7 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
                                       controller: _exifEditController,
                                       focusNode: _exifEditFocus,
                                       hint: _fieldHint(l10n, field),
+                                      semanticLabel: _fieldLabel(l10n, field),
                                       maxLength: 120,
                                       onChanged: (String text) =>
                                           controller.setSelectedPhotoExifOverride(
@@ -347,23 +344,17 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
           const SizedBox(height: GlSpace.md),
           GlField(
             label: l10n.watermarkFont,
-            child: Row(
+            child: Wrap(
+              spacing: GlSpace.xs,
+              runSpacing: GlSpace.xs,
               children: <Widget>[
-                for (int i = 0; i < WatermarkFont.values.length; i++) ...<Widget>[
-                  if (i > 0) const SizedBox(width: GlSpace.xs),
-                  Expanded(
-                    child: GlChoicePill(
-                      label: _fontLabel(l10n, WatermarkFont.values[i]),
-                      fontFamily: resolveWatermarkFontFamily(
-                        WatermarkFont.values[i],
-                      ),
-                      selected: wm.font == WatermarkFont.values[i],
-                      expand: true,
-                      onTap: () =>
-                          controller.setWatermarkFont(WatermarkFont.values[i]),
-                    ),
+                for (final WatermarkFont font in WatermarkFont.values)
+                  GlChoicePill(
+                    label: _fontLabel(l10n, font),
+                    fontFamily: resolveWatermarkFontFamily(font),
+                    selected: wm.font == font,
+                    onTap: () => controller.setWatermarkFont(font),
                   ),
-                ],
               ],
             ),
           ),
@@ -508,6 +499,28 @@ class _WatermarkFieldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
+    final bool touch = context.density.touch;
+    final List<Widget> actionButtons = <Widget>[
+      if (editable)
+        _MiniIconButton(
+          icon: editing ? Icons.check : Icons.edit_outlined,
+          tooltip: editTooltip,
+          active: editing,
+          onPressed: onToggleEdit,
+        ),
+      if (showReorder) ...<Widget>[
+        _MiniIconButton(
+          icon: Icons.arrow_upward,
+          tooltip: moveUpTooltip,
+          onPressed: canMoveUp ? onMoveUp : null,
+        ),
+        _MiniIconButton(
+          icon: Icons.arrow_downward,
+          tooltip: moveDownTooltip,
+          onPressed: canMoveDown ? onMoveDown : null,
+        ),
+      ],
+    ];
     return Material(
       color: enabled ? p.raised : p.sunken,
       shape: RoundedRectangleBorder(
@@ -523,160 +536,128 @@ class _WatermarkFieldRow extends StatelessWidget {
           GlSpace.sm,
         ),
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: InkWell(
-                  mouseCursor: editable
-                      ? SystemMouseCursors.click
-                      : SystemMouseCursors.basic,
-                  onTap: editable ? onToggleEdit : null,
-                  borderRadius: BorderRadius.circular(GlRadius.xs),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GlType.label.copyWith(
-                                color: enabled ? p.ink : p.ink3,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          if (rank > 0) ...<Widget>[
-                            const SizedBox(width: GlSpace.xs),
-                            Text(
-                              '#$rank',
-                              style: GlType.numeric.copyWith(
-                                color: p.ink3,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                          if (slotBadge != null) ...<Widget>[
-                            const SizedBox(width: GlSpace.xs),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: p.sunken,
-                                borderRadius: BorderRadius.circular(GlRadius.xs),
-                                border: Border.all(color: p.line),
-                              ),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: InkWell(
+                    mouseCursor: editable
+                        ? SystemMouseCursors.click
+                        : SystemMouseCursors.basic,
+                    onTap: editable ? onToggleEdit : null,
+                    borderRadius: BorderRadius.circular(GlRadius.xs),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Flexible(
                               child: Text(
-                                slotBadge!,
-                                style: GlType.micro.copyWith(
-                                  color: p.ink2,
-                                  fontSize: 10,
-                                  height: 1.2,
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GlType.label.copyWith(
+                                  color: enabled ? p.ink : p.ink3,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
-                          ],
-                          if (editedBadge != null) ...<Widget>[
-                            const SizedBox(width: GlSpace.xs),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: p.sunken,
-                                borderRadius: BorderRadius.circular(GlRadius.xs),
-                                border: Border.all(color: p.line),
-                              ),
-                              child: Text(
-                                editedBadge!,
-                                style: GlType.micro.copyWith(
-                                  color: p.ink2,
-                                  fontSize: 10,
-                                  height: 1.2,
+                            if (rank > 0) ...<Widget>[
+                              const SizedBox(width: GlSpace.xs),
+                              Text(
+                                '#$rank',
+                                style: GlType.numeric.copyWith(
+                                  color: p.ink3,
+                                  fontSize: 11,
                                 ),
                               ),
-                            ),
+                            ],
+                            for (final String badge in <String>[
+                              ?slotBadge,
+                              ?editedBadge,
+                            ]) ...<Widget>[
+                              const SizedBox(width: GlSpace.xs),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: p.sunken,
+                                  borderRadius: BorderRadius.circular(
+                                    GlRadius.xs,
+                                  ),
+                                  border: Border.all(color: p.line),
+                                ),
+                                child: Text(
+                                  badge,
+                                  style: GlType.micro.copyWith(
+                                    color: p.ink2,
+                                    fontSize: 10,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                      if (!editing) ...<Widget>[
-                        const SizedBox(height: 1),
-                        Text(
-                          previewText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GlType.caption.copyWith(
-                            color: hasValue && enabled ? p.ink2 : p.ink3,
-                          ),
                         ),
+                        if (!editing) ...<Widget>[
+                          const SizedBox(height: 1),
+                          Text(
+                            previewText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GlType.caption.copyWith(
+                              color: hasValue && enabled ? p.ink2 : p.ink3,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              if (editable)
-                _MiniIconButton(
-                  icon: editing ? Icons.check : Icons.edit_outlined,
-                  tooltip: editTooltip,
-                  active: editing,
-                  onPressed: onToggleEdit,
-                ),
-              if (showReorder) ...<Widget>[
-                _MiniIconButton(
-                  icon: Icons.arrow_upward,
-                  tooltip: moveUpTooltip,
-                  onPressed: canMoveUp ? onMoveUp : null,
-                ),
-                _MiniIconButton(
-                  icon: Icons.arrow_downward,
-                  tooltip: moveDownTooltip,
-                  onPressed: canMoveDown ? onMoveDown : null,
-                ),
-              ],
-              const SizedBox(width: 2),
-              if (context.density.touch)
-                Semantics(
-                  label: label,
-                  toggled: enabled,
-                  child: Switch(
-                    value: enabled,
-                    onChanged: onToggleEnabled,
-                    materialTapTargetSize: MaterialTapTargetSize.padded,
-                  ),
-                )
-              else
-                Semantics(
-                  label: label,
-                  toggled: enabled,
-                  child: SizedBox(
-                    height: 24,
-                    child: FittedBox(
-                      fit: BoxFit.contain,
-                      child: Switch(
-                        value: enabled,
-                        onChanged: onToggleEnabled,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 4),
+                if (!touch) ...actionButtons,
+                const SizedBox(width: 2),
+                Semantics(
+                  label: label,
+                  toggled: enabled,
+                  child: touch
+                      ? Switch(
+                          value: enabled,
+                          onChanged: onToggleEnabled,
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                        )
+                      : SizedBox(
+                          height: 24,
+                          child: FittedBox(
+                            fit: BoxFit.contain,
+                            child: Switch(
+                              value: enabled,
+                              onChanged: onToggleEnabled,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+            if (touch && actionButtons.isNotEmpty) ...<Widget>[
+              const SizedBox(height: GlSpace.xxs),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: actionButtons,
+              ),
             ],
-          ),
-          if (editor != null) ...<Widget>[
-            const SizedBox(height: GlSpace.sm),
-            editor!,
+            if (editor != null) ...<Widget>[
+              const SizedBox(height: GlSpace.sm),
+              editor!,
+            ],
           ],
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -831,11 +812,9 @@ class _WatermarkBackdropSection extends StatelessWidget {
   }
 
   Future<void> _pickColor(BuildContext context) async {
-    final Color? color = await showDialog<Color>(
-      context: context,
-      builder: (BuildContext context) => GlColorPickerDialog(
-        initial: controller.currentStyle.watermark.bgColor,
-      ),
+    final Color? color = await GlColorPickerDialog.pick(
+      context,
+      initial: controller.currentStyle.watermark.bgColor,
     );
     if (color != null) controller.setWatermarkBgColor(color);
   }

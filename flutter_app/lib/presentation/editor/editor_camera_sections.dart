@@ -253,11 +253,10 @@ class _CameraStripState extends State<_CameraStrip> {
     );
   }
 
-  void _scrollToSelected() {
+  void _scrollToCamera(String id, {bool animate = false}) {
     if (!_scroll.hasClients) return;
     final int index = _visibleTemplates.indexWhere(
-      (CameraTemplate template) =>
-          template.id == widget.controller.currentStyle.cameraId,
+      (CameraTemplate template) => template.id == id,
     );
     if (index < 0) return;
     const double itemStride = GlSize.cameraCard + GlSpace.sm;
@@ -265,31 +264,23 @@ class _CameraStripState extends State<_CameraStrip> {
       0.0,
       _scroll.position.maxScrollExtent,
     );
-    _scroll.jumpTo(target);
+    final Duration duration = animate
+        ? context.glDuration(GlDuration.normal)
+        : Duration.zero;
+    if (duration == Duration.zero) {
+      _scroll.jumpTo(target);
+    } else {
+      _scroll.animateTo(target, duration: duration, curve: GlCurve.standard);
+    }
   }
+
+  void _scrollToSelected() =>
+      _scrollToCamera(widget.controller.currentStyle.cameraId);
 
   void _select(String id) {
     widget.controller.setCamera(id);
     _cameraId = widget.controller.currentStyle.cameraId;
-    final int index = _visibleTemplates.indexWhere(
-      (CameraTemplate template) => template.id == id,
-    );
-    if (index < 0 || !_scroll.hasClients) return;
-    const double itemStride = GlSize.cameraCard + GlSpace.sm;
-    final double target = (index * itemStride - itemStride).clamp(
-      0.0,
-      _scroll.position.maxScrollExtent,
-    );
-    final Duration duration = context.glDuration(GlDuration.normal);
-    if (duration == Duration.zero) {
-      _scroll.jumpTo(target);
-      return;
-    }
-    _scroll.animateTo(
-      target,
-      duration: duration,
-      curve: GlCurve.standard,
-    );
+    _scrollToCamera(id, animate: true);
   }
 
   @override
@@ -644,11 +635,9 @@ class _BackgroundSection extends StatelessWidget {
   }
 
   Future<void> _pickColor(BuildContext context) async {
-    final Color? color = await showDialog<Color>(
-      context: context,
-      builder: (BuildContext context) => GlColorPickerDialog(
-        initial: controller.currentStyle.topColor,
-      ),
+    final Color? color = await GlColorPickerDialog.pick(
+      context,
+      initial: controller.currentStyle.topColor,
     );
     if (color != null) controller.setTopColor(color);
   }

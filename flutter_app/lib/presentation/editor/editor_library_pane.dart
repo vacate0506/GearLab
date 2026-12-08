@@ -4,6 +4,20 @@ part of 'editor_page.dart';
 // Panes
 // ---------------------------------------------------------------------------
 
+String _photoMetaLabel(PhotoItem photo, AppLocalizations l10n) {
+  final String modelLabel;
+  if (photo.style.mode == ComposeMode.watermark) {
+    final List<String> lines = resolveWatermarkTextLines(
+      settings: photo.style.watermark,
+      exif: photo.exif,
+    );
+    modelLabel = lines.isNotEmpty ? lines.first : l10n.stageFooterWatermark;
+  } else {
+    modelLabel = CameraCatalog.find(photo.style.cameraId).model;
+  }
+  return l10n.photoMeta(modelLabel, photo.sourceHeight, photo.sourceWidth);
+}
+
 class _LibraryPane extends StatelessWidget {
   const _LibraryPane({
     required this.controller,
@@ -136,29 +150,10 @@ class _LibraryPane extends StatelessWidget {
                     itemCount: controller.photos.length,
                     itemBuilder: (BuildContext context, int index) {
                       final PhotoItem photo = controller.photos[index];
-                      final CameraTemplate tpl = CameraCatalog.find(
-                        photo.style.cameraId,
-                      );
-                      final String modelLabel;
-                      if (photo.style.mode == ComposeMode.watermark) {
-                        final List<String> lines = resolveWatermarkTextLines(
-                          settings: photo.style.watermark,
-                          exif: photo.exif,
-                        );
-                        modelLabel = lines.isNotEmpty
-                            ? lines.first
-                            : l10n.stageFooterWatermark;
-                      } else {
-                        modelLabel = tpl.model;
-                      }
                       return GlPhotoRow(
                         index: index,
                         name: photo.name,
-                        meta: l10n.photoMeta(
-                          modelLabel,
-                          photo.sourceHeight,
-                          photo.sourceWidth,
-                        ),
+                        meta: _photoMetaLabel(photo, l10n),
                         thumbnail: RawImage(
                           image: photo.previewThumbnail,
                           fit: BoxFit.cover,
@@ -189,9 +184,13 @@ class _LibraryPane extends StatelessWidget {
                 children: <Widget>[
                   Icon(Icons.file_download_outlined, size: 13, color: p.ink3),
                   const SizedBox(width: 5),
-                  Text(
-                    l10n.dropHint,
-                    style: GlType.caption.copyWith(color: p.ink3),
+                  Expanded(
+                    child: Text(
+                      l10n.dropHint,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GlType.caption.copyWith(color: p.ink3),
+                    ),
                   ),
                 ],
               ),
@@ -305,10 +304,13 @@ class _CollagePhotoRow extends StatelessWidget {
             onTap: onToggle,
             excludeSemantics: true,
             label: photo.name,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+            child: Material(
+              type: MaterialType.transparency,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                customBorder: const CircleBorder(),
                 onTap: onToggle,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
@@ -323,7 +325,9 @@ class _CollagePhotoRow extends StatelessWidget {
                           minWidth: 22,
                           minHeight: 22,
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: GlSpace.xs),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: GlSpace.xs,
+                        ),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: active ? p.accent : p.raised,
@@ -349,12 +353,20 @@ class _CollagePhotoRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onStartFromHere,
-                child: Row(
+            child: Semantics(
+              button: true,
+              selected: isStart,
+              onTap: onStartFromHere,
+              label: photo.name,
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(GlRadius.sm),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  mouseCursor: SystemMouseCursors.click,
+                  borderRadius: BorderRadius.circular(GlRadius.sm),
+                  onTap: onStartFromHere,
+                  child: Row(
                   children: <Widget>[
                     Opacity(
                       opacity: active ? 1.0 : 0.56,
@@ -423,6 +435,7 @@ class _CollagePhotoRow extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
                 ),
               ),
             ),

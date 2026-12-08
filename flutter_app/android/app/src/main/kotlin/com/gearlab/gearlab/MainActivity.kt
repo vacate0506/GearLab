@@ -70,7 +70,6 @@ class MainActivity : FlutterActivity() {
           "composeSliceMotionPhoto" -> handleComposeSliceMotion(call, result)
           "cancelMotionCompose" -> {
             CollageMotionComposer.cancelActive()
-    AndroidGalleryStore.cancelActiveCopy()
             result.success(true)
           }
           "saveMotionPhotoToGallery" -> handleSaveMotionPhotoToGallery(call, result)
@@ -179,12 +178,67 @@ class MainActivity : FlutterActivity() {
     ActivityCompat.requestPermissions(this, perms, REQ_GALLERY_PERMISSION)
   }
 
+  private fun <T> runBg(
+    executor: java.util.concurrent.ExecutorService,
+    fallback: T,
+    result: MethodChannel.Result,
+    block: () -> T,
+  ) {
+    if (executor.isShutdown) {
+      result.success(fallback)
+      return
+    }
+    executor.execute {
+      val value = try {
+        block()
+      } catch (_: Throwable) {
+        fallback
+      }
+      runOnUiThread {
+        try {
+          result.success(value)
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
+  private fun composeAndMuxMotion(
+    prefix: String,
+    coverJpgPath: String,
+    outJpgPath: String,
+    result: MethodChannel.Result,
+    compose: (outMp4Path: String) -> Long?,
+  ) {
+    runBg(motionExecutor, false, result) {
+      CollageMotionComposer.resetCancel()
+      val cacheRoot = File(cacheDir, "GearLab").apply { mkdirs() }
+      val tempMp4 = File(cacheRoot, "${prefix}_${System.nanoTime()}.mp4")
+      try {
+        val tsUs = compose(tempMp4.absolutePath)
+        tsUs != null && tempMp4.exists() && tempMp4.length() > 1024L &&
+          MotionPhotoMuxer.muxMotionPhoto(
+            coverJpgPath = coverJpgPath,
+            videoMp4Path = tempMp4.absolutePath,
+            outJpgPath = outJpgPath,
+            presentationTimestampUs = tsUs,
+          )
+      } finally {
+        try {
+          tempMp4.delete()
+        } catch (_: Throwable) {
+        }
+      }
+    }
+  }
+
   override fun onRequestPermissionsResult(
     requestCode: Int,
     permissions: Array<out String>,
     grantResults: IntArray,
   ) {
     if (requestCode == REQ_GALLERY_PERMISSION) {
+      AndroidGalleryStore.invalidateListingCaches()
       val callback = pendingGalleryPermResult
       pendingGalleryPermResult = null
       callback?.success(currentGalleryPermissionState())
@@ -193,58 +247,22 @@ class MainActivity : FlutterActivity() {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults)
   }
 
-  private fun handleListGalleryAlbums(result: MethodChannel.Result) {
-    if (galleryExecutor.isShutdown) {
-      result.success(emptyList<Map<String, Any>>())
-      return
+  private fun handleListGalleryAlbums(result: MethodChannel.Result) =
+    runBg(galleryExecutor, emptyList<Map<String, Any>>(), result) {
+      AndroidGalleryStore.listAlbums(contentResolver)
     }
-    galleryExecutor.execute {
-      val albums = try {
-        AndroidGalleryStore.listAlbums(contentResolver)
-      } catch (_: Throwable) {
-        emptyList()
-      }
-      runOnUiThread {
-        try {
-          result.success(albums)
-        } catch (_: Throwable) {
-        }
-      }
-    }
-  }
 
   private fun handleListGalleryAssets(
     call: io.flutter.plugin.common.MethodCall,
     result: MethodChannel.Result,
   ) {
-    if (galleryExecutor.isShutdown) {
-      result.success(emptyList<Map<String, Any>>())
-      return
-    }
     val bucketId = call.argument<String>("bucketId")
     val offset = call.argument<Int>("offset") ?: 0
     val limit = call.argument<Int>("limit") ?: 80
     val motionOnly = call.argument<Boolean>("motionOnly") ?: false
     val sortBy = call.argument<String>("sortBy") ?: "added"
-    galleryExecutor.execute {
-      val assets = try {
-        AndroidGalleryStore.listAssets(
-          contentResolver,
-          bucketId,
-          offset,
-          limit,
-          motionOnly,
-          sortBy,
-        )
-      } catch (_: Throwable) {
-        emptyList()
-      }
-      runOnUiThread {
-        try {
-          result.success(assets)
-        } catch (_: Throwable) {
-        }
-      }
+    runBg(galleryExecutor, emptyList<Map<String, Any>>(), result) {
+      AndroidGalleryStore.listAssets(contentResolver, bucketId, offset, limit, motionOnly, sortBy)
     }
   }
 
@@ -252,28 +270,10 @@ class MainActivity : FlutterActivity() {
     call: io.flutter.plugin.common.MethodCall,
     result: MethodChannel.Result,
   ) {
-    if (galleryExecutor.isShutdown) {
-      result.success(null)
-      return
-    }
-    val mediaId = call.argument<String>("id")?.toLongOrNull()
+    val mediaId = call.argument<String>("id")?.toLongOrNull() ?: return result.success(null)
     val size = call.argument<Int>("size") ?: 256
-    if (mediaId == null) {
-      result.success(null)
-      return
-    }
-    galleryExecutor.execute {
-      val bytes = try {
-        AndroidGalleryStore.loadThumbnail(contentResolver, mediaId, size)
-      } catch (_: Throwable) {
-        null
-      }
-      runOnUiThread {
-        try {
-          result.success(bytes)
-        } catch (_: Throwable) {
-        }
-      }
+    runBg(galleryExecutor, null, result) {
+      AndroidGalleryStore.loadThumbnail(contentResolver, mediaId, size)
     }
   }
 
@@ -281,28 +281,10 @@ class MainActivity : FlutterActivity() {
     call: io.flutter.plugin.common.MethodCall,
     result: MethodChannel.Result,
   ) {
-    if (galleryExecutor.isShutdown) {
-      result.success(null)
-      return
-    }
-    val mediaId = call.argument<String>("id")?.toLongOrNull()
+    val mediaId = call.argument<String>("id")?.toLongOrNull() ?: return result.success(null)
     val maxEdge = call.argument<Int>("maxEdge") ?: 2048
-    if (mediaId == null) {
-      result.success(null)
-      return
-    }
-    galleryExecutor.execute {
-      val bytes = try {
-        AndroidGalleryStore.loadPreview(contentResolver, mediaId, maxEdge)
-      } catch (_: Throwable) {
-        null
-      }
-      runOnUiThread {
-        try {
-          result.success(bytes)
-        } catch (_: Throwable) {
-        }
-      }
+    runBg(galleryExecutor, null, result) {
+      AndroidGalleryStore.loadPreview(contentResolver, mediaId, maxEdge)
     }
   }
 
@@ -310,27 +292,9 @@ class MainActivity : FlutterActivity() {
     call: io.flutter.plugin.common.MethodCall,
     result: MethodChannel.Result,
   ) {
-    if (galleryExecutor.isShutdown) {
-      result.success(null)
-      return
-    }
-    val mediaId = call.argument<String>("id")?.toLongOrNull()
-    if (mediaId == null) {
-      result.success(null)
-      return
-    }
-    galleryExecutor.execute {
-      val videoPath = try {
-        AndroidGalleryStore.extractMotionPreviewVideo(contentResolver, cacheDir, mediaId)
-      } catch (_: Throwable) {
-        null
-      }
-      runOnUiThread {
-        try {
-          result.success(videoPath)
-        } catch (_: Throwable) {
-        }
-      }
+    val mediaId = call.argument<String>("id")?.toLongOrNull() ?: return result.success(null)
+    runBg(galleryExecutor, null, result) {
+      AndroidGalleryStore.extractMotionPreviewVideo(contentResolver, cacheDir, mediaId)
     }
   }
 
@@ -338,28 +302,14 @@ class MainActivity : FlutterActivity() {
     call: io.flutter.plugin.common.MethodCall,
     result: MethodChannel.Result,
   ) {
-    if (encodeExecutor.isShutdown) {
-      result.success(emptyList<String>())
-      return
-    }
     val raw = call.argument<List<Map<String, Any?>>>("assets") ?: emptyList()
     val pairs = raw.mapNotNull { item ->
       val id = (item["id"] as? String)?.toLongOrNull() ?: return@mapNotNull null
-      val name = (item["name"] as? String) ?: "photo_$id.jpg"
-      id to name
+      id to ((item["name"] as? String) ?: "photo_$id.jpg")
     }
-    encodeExecutor.execute {
-      val copied = try {
-        AndroidGalleryStore.copyAssetsToCache(contentResolver, cacheDir, pairs)
-      } catch (_: Throwable) {
-        emptyList()
-      }
-      runOnUiThread {
-        try {
-          result.success(copied)
-        } catch (_: Throwable) {
-        }
-      }
+    val copyGen = AndroidGalleryStore.currentCopyGeneration()
+    runBg(encodeExecutor, emptyList<String>(), result) {
+      AndroidGalleryStore.copyAssetsToCache(contentResolver, cacheDir, pairs, copyGen)
     }
   }
 
@@ -419,17 +369,12 @@ class MainActivity : FlutterActivity() {
   ) {
     val sourcePath = call.argument<String>("sourcePath")
     val outVideoPath = call.argument<String>("outVideoPath")
-    if (sourcePath.isNullOrEmpty() || outVideoPath.isNullOrEmpty() || encodeExecutor.isShutdown) {
+    if (sourcePath.isNullOrEmpty() || outVideoPath.isNullOrEmpty()) {
       result.success(null)
       return
     }
-    encodeExecutor.execute {
-      val info = try {
-        MotionPhotoParser.extractMotionPhoto(sourcePath, outVideoPath)
-      } catch (_: Throwable) {
-        null
-      }
-      val map = info?.let {
+    runBg(encodeExecutor, null, result) {
+      MotionPhotoParser.extractMotionPhoto(sourcePath, outVideoPath)?.let {
         mapOf(
           "videoPath" to it.videoPath,
           "presentationTimestampUs" to it.presentationTimestampUs,
@@ -438,12 +383,6 @@ class MainActivity : FlutterActivity() {
           "height" to it.height,
           "hasAudio" to it.hasAudio,
         )
-      }
-      runOnUiThread {
-        try {
-          result.success(map)
-        } catch (_: Throwable) {
-        }
       }
     }
   }
@@ -462,7 +401,7 @@ class MainActivity : FlutterActivity() {
     val rawCells = call.argument<List<Map<String, Any?>>>("cells") ?: emptyList()
 
     if (coverJpgPath.isNullOrEmpty() || basePngPath.isNullOrEmpty() || outJpgPath.isNullOrEmpty() ||
-      outputWidth <= 0 || outputHeight <= 0 || rawCells.isEmpty() || motionExecutor.isShutdown
+      outputWidth <= 0 || outputHeight <= 0 || rawCells.isEmpty()
     ) {
       result.success(false)
       return
@@ -486,44 +425,17 @@ class MainActivity : FlutterActivity() {
       )
     }
 
-    motionExecutor.execute {
-      CollageMotionComposer.resetCancel()
-      val cacheRoot = File(cacheDir, "GearLab").apply { mkdirs() }
-      val tempMp4 = File(cacheRoot, "motion_out_${System.nanoTime()}.mp4")
-      var ok = false
-      try {
-        val tsUs = CollageMotionComposer.composeCollageMotionVideo(
-          context = applicationContext,
-          outputWidth = outputWidth,
-          outputHeight = outputHeight,
-          basePngPath = basePngPath,
-          overlayPngPath = overlayPngPath,
-          cells = cells,
-          keepFirstAudio = keepFirstAudio,
-          outMp4Path = tempMp4.absolutePath,
-        )
-        if (tsUs != null && tempMp4.exists() && tempMp4.length() > 1024L) {
-          ok = MotionPhotoMuxer.muxMotionPhoto(
-            coverJpgPath = coverJpgPath,
-            videoMp4Path = tempMp4.absolutePath,
-            outJpgPath = outJpgPath,
-            presentationTimestampUs = tsUs,
-          )
-        }
-      } catch (_: Throwable) {
-        ok = false
-      } finally {
-        try {
-          tempMp4.delete()
-        } catch (_: Throwable) {
-        }
-        runOnUiThread {
-          try {
-            result.success(ok)
-          } catch (_: Throwable) {
-          }
-        }
-      }
+    composeAndMuxMotion("motion_out", coverJpgPath, outJpgPath, result) { outMp4Path ->
+      CollageMotionComposer.composeCollageMotionVideo(
+        context = applicationContext,
+        outputWidth = outputWidth,
+        outputHeight = outputHeight,
+        basePngPath = basePngPath,
+        overlayPngPath = overlayPngPath,
+        cells = cells,
+        keepFirstAudio = keepFirstAudio,
+        outMp4Path = outMp4Path,
+      )
     }
   }
 
@@ -547,56 +459,29 @@ class MainActivity : FlutterActivity() {
     val keepAudio = call.argument<Boolean>("keepAudio") ?: false
 
     if (coverJpgPath.isNullOrEmpty() || videoPath.isNullOrEmpty() || outJpgPath.isNullOrEmpty() ||
-      outputWidth <= 0 || outputHeight <= 0 || motionExecutor.isShutdown
+      outputWidth <= 0 || outputHeight <= 0
     ) {
       result.success(false)
       return
     }
 
-    motionExecutor.execute {
-      CollageMotionComposer.resetCancel()
-      val cacheRoot = File(cacheDir, "GearLab").apply { mkdirs() }
-      val tempMp4 = File(cacheRoot, "motion_slice_${System.nanoTime()}.mp4")
-      var ok = false
-      try {
-        val tsUs = CollageMotionComposer.composeSliceMotionVideo(
-          context = applicationContext,
-          videoPath = videoPath,
-          outputWidth = outputWidth,
-          outputHeight = outputHeight,
-          fullCanvasAspect = fullCanvasAspect,
-          cropAlignX = cropAlignX,
-          cropAlignY = cropAlignY,
-          col = col,
-          row = row,
-          cols = cols,
-          rows = rows,
-          overlayPngPath = overlayPngPath,
-          keepAudio = keepAudio,
-          outMp4Path = tempMp4.absolutePath,
-        )
-        if (tsUs != null && tempMp4.exists() && tempMp4.length() > 1024L) {
-          ok = MotionPhotoMuxer.muxMotionPhoto(
-            coverJpgPath = coverJpgPath,
-            videoMp4Path = tempMp4.absolutePath,
-            outJpgPath = outJpgPath,
-            presentationTimestampUs = tsUs,
-          )
-        }
-      } catch (_: Throwable) {
-        ok = false
-      } finally {
-        try {
-          tempMp4.delete()
-        } catch (_: Throwable) {
-        }
-        runOnUiThread {
-          try {
-            result.success(ok)
-          } catch (_: Throwable) {
-          }
-        }
-      }
+    composeAndMuxMotion("motion_slice", coverJpgPath, outJpgPath, result) { outMp4Path ->
+      CollageMotionComposer.composeSliceMotionVideo(
+        context = applicationContext,
+        videoPath = videoPath,
+        outputWidth = outputWidth,
+        outputHeight = outputHeight,
+        fullCanvasAspect = fullCanvasAspect,
+        cropAlignX = cropAlignX,
+        cropAlignY = cropAlignY,
+        col = col,
+        row = row,
+        cols = cols,
+        rows = rows,
+        overlayPngPath = overlayPngPath,
+        keepAudio = keepAudio,
+        outMp4Path = outMp4Path,
+      )
     }
   }
 
@@ -607,23 +492,17 @@ class MainActivity : FlutterActivity() {
     val path = call.argument<String>("path")
     val displayName = call.argument<String>("displayName")
     val album = call.argument<String>("album") ?: "GearLab"
-    if (path.isNullOrEmpty() || displayName.isNullOrEmpty() || encodeExecutor.isShutdown) {
+    if (path.isNullOrEmpty() || displayName.isNullOrEmpty()) {
       result.success(false)
       return
     }
-    encodeExecutor.execute {
-      val ok = MotionPhotoMuxer.saveMotionPhotoToGallery(
+    runBg(encodeExecutor, false, result) {
+      MotionPhotoMuxer.saveMotionPhotoToGallery(
         context = applicationContext,
         srcPath = path,
         displayName = displayName,
         album = album,
       )
-      runOnUiThread {
-        try {
-          result.success(ok)
-        } catch (_: Throwable) {
-        }
-      }
     }
   }
 
@@ -659,71 +538,59 @@ class MainActivity : FlutterActivity() {
     val height = call.argument<Int>("height") ?: 0
     val quality = (call.argument<Int>("quality") ?: 90).coerceIn(1, 100)
     val path = call.argument<String>("path")
-    if (rawPath.isNullOrEmpty() || path.isNullOrEmpty() || width <= 0 || height <= 0 || encodeExecutor.isShutdown) {
+    if (rawPath.isNullOrEmpty() || path.isNullOrEmpty() || width <= 0 || height <= 0) {
       result.success(false)
       return
     }
-    encodeExecutor.execute {
-      var ok = false
+    runBg(encodeExecutor, false, result) {
       var bitmap: Bitmap? = null
       try {
         val rawFile = File(rawPath)
         val expected = width.toLong() * height.toLong() * 4L
-        if (rawFile.exists() && rawFile.length() >= expected) {
-          bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-          val stripRows = 64
-          val rowBytes = width * 4
-          val byteBuf = ByteArray(rowBytes * stripRows)
-          val argbBuf = IntArray(width * stripRows)
-          BufferedInputStream(FileInputStream(rawFile), 65536).use { input ->
-            var y = 0
-            while (y < height) {
-              val rows = minOf(stripRows, height - y)
-              val need = rows * rowBytes
-              var offset = 0
-              while (offset < need) {
-                val read = input.read(byteBuf, offset, need - offset)
-                if (read <= 0) break
-                offset += read
-              }
-              if (offset < need) {
-                throw IllegalStateException("Unexpected EOF reading raw RGBA")
-              }
-              val pixelCount = rows * width
-              var bi = 0
-              for (i in 0 until pixelCount) {
-                val r = byteBuf[bi].toInt() and 0xFF
-                val g = byteBuf[bi + 1].toInt() and 0xFF
-                val b = byteBuf[bi + 2].toInt() and 0xFF
-                val a = byteBuf[bi + 3].toInt() and 0xFF
-                argbBuf[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
-                bi += 4
-              }
-              bitmap.setPixels(argbBuf, 0, width, 0, y, width, rows)
-              y += rows
+        if (!rawFile.exists() || rawFile.length() < expected) return@runBg false
+        bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val stripRows = 64
+        val rowBytes = width * 4
+        val byteBuf = ByteArray(rowBytes * stripRows)
+        val argbBuf = IntArray(width * stripRows)
+        BufferedInputStream(FileInputStream(rawFile), 65536).use { input ->
+          var y = 0
+          while (y < height) {
+            val rows = minOf(stripRows, height - y)
+            val need = rows * rowBytes
+            var offset = 0
+            while (offset < need) {
+              val read = input.read(byteBuf, offset, need - offset)
+              if (read <= 0) break
+              offset += read
             }
-          }
-          val outFile = File(path)
-          outFile.parentFile?.mkdirs()
-          FileOutputStream(outFile).use { stream ->
-            ok = bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
-            stream.flush()
+            if (offset < need) throw IllegalStateException("Unexpected EOF reading raw RGBA")
+            val pixelCount = rows * width
+            var bi = 0
+            for (i in 0 until pixelCount) {
+              val r = byteBuf[bi].toInt() and 0xFF
+              val g = byteBuf[bi + 1].toInt() and 0xFF
+              val b = byteBuf[bi + 2].toInt() and 0xFF
+              val a = byteBuf[bi + 3].toInt() and 0xFF
+              argbBuf[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+              bi += 4
+            }
+            bitmap.setPixels(argbBuf, 0, width, 0, y, width, rows)
+            y += rows
           }
         }
-      } catch (_: Throwable) {
-        ok = false
+        val outFile = File(path)
+        outFile.parentFile?.mkdirs()
+        FileOutputStream(outFile).use { stream ->
+          val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
+          stream.flush()
+          ok
+        }
       } finally {
         bitmap?.recycle()
-        bitmap = null
         try {
           File(rawPath).delete()
         } catch (_: Throwable) {
-        }
-        runOnUiThread {
-          try {
-            result.success(ok)
-          } catch (_: Throwable) {
-          }
         }
       }
     }

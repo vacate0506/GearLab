@@ -87,22 +87,8 @@ class _StagePane extends StatelessWidget {
                         const SizedBox(width: GlSpace.sm),
                         if (showMotionPill)
                           Flexible(
-                            child: ValueListenableBuilder<MotionPreviewSession>(
-                              valueListenable: controller.motionPreview,
-                              builder: (
-                                BuildContext context,
-                                MotionPreviewSession session,
-                                Widget? _,
-                              ) {
-                                final bool playing = !session.isEmpty;
-                                return _StageMotionPreviewPill(
-                                  playing: playing,
-                                  label: playing
-                                      ? l10n.motionPreviewStop
-                                      : l10n.motionPreviewPlay,
-                                  onTap: () => controller.toggleMotionPreview(),
-                                );
-                              },
+                            child: _StageMotionPreviewToggle(
+                              controller: controller,
                             ),
                           )
                         else
@@ -476,18 +462,19 @@ class _PosterStageState extends State<_PosterStage> {
         final CollagePlan? interactivePlan = supportsCellPan
             ? collageStagePlan
             : null;
-        int? hitCellIndex(Offset localPos) {
+        ({PhotoItem target, Size cellSize})? resolvePanTarget(int idx) {
           if (interactivePlan == null) return null;
-          if (isSlice) return collageItems.isNotEmpty ? 0 : null;
-          for (int i = 0; i < interactivePlan.cells.length; i++) {
-            final CollageCell cell = interactivePlan.cells[i];
-            if (cell.rect.contains(localPos) &&
-                cell.photoIndex >= 0 &&
-                cell.photoIndex < collageItems.length) {
-              return i;
-            }
+          if (isSlice) {
+            return collageItems.isEmpty
+                ? null
+                : (target: collageItems.first, cellSize: interactivePlan.size);
           }
-          return null;
+          if (idx < 0 || idx >= interactivePlan.cells.length) return null;
+          final CollageCell cell = interactivePlan.cells[idx];
+          if (cell.photoIndex < 0 || cell.photoIndex >= collageItems.length) {
+            return null;
+          }
+          return (target: collageItems[cell.photoIndex], cellSize: cell.rect.size);
         }
 
         Widget canvasWidget = AnimatedBuilder(
@@ -567,6 +554,25 @@ class _PosterStageState extends State<_PosterStage> {
           );
         }
         if (supportsCellPan && interactivePlan != null) {
+          int? hitCellIndex(Offset localPos) {
+            if (isSlice) return collageItems.isNotEmpty ? 0 : null;
+            for (int i = 0; i < interactivePlan.cells.length; i++) {
+              final CollageCell cell = interactivePlan.cells[i];
+              if (cell.rect.contains(localPos) &&
+                  cell.photoIndex >= 0 &&
+                  cell.photoIndex < collageItems.length) {
+                return i;
+              }
+            }
+            return null;
+          }
+
+          void clearDrag() {
+            if (_draggingCellIndex != null) {
+              setState(() => _draggingCellIndex = null);
+            }
+          }
+
           canvasWidget = MouseRegion(
             cursor: _draggingCellIndex != null
                 ? SystemMouseCursors.grabbing
@@ -585,68 +591,36 @@ class _PosterStageState extends State<_PosterStage> {
               onPanUpdate: (DragUpdateDetails details) {
                 final int? idx = _draggingCellIndex;
                 if (idx == null) return;
-                final PhotoItem target;
-                final Size cellSize;
-                if (isSlice) {
-                  if (collageItems.isEmpty) return;
-                  target = collageItems.first;
-                  cellSize = interactivePlan.size;
-                } else {
-                  if (idx < 0 || idx >= interactivePlan.cells.length) return;
-                  final CollageCell cell = interactivePlan.cells[idx];
-                  if (cell.photoIndex < 0 ||
-                      cell.photoIndex >= collageItems.length) {
-                    return;
-                  }
-                  target = collageItems[cell.photoIndex];
-                  cellSize = cell.rect.size;
-                }
+                final resolved = resolvePanTarget(idx);
+                if (resolved == null) return;
                 final Offset next = panCropAlignment(
-                  current: style.collage.cropAlignFor(target.path),
+                  current: style.collage.cropAlignFor(resolved.target.path),
                   dragDelta: details.delta,
                   photoSize: Size(
-                    target.image.width.toDouble(),
-                    target.image.height.toDouble(),
+                    resolved.target.image.width.toDouble(),
+                    resolved.target.image.height.toDouble(),
                   ),
-                  cellSize: cellSize,
+                  cellSize: resolved.cellSize,
                 );
-                widget.controller.setCollageCellCropAlign(target.path, next);
+                widget.controller.setCollageCellCropAlign(
+                  resolved.target.path,
+                  next,
+                );
               },
-              onPanEnd: (_) {
-                if (_draggingCellIndex != null) {
-                  setState(() => _draggingCellIndex = null);
-                }
-              },
-              onPanCancel: () {
-                if (_draggingCellIndex != null) {
-                  setState(() => _draggingCellIndex = null);
-                }
-              },
-              onDoubleTapDown: (TapDownDetails details) {
-                _lastDoubleTapLocal = details.localPosition;
-              },
+              onPanEnd: (_) => clearDrag(),
+              onPanCancel: clearDrag,
+              onDoubleTapDown: (TapDownDetails d) =>
+                  _lastDoubleTapLocal = d.localPosition,
               onDoubleTap: () {
                 final Offset? pos = _lastDoubleTapLocal;
-                if (pos == null) return;
-                final int? hit = hitCellIndex(pos);
-                if (hit == null) return;
-                final PhotoItem target;
-                if (isSlice) {
-                  if (collageItems.isEmpty) return;
-                  target = collageItems.first;
-                } else {
-                  if (hit < 0 || hit >= interactivePlan.cells.length) return;
-                  final CollageCell cell = interactivePlan.cells[hit];
-                  if (cell.photoIndex < 0 ||
-                      cell.photoIndex >= collageItems.length) {
-                    return;
-                  }
-                  target = collageItems[cell.photoIndex];
+                final int? hit = pos == null ? null : hitCellIndex(pos);
+                final resolved = hit == null ? null : resolvePanTarget(hit);
+                if (resolved != null) {
+                  widget.controller.setCollageCellCropAlign(
+                    resolved.target.path,
+                    Offset.zero,
+                  );
                 }
-                widget.controller.setCollageCellCropAlign(
-                  target.path,
-                  Offset.zero,
-                );
               },
               child: canvasWidget,
             ),
@@ -700,22 +674,8 @@ class _PosterStageState extends State<_PosterStage> {
                 Positioned(
                   bottom: 12,
                   right: 12,
-                  child: ValueListenableBuilder<MotionPreviewSession>(
-                    valueListenable: widget.controller.motionPreview,
-                    builder: (
-                      BuildContext context,
-                      MotionPreviewSession session,
-                      Widget? _,
-                    ) {
-                      final bool playing = !session.isEmpty;
-                      return _StageMotionPreviewPill(
-                        playing: playing,
-                        label: playing
-                            ? l10n.motionPreviewStop
-                            : l10n.motionPreviewPlay,
-                        onTap: () => widget.controller.toggleMotionPreview(),
-                      );
-                    },
+                  child: _StageMotionPreviewToggle(
+                    controller: widget.controller,
                   ),
                 ),
               if (showArrows) ...<Widget>[
@@ -769,97 +729,73 @@ class _MotionPreviewTextureLayer extends StatelessWidget {
   final List<PhotoItem> items;
   final MotionPreviewSession session;
 
+  Widget? _buildItemTexture(PhotoItem item) {
+    final String? vp = item.motionPhoto?.videoPath;
+    final int? texId = vp == null ? null : session.textureIds[vp];
+    if (texId == null) return null;
+    final Size texSize =
+        session.sizes[vp] ??
+        Size(item.sourceWidth.toDouble(), item.sourceHeight.toDouble());
+    final Offset align = settings.cropAlignFor(item.path);
+    return FittedBox(
+      fit: BoxFit.cover,
+      alignment: Alignment(align.dx, align.dy),
+      child: SizedBox(
+        width: texSize.width,
+        height: texSize.height,
+        child: Texture(textureId: texId),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (settings.template.isSlice) {
-      if (items.isEmpty) return const SizedBox.shrink();
-      final PhotoItem item = items.first;
-      final String? vp = item.motionPhoto?.videoPath;
-      final int? texId = vp == null ? null : session.textureIds[vp];
-      if (texId == null) return const SizedBox.shrink();
-      final Size texSize =
-          session.sizes[vp] ??
-          Size(
-            item.sourceWidth.toDouble(),
-            item.sourceHeight.toDouble(),
-          );
-      final Offset align = settings.cropAlignFor(item.path);
-      return ClipRect(
-        child: FittedBox(
-          fit: BoxFit.cover,
-          alignment: Alignment(align.dx, align.dy),
-          child: SizedBox(
-            width: texSize.width,
-            height: texSize.height,
-            child: Texture(textureId: texId),
-          ),
-        ),
-      );
+      final Widget? child = items.isEmpty ? null : _buildItemTexture(items.first);
+      return child == null ? const SizedBox.shrink() : ClipRect(child: child);
     }
-
     return Stack(
       children: <Widget>[
         for (final CollageCell cell in plan.cells)
           if (cell.photoIndex >= 0 && cell.photoIndex < items.length)
-            Builder(
-              builder: (BuildContext context) {
-                final PhotoItem item = items[cell.photoIndex];
-                final String? vp = item.motionPhoto?.videoPath;
-                final int? texId = vp == null ? null : session.textureIds[vp];
-                if (texId == null) return const SizedBox.shrink();
-                final Size texSize =
-                    session.sizes[vp] ??
-                    Size(
-                      item.sourceWidth.toDouble(),
-                      item.sourceHeight.toDouble(),
-                    );
-                final Offset align = settings.cropAlignFor(item.path);
-                return Positioned.fromRect(
-                  rect: cell.rect,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(plan.cornerRadius),
-                    child: FittedBox(
-                      fit: BoxFit.cover,
-                      alignment: Alignment(align.dx, align.dy),
-                      child: SizedBox(
-                        width: texSize.width,
-                        height: texSize.height,
-                        child: Texture(textureId: texId),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
+            if (_buildItemTexture(items[cell.photoIndex]) case final Widget tex)
+              Positioned.fromRect(
+                rect: cell.rect,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(plan.cornerRadius),
+                  child: tex,
+                ),
+              ),
       ],
     );
   }
 }
 
-class _StageMotionPreviewPill extends StatelessWidget {
-  const _StageMotionPreviewPill({
-    required this.playing,
-    required this.label,
-    required this.onTap,
-  });
+class _StageMotionPreviewToggle extends StatelessWidget {
+  const _StageMotionPreviewToggle({required this.controller});
 
-  final bool playing;
-  final String label;
-  final VoidCallback onTap;
+  final GearLabController controller;
 
   @override
   Widget build(BuildContext context) {
-    return GlCompactPill(
-      label: label,
-      selected: playing,
-      toggled: true,
-      outlined: true,
-      solidAccent: true,
-      icon: playing
-          ? Icons.stop_circle_outlined
-          : Icons.motion_photos_on_rounded,
-      iconSize: 16,
-      onTap: onTap,
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return ValueListenableBuilder<MotionPreviewSession>(
+      valueListenable: controller.motionPreview,
+      builder: (_, MotionPreviewSession session, _) {
+        final bool playing = !session.isEmpty;
+        return GlCompactPill(
+          label: playing ? l10n.motionPreviewStop : l10n.motionPreviewPlay,
+          selected: playing,
+          toggled: true,
+          outlined: true,
+          solidAccent: true,
+          icon: playing
+              ? Icons.stop_circle_outlined
+              : Icons.motion_photos_on_rounded,
+          iconSize: 16,
+          onTap: () => controller.toggleMotionPreview(),
+        );
+      },
     );
   }
 }

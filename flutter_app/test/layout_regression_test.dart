@@ -5,7 +5,7 @@ import 'package:gearlab/design/theme.dart';
 import 'package:gearlab/domain/catalog.dart';
 import 'package:gearlab/domain/models.dart';
 import 'package:gearlab/l10n/generated/app_localizations.dart';
-import 'package:gearlab/platform/fake_app_platform.dart';
+import 'support/fake_app_platform.dart';
 import 'package:gearlab/presentation/editor/camera_panel.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/editor_page.dart';

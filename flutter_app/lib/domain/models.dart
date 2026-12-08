@@ -204,27 +204,7 @@ class WatermarkSettings {
   bool bold;
   bool italic;
 
-  WatermarkSettings clone() => WatermarkSettings(
-    layout: layout,
-    font: font,
-    bgStyle: bgStyle,
-    bgColor: bgColor,
-    bgBlur: bgBlur,
-    aspect: aspect,
-    photoWidthRatio: photoWidthRatio,
-    showRadius: showRadius,
-    cornerRadius: cornerRadius,
-    showShadow: showShadow,
-    shadowBlur: shadowBlur,
-    fieldOrder: List<WatermarkField>.from(fieldOrder),
-    enabledFields: Set<WatermarkField>.from(enabledFields),
-    customText: customText,
-    textColor: textColor,
-    use35mmFocal: use35mmFocal,
-    textScale: textScale,
-    bold: bold,
-    italic: italic,
-  );
+  WatermarkSettings clone() => WatermarkSettings()..copyFrom(this);
 
   void copyFrom(WatermarkSettings other) {
     layout = other.layout;
@@ -311,25 +291,7 @@ class CollageSettings {
     (Offset o) => o.dx.abs() > 0.001 || o.dy.abs() > 0.001,
   );
 
-  CollageSettings clone() => CollageSettings(
-    template: template,
-    aspect: aspect,
-    bgColor: bgColor,
-    outerPadding: outerPadding,
-    spacing: spacing,
-    cornerRadius: cornerRadius,
-    preferredOuterPadding: preferredOuterPadding,
-    preferredSpacing: preferredSpacing,
-    preferredCornerRadius: preferredCornerRadius,
-    preferredBgColor: preferredBgColor,
-    showHeader: showHeader,
-    headerTitle: headerTitle,
-    showNumbers: showNumbers,
-    showBeforeAfterLabels: showBeforeAfterLabels,
-    beforeLabel: beforeLabel,
-    afterLabel: afterLabel,
-    cellCropAlign: Map<String, Offset>.from(cellCropAlign),
-  );
+  CollageSettings clone() => CollageSettings()..copyFrom(this);
 
   void copyFrom(CollageSettings other) {
     template = other.template;
@@ -405,19 +367,7 @@ class StyleSettings {
   WatermarkSettings watermark;
   CollageSettings collage;
 
-  StyleSettings clone() => StyleSettings(
-    mode: mode,
-    cameraId: cameraId,
-    cameraScale: cameraScale,
-    showTitle: showTitle,
-    title: title,
-    subtitle: subtitle,
-    screenFit: screenFit,
-    screenGlare: screenGlare,
-    topColor: topColor,
-    watermark: watermark.clone(),
-    collage: collage.clone(),
-  );
+  StyleSettings clone() => StyleSettings()..copyFrom(this);
 
   void copyFrom(StyleSettings other) {
     mode = other.mode;

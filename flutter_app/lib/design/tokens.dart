@@ -310,8 +310,6 @@ abstract final class GlSpace {
   static const double md = 12;
   static const double lg = 16;
   static const double xl = 24;
-  static const double xxl = 32;
-  static const double xxxl = 48;
 }
 
 abstract final class GlRadius {
@@ -334,7 +332,6 @@ abstract final class GlCurve {
 
 abstract final class GlSize {
   static const double topBar = 56;
-  static const double topBarCompact = 52;
   static const double action = 32;
   static const double library = 276;
   static const double libraryLarge = 288;
@@ -386,4 +383,9 @@ abstract final class GlBackdrops {
     Color(0xFF4A453E),
     Color(0xFF171411),
   ];
+
+  /// Metallic finish swatch colors used by `GlCameraFinishBadge`.
+  static const Color finishSilverLight = Color(0xFFECE9E2);
+  static const Color finishSilverDark = Color(0xFF9A978E);
+  static const Color finishBlack = Color(0xFF232528);
 }

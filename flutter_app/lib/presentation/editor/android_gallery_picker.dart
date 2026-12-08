@@ -16,10 +16,7 @@ import '../../platform/app_platform.dart';
 /// by [AndroidGalleryPicker.pickSelection] so the workspace can drive a single
 /// continuous import progress overlay without double-spinner transitions.
 class GalleryPickSelection {
-  const GalleryPickSelection({
-    required this.assets,
-    this.previewThumb,
-  });
+  const GalleryPickSelection({required this.assets, this.previewThumb});
 
   final List<GalleryAsset> assets;
   final Uint8List? previewThumb;
@@ -27,33 +24,124 @@ class GalleryPickSelection {
   bool get isEmpty => assets.isEmpty;
 }
 
+class _ByteSlot extends ValueNotifier<Uint8List?> {
+  _ByteSlot(super.value);
+  bool get isIdle => !hasListeners;
+}
+
+/// Shared bounded byte LRU cache with per-key [ValueNotifier]s used by both
+/// grid thumbnails (200 entries) and fullscreen previews (18 entries).
+class _ByteLruCache {
+  _ByteLruCache({
+    required this.maxEntries,
+    required this.loader,
+    this.trackFailures = false,
+  });
+
+  final int maxEntries;
+  final Future<Uint8List?> Function(String id) loader;
+  final bool trackFailures;
+
+  final LinkedHashMap<String, Uint8List> _entries =
+      LinkedHashMap<String, Uint8List>();
+  final Map<String, _ByteSlot> _notifiers = <String, _ByteSlot>{};
+  final Set<String> _inFlight = <String>{};
+  final Set<String> _failed = <String>{};
+  bool _disposed = false;
+
+  Uint8List? read(String id) {
+    final Uint8List? bytes = _entries.remove(id);
+    if (bytes != null) _entries[id] = bytes;
+    return bytes;
+  }
+
+  ValueListenable<Uint8List?> listenableFor(String id) {
+    final _ByteSlot notifier = _notifiers.putIfAbsent(
+      id,
+      () => _ByteSlot(read(id)),
+    );
+    final Uint8List? cached = read(id);
+    if (cached != null && notifier.value == null) notifier.value = cached;
+    return notifier;
+  }
+
+  void ensureLoaded(String id, {Iterable<String> Function()? pinnedIds}) {
+    if (_disposed) return;
+    if (_entries.containsKey(id)) {
+      read(id);
+      return;
+    }
+    if (_inFlight.contains(id) || (trackFailures && _failed.contains(id))) {
+      return;
+    }
+    _inFlight.add(id);
+    unawaited(
+      loader(id).then((Uint8List? bytes) {
+        _inFlight.remove(id);
+        if (_disposed) return;
+        if (bytes == null || bytes.isEmpty) {
+          if (trackFailures) _failed.add(id);
+          return;
+        }
+        _entries.remove(id);
+        _entries[id] = bytes;
+        if (_entries.length > maxEntries) {
+          final Set<String> pinned = pinnedIds == null
+              ? const <String>{}
+              : pinnedIds().toSet();
+          for (final String key in _entries.keys.toList()) {
+            if (_entries.length <= maxEntries) break;
+            if (pinned.contains(key) || key == id) continue;
+            _entries.remove(key);
+            final _ByteSlot? notifier = _notifiers[key];
+            if (notifier != null) {
+              notifier.value = null;
+              if (notifier.isIdle) {
+                _notifiers.remove(key);
+                notifier.dispose();
+              }
+            }
+          }
+        }
+        _notifiers[id]?.value = bytes;
+      }, onError: (Object _, StackTrace _) {
+        _inFlight.remove(id);
+        if (trackFailures) _failed.add(id);
+      }),
+    );
+  }
+
+  void dispose() {
+    _disposed = true;
+    for (final ValueNotifier<Uint8List?> notifier in _notifiers.values) {
+      notifier.dispose();
+    }
+    _notifiers.clear();
+    _entries.clear();
+  }
+}
+
 /// In-app Android gallery picker backed directly by [AppPlatform]'s MediaStore
 /// bridge. Preserves full camera EXIF (bypassing OEM Photo Picker metadata
 /// stripping), defaults to date-added descending order, uses a two-mode
-/// Browse / Select workflow (clean grid tap-to-preview in Browse mode;
-/// tap, horizontal swipe, or long-press range drag-select in Select mode),
-/// and shares a bottom selected-thumbnail tray between grid and preview.
+/// Browse / Select workflow, and shares a bottom selected-thumbnail tray.
 class AndroidGalleryPicker extends StatefulWidget {
   const AndroidGalleryPicker({
     super.key,
     required this.platform,
     required this.initialPermission,
     this.maxSelection = 50,
-    this.returnSelectionImmediately = false,
   });
 
   final AppPlatform platform;
   final GalleryPermissionState initialPermission;
   final int maxSelection;
-  final bool returnSelectionImmediately;
 
-  // Session-level memory so reopening returns to the user's last album/filter.
   static String? _savedBucketId;
   static String? _savedBucketName;
   static bool _savedMotionOnly = false;
   static GallerySortBy _savedSortBy = GallerySortBy.dateAdded;
 
-  /// Resets remembered album/filter/sort state (used by tests).
   @visibleForTesting
   static void resetSessionMemory() {
     _savedBucketId = null;
@@ -62,12 +150,6 @@ class AndroidGalleryPicker extends StatefulWidget {
     _savedSortBy = GallerySortBy.dateAdded;
   }
 
-  /// Requests permission and opens the in-app gallery picker, returning the
-  /// selected [GalleryAsset]s and cached lead thumbnail immediately so the
-  /// editor can run materialization + EXIF parsing behind one progress card.
-  ///
-  /// Returns `null` when permission was denied (caller falls back to system
-  /// picker), or an empty [GalleryPickSelection] when cancelled.
   static Future<GalleryPickSelection?> pickSelection(
     BuildContext context, {
     required AppPlatform platform,
@@ -75,9 +157,7 @@ class AndroidGalleryPicker extends StatefulWidget {
   }) async {
     final GalleryPermissionState perm =
         await platform.requestGalleryPermission();
-    if (perm == GalleryPermissionState.denied) {
-      return null;
-    }
+    if (perm == GalleryPermissionState.denied) return null;
     if (!context.mounted) {
       return const GalleryPickSelection(assets: <GalleryAsset>[]);
     }
@@ -85,46 +165,14 @@ class AndroidGalleryPicker extends StatefulWidget {
         .push<GalleryPickSelection>(
           MaterialPageRoute<GalleryPickSelection>(
             fullscreenDialog: true,
-            builder: (BuildContext routeContext) => AndroidGalleryPicker(
+            builder: (_) => AndroidGalleryPicker(
               platform: platform,
               initialPermission: perm,
               maxSelection: maxSelection,
-              returnSelectionImmediately: true,
             ),
           ),
         );
     return result ?? const GalleryPickSelection(assets: <GalleryAsset>[]);
-  }
-
-  /// Requests permission and opens the in-app gallery picker.
-  ///
-  /// Returns:
-  /// - `null` when permission was denied so the caller can gracefully fall back
-  ///   to the system picker.
-  /// - an empty list when the user cancelled the picker.
-  /// - a list of materialized local file paths ready for `addPaths()`.
-  static Future<List<String>?> pick(
-    BuildContext context, {
-    required AppPlatform platform,
-    int maxSelection = 50,
-  }) async {
-    final GalleryPermissionState perm =
-        await platform.requestGalleryPermission();
-    if (perm == GalleryPermissionState.denied) {
-      return null;
-    }
-    if (!context.mounted) return const <String>[];
-    final List<String>? result = await Navigator.of(context).push<List<String>>(
-      MaterialPageRoute<List<String>>(
-        fullscreenDialog: true,
-        builder: (BuildContext routeContext) => AndroidGalleryPicker(
-          platform: platform,
-          initialPermission: perm,
-          maxSelection: maxSelection,
-        ),
-      ),
-    );
-    return result ?? const <String>[];
   }
 
   @override
@@ -133,17 +181,11 @@ class AndroidGalleryPicker extends StatefulWidget {
 
 class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
   static const int _pageSize = 90;
-  static const int _maxThumbCacheEntries = 200;
   static const double _gridGap = GlSpace.xxs;
   static const Duration _snackDuration = Duration(milliseconds: 1800);
 
   final ScrollController _scrollController = ScrollController();
-  final LinkedHashMap<String, Uint8List> _thumbCache =
-      LinkedHashMap<String, Uint8List>();
-  final Map<String, ValueNotifier<Uint8List?>> _thumbNotifiers =
-      <String, ValueNotifier<Uint8List?>>{};
-  final Set<String> _thumbInFlight = <String>{};
-  final Set<String> _thumbFailed = <String>{};
+  late final _ByteLruCache _thumbs;
 
   late GalleryPermissionState _permission;
   List<GalleryAlbum> _albums = const <GalleryAlbum>[];
@@ -162,10 +204,8 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
   bool _loadingInitial = true;
   int? _loadingMoreGen;
   bool _hasMore = true;
-  bool _importing = false;
   int _loadGeneration = 0;
 
-  // Range drag-to-select state (supports both circle pan and long-press drag).
   final GlobalKey _gridKey = GlobalKey();
   int? _dragAnchorIndex;
   int? _dragLastHoverIndex;
@@ -182,6 +222,11 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
   @override
   void initState() {
     super.initState();
+    _thumbs = _ByteLruCache(
+      maxEntries: 200,
+      loader: widget.platform.loadGalleryThumbnail,
+      trackFailures: true,
+    );
     _permission = widget.initialPermission;
     _selectedBucketId = AndroidGalleryPicker._savedBucketId;
     _selectedBucketName = AndroidGalleryPicker._savedBucketName;
@@ -198,32 +243,14 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
     _scrollController.dispose();
     _selectionVersion.dispose();
     _assetsVersion.dispose();
-    for (final ValueNotifier<Uint8List?> notifier in _thumbNotifiers.values) {
-      notifier.dispose();
-    }
-    _thumbNotifiers.clear();
+    _thumbs.dispose();
     super.dispose();
   }
 
-  Uint8List? _readThumbLru(String assetId) {
-    final Uint8List? bytes = _thumbCache.remove(assetId);
-    if (bytes != null) {
-      _thumbCache[assetId] = bytes;
-    }
-    return bytes;
-  }
-
-  ValueListenable<Uint8List?> _thumbListenable(String assetId) {
-    final ValueNotifier<Uint8List?> existing = _thumbNotifiers.putIfAbsent(
-      assetId,
-      () => ValueNotifier<Uint8List?>(_readThumbLru(assetId)),
-    );
-    final Uint8List? cached = _readThumbLru(assetId);
-    if (cached != null && existing.value == null) {
-      existing.value = cached;
-    }
-    return existing;
-  }
+  void _ensureThumbnail(String assetId) => _thumbs.ensureLoaded(
+    assetId,
+    pinnedIds: () => _selected.map((GalleryAsset a) => a.id),
+  );
 
   void _saveSessionMemory() {
     AndroidGalleryPicker._savedBucketId = _selectedBucketId;
@@ -260,9 +287,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
         _selectedBucketName = null;
         _saveSessionMemory();
       }
-      setState(() {
-        _albums = albums;
-      });
+      setState(() => _albums = albums);
       await _loadNextPage(generation: gen);
     } catch (_) {
       if (mounted && gen == _loadGeneration) {
@@ -283,16 +308,13 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
       _hasMore = true;
     });
     _assetsVersion.value += 1;
-    if (_scrollController.hasClients) {
-      _scrollController.jumpTo(0);
-    }
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
     await _loadNextPage(generation: gen);
   }
 
   Future<void> _selectAlbum(GalleryAlbum? album) async {
-    final String? nextId = album?.id;
-    if (nextId == _selectedBucketId) return;
-    _selectedBucketId = nextId;
+    if (album?.id == _selectedBucketId) return;
+    _selectedBucketId = album?.id;
     _selectedBucketName = album?.name;
     await _reloadAssets();
   }
@@ -324,34 +346,25 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
         });
       }
     } finally {
-      if (_loadingMoreGen == gen) {
-        _loadingMoreGen = null;
-      }
+      if (_loadingMoreGen == gen) _loadingMoreGen = null;
     }
   }
 
-  int _selectionIndexOf(String assetId) {
-    for (int i = 0; i < _selected.length; i++) {
-      if (_selected[i].id == assetId) return i;
-    }
-    return -1;
-  }
+  int _selectionIndexOf(String assetId) =>
+      _selected.indexWhere((GalleryAsset a) => a.id == assetId);
 
-  void _showLimitSnack() {
+  void _showSnack(String text) {
     if (!mounted) return;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: _snackDuration,
-          content: Text(l10n.galleryPickerLimitReached(widget.maxSelection)),
-        ),
-      );
+      ..showSnackBar(SnackBar(duration: _snackDuration, content: Text(text)));
   }
 
+  void _showLimitSnack() => _showSnack(
+    AppLocalizations.of(context).galleryPickerLimitReached(widget.maxSelection),
+  );
+
   bool _setSelected(GalleryAsset asset, bool wantSelected) {
-    if (_importing) return false;
     final int idx = _selectionIndexOf(asset.id);
     if (wantSelected) {
       if (idx >= 0) return true;
@@ -359,43 +372,33 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
         _showLimitSnack();
         return false;
       }
-      setState(() {
-        _selected.add(asset);
-      });
-      _selectionVersion.value += 1;
-      return true;
+      setState(() => _selected.add(asset));
     } else {
       if (idx < 0) return true;
-      setState(() {
-        _selected.removeAt(idx);
-      });
-      _selectionVersion.value += 1;
-      return true;
+      setState(() => _selected.removeAt(idx));
     }
+    _selectionVersion.value += 1;
+    return true;
   }
 
-  void _toggleSelect(GalleryAsset asset) {
-    final bool currentlySelected = _selectionIndexOf(asset.id) >= 0;
-    _setSelected(asset, !currentlySelected);
-  }
+  void _toggleSelect(GalleryAsset asset) =>
+      _setSelected(asset, _selectionIndexOf(asset.id) < 0);
 
   Future<void> _requestMoreAccess() async {
     final GalleryPermissionState next = await widget.platform
         .requestGalleryPermission(forcePrompt: true);
     if (!mounted) return;
-    setState(() {
-      _permission = next;
-    });
+    setState(() => _permission = next);
     await _loadAlbumsAndReset();
   }
 
   void _enterSelectionMode() {
-    if (_importing || _selectionMode) return;
+    if (_selectionMode) return;
     setState(() => _selectionMode = true);
   }
 
   void _exitSelectionMode() {
-    if (_importing || !_selectionMode) return;
+    if (!_selectionMode) return;
     _handleRangeDragEnd();
     setState(() {
       _selectionMode = false;
@@ -404,133 +407,56 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
     _selectionVersion.value += 1;
   }
 
-  Future<void> _confirmImportAssets(List<GalleryAsset> toImport) async {
-    if (toImport.isEmpty || _importing) return;
-    if (widget.returnSelectionImmediately) {
-      final Uint8List? thumb = _readThumbLru(toImport.first.id);
-      Navigator.of(context).pop<GalleryPickSelection>(
-        GalleryPickSelection(
-          assets: List<GalleryAsset>.unmodifiable(toImport),
-          previewThumb: thumb,
-        ),
-      );
-      return;
-    }
-    setState(() => _importing = true);
-    List<String> paths = const <String>[];
-    bool failed = false;
-    try {
-      paths = await widget.platform.materializeGalleryAssets(
-        List<GalleryAsset>.unmodifiable(toImport),
-      );
-    } catch (_) {
-      failed = true;
-    }
-    if (!mounted) return;
-    if (failed || paths.isEmpty) {
-      setState(() => _importing = false);
-      final AppLocalizations l10n = AppLocalizations.of(context);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            duration: _snackDuration,
-            content: Text(l10n.importFailed),
-          ),
-        );
-      return;
-    }
-    Navigator.of(context).pop<List<String>>(paths);
-  }
-
-  Future<void> _confirmImport() => _confirmImportAssets(_selected);
-
-  void _ensureThumbnail(String assetId) {
-    if (_thumbCache.containsKey(assetId)) {
-      _readThumbLru(assetId);
-      return;
-    }
-    if (_thumbInFlight.contains(assetId) || _thumbFailed.contains(assetId)) {
-      return;
-    }
-    _thumbInFlight.add(assetId);
-    unawaited(
-      widget.platform.loadGalleryThumbnail(assetId).then((Uint8List? bytes) {
-        _thumbInFlight.remove(assetId);
-        if (!mounted) return;
-        if (bytes == null || bytes.isEmpty) {
-          _thumbFailed.add(assetId);
-          return;
-        }
-        _thumbCache.remove(assetId);
-        _thumbCache[assetId] = bytes;
-        if (_thumbCache.length > _maxThumbCacheEntries) {
-          final Set<String> pinnedIds = _selected
-              .map((GalleryAsset a) => a.id)
-              .toSet();
-          final List<String> candidates = _thumbCache.keys.toList();
-          for (final String key in candidates) {
-            if (_thumbCache.length <= _maxThumbCacheEntries) break;
-            if (pinnedIds.contains(key) || key == assetId) continue;
-            _thumbCache.remove(key);
-          }
-        }
-        final ValueNotifier<Uint8List?>? notifier = _thumbNotifiers[assetId];
-        if (notifier != null) {
-          notifier.value = bytes;
-        }
-      }, onError: (Object _, StackTrace _) {
-        _thumbInFlight.remove(assetId);
-        _thumbFailed.add(assetId);
-      }),
+  void _confirmImportAssets(List<GalleryAsset> toImport) {
+    if (toImport.isEmpty) return;
+    Navigator.of(context).pop<GalleryPickSelection>(
+      GalleryPickSelection(
+        assets: List<GalleryAsset>.unmodifiable(toImport),
+        previewThumb: _thumbs.read(toImport.first.id),
+      ),
     );
   }
 
   Offset? _gridLocalOffset(Offset globalPosition) {
-    final BuildContext? gridCtx = _gridKey.currentContext;
-    if (gridCtx == null) return null;
-    final RenderObject? ro = gridCtx.findRenderObject();
-    if (ro is! RenderBox) return null;
-    return ro.globalToLocal(globalPosition);
+    final RenderObject? ro = _gridKey.currentContext?.findRenderObject();
+    return ro is RenderBox ? ro.globalToLocal(globalPosition) : null;
   }
 
   int _assetIndexAtGlobalOffset(Offset globalPosition) {
     if (_lastGridWidth <= 0 || _assets.isEmpty) return -1;
-    final Offset? localPosition = _gridLocalOffset(globalPosition);
-    if (localPosition == null) return -1;
+    final Offset? local = _gridLocalOffset(globalPosition);
+    if (local == null) return -1;
     final int cols = _lastGridCols;
     final double innerWidth = _lastGridWidth - (_gridGap * 2);
-    if (innerWidth <= 0) return -1;
     final double cellExtent = (innerWidth - _gridGap * (cols - 1)) / cols;
-    if (cellExtent <= 0) return -1;
-    final double x = (localPosition.dx - _gridGap).clamp(0.0, innerWidth - 1.0);
+    if (innerWidth <= 0 || cellExtent <= 0) return -1;
+    final double x = (local.dx - _gridGap).clamp(0.0, innerWidth - 1.0);
     final double y =
-        localPosition.dy +
+        local.dy +
         (_scrollController.hasClients ? _scrollController.offset : 0.0) -
         _gridGap;
     if (y < 0) return 0;
     final int col = (x / (cellExtent + _gridGap)).floor().clamp(0, cols - 1);
     final int row = (y / (cellExtent + _gridGap)).floor();
-    final int idx = row * cols + col;
-    return idx.clamp(0, _assets.length - 1);
+    return (row * cols + col).clamp(0, _assets.length - 1);
   }
 
   void _applyRangeSelection(int hoverIndex) {
     final int? anchor = _dragAnchorIndex;
     final bool? target = _dragSelectTarget;
     if (anchor == null || target == null) return;
-    final int lo = math.min(anchor, hoverIndex);
-    final int hi = math.max(anchor, hoverIndex);
     final List<GalleryAsset> next = List<GalleryAsset>.from(_dragPreSnapshot);
 
     if (target) {
-      final Set<String> existingIds = next
-          .map((GalleryAsset a) => a.id)
-          .toSet();
+      final Set<String> existingIds = next.map((GalleryAsset a) => a.id).toSet();
       final bool forward = hoverIndex >= anchor;
       final int step = forward ? 1 : -1;
       bool hitLimit = false;
-      for (int i = anchor; forward ? i <= hoverIndex : i >= hoverIndex; i += step) {
+      for (
+        int i = anchor;
+        forward ? i <= hoverIndex : i >= hoverIndex;
+        i += step
+      ) {
         if (i < 0 || i >= _assets.length) continue;
         final GalleryAsset item = _assets[i];
         if (existingIds.contains(item.id)) continue;
@@ -546,6 +472,8 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
         _showLimitSnack();
       }
     } else {
+      final int lo = math.min(anchor, hoverIndex);
+      final int hi = math.max(anchor, hoverIndex);
       final Set<String> removeIds = <String>{
         for (int i = lo; i <= hi; i++)
           if (i >= 0 && i < _assets.length) _assets[i].id,
@@ -569,51 +497,47 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
       return;
     }
     const double edgeZone = 72.0;
-    const double maxStepPerTick = 14.0;
+    const double maxStep = 14.0;
     double velocity = 0;
     if (local.dy < edgeZone) {
-      final double factor = ((edgeZone - local.dy) / edgeZone).clamp(0.0, 1.0);
-      velocity = -maxStepPerTick * factor;
+      velocity = -maxStep * ((edgeZone - local.dy) / edgeZone).clamp(0.0, 1.0);
     } else if (local.dy > _lastGridHeight - edgeZone) {
-      final double factor =
+      velocity =
+          maxStep *
           ((local.dy - (_lastGridHeight - edgeZone)) / edgeZone).clamp(
             0.0,
             1.0,
           );
-      velocity = maxStepPerTick * factor;
     }
     _autoScrollVelocity = velocity;
     if (velocity == 0) {
       _stopAutoScroll();
       return;
     }
-    _autoScrollTimer ??= Timer.periodic(
-      const Duration(milliseconds: 16),
-      (_) {
-        if (!mounted ||
-            _dragAnchorIndex == null ||
-            !_scrollController.hasClients ||
-            _autoScrollVelocity == 0) {
-          _stopAutoScroll();
-          return;
+    _autoScrollTimer ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (!mounted ||
+          _dragAnchorIndex == null ||
+          !_scrollController.hasClients ||
+          _autoScrollVelocity == 0) {
+        _stopAutoScroll();
+        return;
+      }
+      final ScrollPosition pos = _scrollController.position;
+      final double nextOffset = (pos.pixels + _autoScrollVelocity).clamp(
+        pos.minScrollExtent,
+        pos.maxScrollExtent,
+      );
+      if ((nextOffset - pos.pixels).abs() < 0.5) return;
+      _scrollController.jumpTo(nextOffset);
+      final Offset? dragPos = _lastDragGlobalPos;
+      if (dragPos != null) {
+        final int idx = _assetIndexAtGlobalOffset(dragPos);
+        if (idx >= 0 && idx != _dragLastHoverIndex) {
+          _dragLastHoverIndex = idx;
+          _applyRangeSelection(idx);
         }
-        final ScrollPosition pos = _scrollController.position;
-        final double nextOffset = (pos.pixels + _autoScrollVelocity).clamp(
-          pos.minScrollExtent,
-          pos.maxScrollExtent,
-        );
-        if ((nextOffset - pos.pixels).abs() < 0.5) return;
-        _scrollController.jumpTo(nextOffset);
-        final Offset? dragPos = _lastDragGlobalPos;
-        if (dragPos != null) {
-          final int idx = _assetIndexAtGlobalOffset(dragPos);
-          if (idx >= 0 && idx != _dragLastHoverIndex) {
-            _dragLastHoverIndex = idx;
-            _applyRangeSelection(idx);
-          }
-        }
-      },
-    );
+      }
+    });
   }
 
   void _stopAutoScroll() {
@@ -624,16 +548,14 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
   }
 
   void _handleRangeDragStart(int startIndex) {
-    if (_importing || startIndex < 0 || startIndex >= _assets.length) return;
-    final GalleryAsset startAsset = _assets[startIndex];
-    final bool target = _selectionIndexOf(startAsset.id) < 0;
+    if (startIndex < 0 || startIndex >= _assets.length) return;
     _dragAnchorIndex = startIndex;
     _dragLastHoverIndex = startIndex;
     _dragPreSnapshot = List<GalleryAsset>.from(_selected);
     _dragLimitNotified = false;
-    setState(() {
-      _dragSelectTarget = target;
-    });
+    setState(
+      () => _dragSelectTarget = _selectionIndexOf(_assets[startIndex].id) < 0,
+    );
     _applyRangeSelection(startIndex);
     unawaited(HapticFeedback.selectionClick());
   }
@@ -651,9 +573,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
   void _handleRangeDragEnd() {
     _stopAutoScroll();
     if (_dragSelectTarget == null && _dragAnchorIndex == null) return;
-    setState(() {
-      _dragSelectTarget = null;
-    });
+    setState(() => _dragSelectTarget = null);
     _dragAnchorIndex = null;
     _dragLastHoverIndex = null;
     _dragPreSnapshot = const <GalleryAsset>[];
@@ -661,17 +581,15 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
   }
 
   Future<void> _openPreview(int initialIndex) async {
-    if (_importing || initialIndex < 0 || initialIndex >= _assets.length) {
-      return;
-    }
+    if (initialIndex < 0 || initialIndex >= _assets.length) return;
     final List<GalleryAsset>? toImport = await Navigator.of(context)
         .push<List<GalleryAsset>>(
           MaterialPageRoute<List<GalleryAsset>>(
-            builder: (BuildContext routeContext) => _GalleryFullscreenPreview(
+            builder: (_) => _GalleryFullscreenPreview(
               platform: widget.platform,
               assets: _assets,
               selected: _selected,
-              thumbListenableFor: _thumbListenable,
+              thumbListenableFor: _thumbs.listenableFor,
               selectionVersion: _selectionVersion,
               assetsVersion: _assetsVersion,
               initialIndex: initialIndex,
@@ -688,7 +606,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
           ),
         );
     if (toImport != null && toImport.isNotEmpty && mounted) {
-      await _confirmImportAssets(toImport);
+      _confirmImportAssets(toImport);
     }
   }
 
@@ -705,60 +623,58 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(GlRadius.xl)),
       ),
-      builder: (BuildContext sheetContext) {
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.62,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    GlSpace.lg,
-                    GlSpace.md,
-                    GlSpace.lg,
-                    GlSpace.sm,
-                  ),
-                  child: Text(
-                    l10n.galleryPickerSelectAlbum,
-                    style: GlType.paneTitle.copyWith(color: p.ink),
-                  ),
+      builder: (BuildContext sheetContext) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.62,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  GlSpace.lg,
+                  GlSpace.md,
+                  GlSpace.lg,
+                  GlSpace.sm,
                 ),
-                Divider(height: 1, thickness: 1, color: p.lineSoft),
-                Flexible(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: <Widget>[
-                      _AlbumOptionRow(
-                        name: l10n.galleryPickerAllPhotos,
-                        count: totalCount,
-                        selected: _selectedBucketId == null,
+                child: Text(
+                  l10n.galleryPickerSelectAlbum,
+                  style: GlType.paneTitle.copyWith(color: p.ink),
+                ),
+              ),
+              Divider(height: 1, thickness: 1, color: p.lineSoft),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: <Widget>[
+                    _GalleryOptionRow.album(
+                      name: l10n.galleryPickerAllPhotos,
+                      count: totalCount,
+                      selected: _selectedBucketId == null,
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        unawaited(_selectAlbum(null));
+                      },
+                    ),
+                    for (final GalleryAlbum album in _albums)
+                      _GalleryOptionRow.album(
+                        name: album.name,
+                        count: album.count,
+                        selected: _selectedBucketId == album.id,
                         onTap: () {
                           Navigator.of(sheetContext).pop();
-                          unawaited(_selectAlbum(null));
+                          unawaited(_selectAlbum(album));
                         },
                       ),
-                      for (final GalleryAlbum album in _albums)
-                        _AlbumOptionRow(
-                          name: album.name,
-                          count: album.count,
-                          selected: _selectedBucketId == album.id,
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            unawaited(_selectAlbum(album));
-                          },
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -766,7 +682,6 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
       _motionOnly || _sortBy != GallerySortBy.dateAdded;
 
   Future<void> _showFilterMenu() async {
-    if (_importing) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
     final EdgeInsets pad = MediaQuery.paddingOf(context);
@@ -790,11 +705,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
         barrierLabel: l10n.cancel,
         barrierColor: p.scrim.withValues(alpha: 0.16),
         transitionDuration: context.glDuration(GlDuration.fast),
-        pageBuilder: (
-          BuildContext dialogContext,
-          Animation<double> animation,
-          Animation<double> secondaryAnimation,
-        ) {
+        pageBuilder: (BuildContext dialogContext, _, _) {
           void setSort(GallerySortBy next) {
             Navigator.of(dialogContext).pop();
             if (_sortBy == next) return;
@@ -802,11 +713,30 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
             unawaited(_reloadAssets());
           }
 
-          void toggleMotion() {
-            Navigator.of(dialogContext).pop();
-            _motionOnly = !_motionOnly;
-            unawaited(_reloadAssets());
-          }
+          Widget sectionHeader(String text, {double top = GlSpace.xxs}) =>
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  GlSpace.sm,
+                  top,
+                  GlSpace.sm,
+                  GlSpace.xxs,
+                ),
+                child: Text(
+                  text,
+                  style: GlType.micro.copyWith(
+                    color: p.ink3,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              );
+
+          Widget divider() => Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: GlSpace.xs,
+              vertical: GlSpace.xxs,
+            ),
+            child: Divider(height: 1, thickness: 1, color: p.lineSoft),
+          );
 
           return Stack(
             children: <Widget>[
@@ -835,120 +765,67 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  GlSpace.sm,
-                                  GlSpace.xs,
-                                  GlSpace.sm,
-                                  GlSpace.xxs,
-                                ),
-                                child: Text(
-                                  l10n.galleryPickerSortSection,
-                                  style: GlType.micro.copyWith(
-                                    color: p.ink3,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
+                            sectionHeader(
+                              l10n.galleryPickerSortSection,
+                              top: GlSpace.xs,
+                            ),
+                            _GalleryOptionRow.menu(
+                              icon: Icons.schedule_rounded,
+                              label: l10n.galleryPickerSortAdded,
+                              selected: _sortBy == GallerySortBy.dateAdded,
+                              onTap: () => setSort(GallerySortBy.dateAdded),
+                            ),
+                            _GalleryOptionRow.menu(
+                              icon: Icons.calendar_today_outlined,
+                              label: l10n.galleryPickerSortTaken,
+                              selected: _sortBy == GallerySortBy.dateTaken,
+                              onTap: () => setSort(GallerySortBy.dateTaken),
+                            ),
+                            divider(),
+                            sectionHeader(l10n.galleryPickerFilter),
+                            _GalleryOptionRow.menu(
+                              icon: Icons.motion_photos_on_rounded,
+                              label: l10n.galleryPickerMotionOnly,
+                              selected: _motionOnly,
+                              checkbox: true,
+                              onTap: () {
+                                Navigator.of(dialogContext).pop();
+                                _motionOnly = !_motionOnly;
+                                unawaited(_reloadAssets());
+                              },
+                            ),
+                            if (_permission ==
+                                GalleryPermissionState.limited) ...<Widget>[
+                              divider(),
+                              _GalleryOptionRow.menu(
+                                icon: Icons.lock_outline_rounded,
+                                label: l10n.galleryPickerAddMore,
+                                selected: false,
+                                trailingChevron: true,
+                                onTap: () {
+                                  Navigator.of(dialogContext).pop();
+                                  unawaited(_requestMoreAccess());
+                                },
                               ),
-                              _FilterMenuOptionRow(
-                                icon: Icons.schedule_rounded,
-                                label: l10n.galleryPickerSortAdded,
-                                selected: _sortBy == GallerySortBy.dateAdded,
-                                checkbox: false,
-                                onTap: () => setSort(GallerySortBy.dateAdded),
-                              ),
-                              _FilterMenuOptionRow(
-                                icon: Icons.calendar_today_outlined,
-                                label: l10n.galleryPickerSortTaken,
-                                selected: _sortBy == GallerySortBy.dateTaken,
-                                checkbox: false,
-                                onTap: () => setSort(GallerySortBy.dateTaken),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: GlSpace.xs,
-                                  vertical: GlSpace.xxs,
-                                ),
-                                child: Divider(
-                                  height: 1,
-                                  thickness: 1,
-                                  color: p.lineSoft,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  GlSpace.sm,
-                                  GlSpace.xxs,
-                                  GlSpace.sm,
-                                  GlSpace.xxs,
-                                ),
-                                child: Text(
-                                  l10n.galleryPickerFilter,
-                                  style: GlType.micro.copyWith(
-                                    color: p.ink3,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              _FilterMenuOptionRow(
-                                icon: Icons.motion_photos_on_rounded,
-                                label: l10n.galleryPickerMotionOnly,
-                                selected: _motionOnly,
-                                checkbox: true,
-                                onTap: toggleMotion,
-                              ),
-                              if (_permission ==
-                                  GalleryPermissionState.limited) ...<Widget>[
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: GlSpace.xs,
-                                    vertical: GlSpace.xxs,
-                                  ),
-                                  child: Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: p.lineSoft,
-                                  ),
-                                ),
-                                _FilterMenuOptionRow(
-                                  icon: Icons.lock_outline_rounded,
-                                  label: l10n.galleryPickerAddMore,
-                                  selected: false,
-                                  checkbox: false,
-                                  trailingChevron: true,
-                                  onTap: () {
-                                    Navigator.of(dialogContext).pop();
-                                    unawaited(_requestMoreAccess());
-                                  },
-                                ),
-                              ],
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
+              ),
             ],
           );
         },
-        transitionBuilder: (
-          BuildContext ctx,
-          Animation<double> anim,
-          Animation<double> _,
-          Widget child,
-        ) {
-          final Animation<double> curved = CurvedAnimation(
-            parent: anim,
-            curve: GlCurve.standard,
-          );
-          return FadeTransition(opacity: curved, child: child);
-        },
+        transitionBuilder: (_, Animation<double> anim, _, Widget child) =>
+            FadeTransition(
+              opacity: CurvedAnimation(parent: anim, curve: GlCurve.standard),
+              child: child,
+            ),
       );
     } finally {
-      if (mounted) {
-        setState(() => _filterMenuOpen = false);
-      }
+      if (mounted) setState(() => _filterMenuOpen = false);
     }
   }
 
@@ -960,19 +837,15 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
         _selectedBucketName ?? l10n.galleryPickerAllPhotos;
 
     return PopScope(
-      canPop: !_importing && !_selectionMode,
+      canPop: !_selectionMode,
       onPopInvokedWithResult: (bool didPop, Object? _) {
-        if (!didPop && _selectionMode && !_importing) {
-          _exitSelectionMode();
-        }
+        if (!didPop && _selectionMode) _exitSelectionMode();
       },
       child: Scaffold(
         backgroundColor: p.surface,
         body: SafeArea(
           child: Column(
             children: <Widget>[
-              // Header: Browse mode (Close · Album · Select · Filter)
-              //         Select mode (Cancel · Selected N · Filter)
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: GlSpace.xs,
@@ -988,7 +861,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
                       GlButton(
                         label: l10n.cancel,
                         variant: GlButtonVariant.ghost,
-                        onPressed: _importing ? null : _exitSelectionMode,
+                        onPressed: _exitSelectionMode,
                       ),
                       Expanded(
                         child: Center(
@@ -1008,9 +881,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
                       GlIconButton(
                         icon: Icons.close_rounded,
                         tooltip: l10n.cancel,
-                        onPressed: _importing
-                            ? null
-                            : () => Navigator.of(context).pop(),
+                        onPressed: () => Navigator.of(context).pop(),
                       ),
                       Expanded(
                         child: Semantics(
@@ -1073,7 +944,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
                       tooltip: l10n.galleryPickerFilter,
                       open: _filterMenuOpen,
                       hasActiveFilter: _hasActiveFilter,
-                      onPressed: _importing ? null : _showFilterMenu,
+                      onPressed: _showFilterMenu,
                     ),
                   ],
                 ),
@@ -1107,22 +978,16 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
                       const SizedBox(width: GlSpace.sm),
                       GlCompactPill(
                         label: l10n.galleryPickerAddMore,
-                        onTap: () {
-                          if (!_importing) {
-                            unawaited(_requestMoreAccess());
-                          }
-                        },
+                        onTap: () => unawaited(_requestMoreAccess()),
                       ),
                     ],
                   ),
                 ),
-              // Continuous grid body
               Expanded(
                 child: _loadingInitial
                     ? Center(
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
+                        child: SizedBox.square(
+                          dimension: 24,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: p.accent,
@@ -1207,12 +1072,13 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
                               itemBuilder: (BuildContext context, int index) {
                                 final GalleryAsset asset = _assets[index];
                                 _ensureThumbnail(asset.id);
-                                final int selIdx = _selectionIndexOf(asset.id);
                                 return _GalleryAssetTile(
                                   key: ValueKey<String>(asset.id),
                                   asset: asset,
-                                  thumbListenable: _thumbListenable(asset.id),
-                                  selectionIndex: selIdx,
+                                  thumbListenable: _thumbs.listenableFor(
+                                    asset.id,
+                                  ),
+                                  selectionIndex: _selectionIndexOf(asset.id),
                                   selectionMode: _selectionMode,
                                   motionBadgeLabel: l10n.motionLiveBadge,
                                   selectLabel: l10n.galleryPickerSelectPhoto,
@@ -1227,54 +1093,175 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
                         },
                       ),
               ),
-              // Bottom action bar (visible only in selection mode)
               if (_selectionMode)
                 Container(
-                  padding: const EdgeInsets.fromLTRB(
-                    GlSpace.md,
-                    GlSpace.sm,
-                    GlSpace.md,
-                    GlSpace.sm,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlSpace.md,
+                    vertical: GlSpace.sm,
                   ),
                   decoration: BoxDecoration(
                     color: p.surface,
                     border: Border(top: BorderSide(color: p.lineSoft)),
                   ),
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _selected.isEmpty
-                            ? Text(
-                                l10n.galleryPickerSelectHint,
-                                style: GlType.caption.copyWith(color: p.ink3),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              )
-                            : _SelectedThumbnailTray(
-                                selected: _selected,
-                                thumbListenableFor: _thumbListenable,
-                                onEnsureThumbnail: _ensureThumbnail,
-                                actionHint: l10n.galleryPickerRemoveFromSelection,
-                                onTapItem: (GalleryAsset asset) =>
-                                    _setSelected(asset, false),
-                              ),
-                      ),
-                      const SizedBox(width: GlSpace.md),
-                      GlButton(
-                        label: l10n.galleryPickerImportCount(_selected.length),
-                        variant: GlButtonVariant.primary,
-                        busy: _importing,
-                        onPressed: _selected.isEmpty || _importing
-                            ? null
-                            : _confirmImport,
-                      ),
-                    ],
+                  child: _SelectionActionRow(
+                    selected: _selected,
+                    thumbListenableFor: _thumbs.listenableFor,
+                    onEnsureThumbnail: _ensureThumbnail,
+                    emptyText: l10n.galleryPickerSelectHint,
+                    trayActionHint: l10n.galleryPickerRemoveFromSelection,
+                    importLabel: l10n.galleryPickerImportCount(_selected.length),
+                    onTapTrayItem: (GalleryAsset a) => _setSelected(a, false),
+                    onImport: _selected.isEmpty
+                        ? null
+                        : () => _confirmImportAssets(_selected),
                   ),
                 ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Shared memory-thumbnail view used by grid tiles and the bottom tray.
+class _ThumbMemoryImage extends StatelessWidget {
+  const _ThumbMemoryImage({
+    required this.listenable,
+    this.placeholder,
+  });
+
+  final ValueListenable<Uint8List?> listenable;
+  final Widget? placeholder;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Uint8List?>(
+      valueListenable: listenable,
+      builder: (_, Uint8List? bytes, _) {
+        if (bytes == null) return placeholder ?? const SizedBox.shrink();
+        return Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.low,
+        );
+      },
+    );
+  }
+}
+
+/// Shared numbered accent pill badge for grid tiles, bottom tray items, and
+/// fullscreen preview selection toggle.
+class _SelectionOrderBadge extends StatelessWidget {
+  const _SelectionOrderBadge({
+    required this.number,
+    required this.palette,
+    this.size = 22,
+    this.horizontalPadding = GlSpace.xs,
+    this.maxScale = 1.25,
+    this.shadow = false,
+  });
+
+  final int number;
+  final GlPalette palette;
+  final double size;
+  final double horizontalPadding;
+  final double maxScale;
+  final bool shadow;
+
+  @override
+  Widget build(BuildContext context) {
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: maxScale,
+      child: Container(
+        constraints: BoxConstraints(minWidth: size, minHeight: size),
+        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: palette.accent,
+          borderRadius: BorderRadius.circular(GlRadius.pill),
+          boxShadow: shadow
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: palette.shadow,
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Text(
+          '$number',
+          style: GlType.micro.copyWith(
+            color: palette.onAccent,
+            fontWeight: FontWeight.w700,
+            fontFeatures: const <FontFeature>[GlType.tabular],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectionActionRow extends StatelessWidget {
+  const _SelectionActionRow({
+    required this.selected,
+    required this.thumbListenableFor,
+    required this.onEnsureThumbnail,
+    required this.emptyText,
+    required this.trayActionHint,
+    required this.importLabel,
+    required this.onTapTrayItem,
+    required this.onImport,
+    this.activeAssetId,
+    this.dark = false,
+  });
+
+  final List<GalleryAsset> selected;
+  final ValueListenable<Uint8List?> Function(String assetId) thumbListenableFor;
+  final ValueChanged<String> onEnsureThumbnail;
+  final String emptyText;
+  final String trayActionHint;
+  final String importLabel;
+  final ValueChanged<GalleryAsset> onTapTrayItem;
+  final VoidCallback? onImport;
+  final String? activeAssetId;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = dark ? GlPalette.dark : context.gl;
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: selected.isEmpty
+              ? Text(
+                  emptyText,
+                  style: GlType.caption.copyWith(
+                    color: p.ink3,
+                    fontFeatures: const <FontFeature>[GlType.tabular],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                )
+              : _SelectedThumbnailTray(
+                  selected: selected,
+                  thumbListenableFor: thumbListenableFor,
+                  onEnsureThumbnail: onEnsureThumbnail,
+                  actionHint: trayActionHint,
+                  activeAssetId: activeAssetId,
+                  dark: dark,
+                  onTapItem: onTapTrayItem,
+                ),
+        ),
+        const SizedBox(width: GlSpace.md),
+        GlButton(
+          label: importLabel,
+          variant: GlButtonVariant.primary,
+          onPressed: onImport,
+        ),
+      ],
     );
   }
 }
@@ -1305,23 +1292,17 @@ class _GalleryAssetTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     final bool selected = selectionIndex >= 0;
-    final StringBuffer semanticLabel = StringBuffer();
-    if (selectionMode) {
-      semanticLabel.write('$selectLabel ${asset.name}');
-      if (selected) {
-        semanticLabel.write(' #${selectionIndex + 1}');
-      }
-    } else {
-      semanticLabel.write('${asset.name} $previewLabel');
-    }
-    if (asset.isMotionPhoto) {
-      semanticLabel.write(' $motionBadgeLabel');
-    }
+    final StringBuffer label = StringBuffer(
+      selectionMode
+          ? '$selectLabel ${asset.name}${selected ? ' #${selectionIndex + 1}' : ''}'
+          : '${asset.name} $previewLabel',
+    );
+    if (asset.isMotionPhoto) label.write(' $motionBadgeLabel');
 
     return Semantics(
       button: true,
       selected: selectionMode ? selected : null,
-      label: semanticLabel.toString(),
+      label: label.toString(),
       onTap: onTap,
       excludeSemantics: true,
       child: ClipRRect(
@@ -1330,20 +1311,8 @@ class _GalleryAssetTile extends StatelessWidget {
           fit: StackFit.expand,
           children: <Widget>[
             ColoredBox(color: p.sunken),
-            ValueListenableBuilder<Uint8List?>(
-              valueListenable: thumbListenable,
-              builder: (BuildContext context, Uint8List? bytes, Widget? _) {
-                if (bytes == null) return const SizedBox.shrink();
-                return Image.memory(
-                  bytes,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  filterQuality: FilterQuality.low,
-                );
-              },
-            ),
-            if (selected)
-              ColoredBox(color: p.accent.withValues(alpha: 0.14)),
+            _ThumbMemoryImage(listenable: thumbListenable),
+            if (selected) ColoredBox(color: p.accent.withValues(alpha: 0.14)),
             Positioned.fill(
               child: Material(
                 type: MaterialType.transparency,
@@ -1362,7 +1331,6 @@ class _GalleryAssetTile extends StatelessWidget {
                   ),
                 ),
               ),
-            // Motion Photo badge (bottom-left)
             if (asset.isMotionPhoto)
               Positioned(
                 left: GlSpace.xs,
@@ -1371,43 +1339,15 @@ class _GalleryAssetTile extends StatelessWidget {
                   child: GlMotionBadge(semanticLabel: motionBadgeLabel),
                 ),
               ),
-            // Selection order badge (shown ONLY when selected, no empty circles)
             if (selected)
               Positioned(
                 top: GlSpace.xs,
                 right: GlSpace.xs,
                 child: IgnorePointer(
-                  child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.25,
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        minWidth: 22,
-                        minHeight: 22,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: GlSpace.xs,
-                      ),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: p.accent,
-                        borderRadius: BorderRadius.circular(GlRadius.pill),
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: p.shadow,
-                            blurRadius: 4,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: Text(
-                        '${selectionIndex + 1}',
-                        style: GlType.micro.copyWith(
-                          color: p.onAccent,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const <FontFeature>[GlType.tabular],
-                        ),
-                      ),
-                    ),
+                  child: _SelectionOrderBadge(
+                    number: selectionIndex + 1,
+                    palette: p,
+                    shadow: true,
                   ),
                 ),
               ),
@@ -1462,50 +1402,32 @@ class _SelectedThumbnailTray extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => onTapItem(asset),
-                child: SizedBox(
-                  width: tapTarget,
-                  height: tapTarget,
+                child: SizedBox.square(
+                  dimension: tapTarget,
                   child: Center(
-                    child: SizedBox(
-                      width: 40,
-                      height: 40,
+                    child: SizedBox.square(
+                      dimension: 40,
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: <Widget>[
                           Positioned.fill(
                             child: Container(
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(
-                                  GlRadius.sm,
+                                borderRadius: BorderRadius.circular(GlRadius.sm),
+                                border: Border.all(
+                                  color: isActive
+                                      ? p.accent
+                                      : p.line.withValues(alpha: 0.7),
+                                  width: isActive ? 2 : 1,
                                 ),
-                                border: isActive
-                                    ? Border.all(color: p.accent, width: 2)
-                                    : Border.all(
-                                        color: p.line.withValues(alpha: 0.7),
-                                        width: 1,
-                                      ),
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(
                                   isActive ? GlRadius.sm - 2 : GlRadius.sm - 1,
                                 ),
-                                child: ValueListenableBuilder<Uint8List?>(
-                                  valueListenable: thumbListenableFor(asset.id),
-                                  builder: (
-                                    BuildContext context,
-                                    Uint8List? bytes,
-                                    Widget? _,
-                                  ) {
-                                    if (bytes == null) {
-                                      return ColoredBox(color: p.sunken);
-                                    }
-                                    return Image.memory(
-                                      bytes,
-                                      fit: BoxFit.cover,
-                                      gaplessPlayback: true,
-                                      filterQuality: FilterQuality.low,
-                                    );
-                                  },
+                                child: _ThumbMemoryImage(
+                                  listenable: thumbListenableFor(asset.id),
+                                  placeholder: ColoredBox(color: p.sunken),
                                 ),
                               ),
                             ),
@@ -1513,34 +1435,12 @@ class _SelectedThumbnailTray extends StatelessWidget {
                           Positioned(
                             top: -2,
                             right: -2,
-                            child: MediaQuery.withClampedTextScaling(
-                              maxScaleFactor: 1.2,
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  minWidth: 16,
-                                  minHeight: 16,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: GlSpace.xxs,
-                                ),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: p.accent,
-                                  borderRadius: BorderRadius.circular(
-                                    GlRadius.pill,
-                                  ),
-                                ),
-                                child: Text(
-                                  '${index + 1}',
-                                  style: GlType.micro.copyWith(
-                                    color: p.onAccent,
-                                    fontWeight: FontWeight.w700,
-                                    fontFeatures: const <FontFeature>[
-                                      GlType.tabular,
-                                    ],
-                                  ),
-                                ),
-                              ),
+                            child: _SelectionOrderBadge(
+                              number: index + 1,
+                              palette: p,
+                              size: 16,
+                              horizontalPadding: GlSpace.xxs,
+                              maxScale: 1.2,
                             ),
                           ),
                         ],
@@ -1557,9 +1457,53 @@ class _SelectedThumbnailTray extends StatelessWidget {
   }
 }
 
-/// Pure dark fullscreen viewer without EXIF clutter. Supports horizontal swipe,
-/// pinch-to-zoom, double-tap zoom, tap-to-hide chrome, progressive 2048px
-/// decode, and synced bottom selection tray.
+/// Fadeable top/bottom chrome overlay bar shared inside fullscreen preview.
+class _FadeChromeBar extends StatelessWidget {
+  const _FadeChromeBar({
+    required this.visible,
+    required this.duration,
+    required this.top,
+    required this.decoration,
+    required this.padding,
+    required this.child,
+  });
+
+  final bool visible;
+  final Duration duration;
+  final bool top;
+  final Decoration decoration;
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: top ? 0 : null,
+      bottom: top ? null : 0,
+      left: 0,
+      right: 0,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedOpacity(
+            duration: duration,
+            opacity: visible ? 1.0 : 0.0,
+            child: Container(
+              decoration: decoration,
+              child: SafeArea(
+                top: top,
+                bottom: !top,
+                child: Padding(padding: padding, child: child),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _GalleryFullscreenPreview extends StatefulWidget {
   const _GalleryFullscreenPreview({
     required this.platform,
@@ -1595,22 +1539,28 @@ class _GalleryFullscreenPreview extends StatefulWidget {
 }
 
 class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
-  static const int _maxPreviewCacheEntries = 18;
   static final Color _viewerBg = GlPalette.dark.stage;
 
   late final PageController _pageController;
-  final LinkedHashMap<String, Uint8List> _previewCache =
-      LinkedHashMap<String, Uint8List>();
-  final Map<String, ValueNotifier<Uint8List?>> _previewNotifiers =
-      <String, ValueNotifier<Uint8List?>>{};
-  final Set<String> _previewInFlight = <String>{};
+  late final _ByteLruCache _previews;
 
   late int _currentIndex;
   late bool _selectionMode;
   bool _chromeVisible = true;
   bool _isZoomed = false;
+  ThemeData? _darkTheme;
+  bool? _darkThemeTouch;
 
-  // Live Motion Photo playback state.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool touch = context.density.touch;
+    if (_darkTheme == null || _darkThemeTouch != touch) {
+      _darkThemeTouch = touch;
+      _darkTheme = GlTheme.build(brightness: Brightness.dark, touch: touch);
+    }
+  }
+
   String? _playingAssetId;
   int? _playingTextureId;
   Size? _playingVideoSize;
@@ -1620,6 +1570,10 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
   @override
   void initState() {
     super.initState();
+    _previews = _ByteLruCache(
+      maxEntries: 18,
+      loader: widget.platform.loadGalleryPreview,
+    );
     _currentIndex = widget.initialIndex;
     _selectionMode = widget.initialSelectionMode || widget.selected.isNotEmpty;
     _pageController = PageController(initialPage: widget.initialIndex);
@@ -1637,55 +1591,36 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
     if (_playingAssetId != null || _startingMotion) {
       unawaited(widget.platform.stopMotionPreview());
     }
-    for (final ValueNotifier<Uint8List?> notifier in _previewNotifiers.values) {
-      notifier.dispose();
-    }
-    _previewNotifiers.clear();
+    _previews.dispose();
     _pageController.dispose();
     super.dispose();
   }
 
-  ValueListenable<Uint8List?> _previewListenable(String assetId) {
-    return _previewNotifiers.putIfAbsent(
-      assetId,
-      () => ValueNotifier<Uint8List?>(_previewCache[assetId]),
-    );
+  void _clearMotionState() {
+    _playingAssetId = null;
+    _playingTextureId = null;
+    _playingVideoSize = null;
+    _startingMotion = false;
   }
 
   void _handleMotionPreviewCompleted() {
-    if (!mounted) return;
-    if (_playingAssetId == null && !_startingMotion) return;
-    setState(() {
-      _playingAssetId = null;
-      _playingTextureId = null;
-      _playingVideoSize = null;
-      _startingMotion = false;
-    });
+    if (!mounted || (_playingAssetId == null && !_startingMotion)) return;
+    setState(_clearMotionState);
   }
 
   Future<void> _stopMotionPlayback() async {
     _motionSeq += 1;
     final bool wasActive = _playingAssetId != null || _startingMotion;
-    if (mounted) {
-      setState(() {
-        _playingAssetId = null;
-        _playingTextureId = null;
-        _playingVideoSize = null;
-        _startingMotion = false;
-      });
-    }
-    if (wasActive) {
-      await widget.platform.stopMotionPreview();
-    }
+    if (mounted) setState(_clearMotionState);
+    if (wasActive) await widget.platform.stopMotionPreview();
   }
 
   Future<void> _startMotionPlayback(GalleryAsset asset) async {
     if (!asset.isMotionPhoto) return;
     final int seq = ++_motionSeq;
     setState(() {
+      _clearMotionState();
       _playingAssetId = asset.id;
-      _playingTextureId = null;
-      _playingVideoSize = null;
       _startingMotion = true;
     });
     final String? videoPath = await widget.platform.extractGalleryMotionVideo(
@@ -1693,10 +1628,7 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
     );
     if (!mounted || seq != _motionSeq) return;
     if (videoPath == null || videoPath.isEmpty) {
-      setState(() {
-        _playingAssetId = null;
-        _startingMotion = false;
-      });
+      setState(_clearMotionState);
       return;
     }
     final MotionPreviewSession session = await widget.platform
@@ -1708,18 +1640,14 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
       return;
     }
     final int? texId = session.textureIds[videoPath];
-    final Size? size = session.sizes[videoPath];
     if (texId == null) {
-      setState(() {
-        _playingAssetId = null;
-        _startingMotion = false;
-      });
+      setState(_clearMotionState);
       return;
     }
     setState(() {
       _playingAssetId = asset.id;
       _playingTextureId = texId;
-      _playingVideoSize = size;
+      _playingVideoSize = session.sizes[videoPath];
       _startingMotion = false;
     });
   }
@@ -1734,56 +1662,24 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
   }
 
   void _prefetchAround(int index) {
-    for (int offset in const <int>[0, 1, -1]) {
+    for (final int offset in const <int>[0, 1, -1]) {
       final int i = index + offset;
       if (i < 0 || i >= widget.assets.length) continue;
       final String id = widget.assets[i].id;
       widget.onEnsureThumbnail(id);
-      _ensurePreview(id);
+      _previews.ensureLoaded(id);
     }
-    if (index >= widget.assets.length - 8) {
-      widget.onLoadMore();
-    }
+    if (index >= widget.assets.length - 8) widget.onLoadMore();
   }
 
-  void _ensurePreview(String assetId) {
-    if (_previewCache.containsKey(assetId) ||
-        _previewInFlight.contains(assetId)) {
-      return;
-    }
-    _previewInFlight.add(assetId);
-    unawaited(
-      widget.platform.loadGalleryPreview(assetId).then((Uint8List? bytes) {
-        _previewInFlight.remove(assetId);
-        if (!mounted || bytes == null || bytes.isEmpty) return;
-        _previewCache.remove(assetId);
-        _previewCache[assetId] = bytes;
-        while (_previewCache.length > _maxPreviewCacheEntries) {
-          _previewCache.remove(_previewCache.keys.first);
-        }
-        final ValueNotifier<Uint8List?>? notifier = _previewNotifiers[assetId];
-        if (notifier != null) {
-          notifier.value = bytes;
-        }
-      }, onError: (Object _, StackTrace _) {
-        _previewInFlight.remove(assetId);
-      }),
-    );
-  }
-
-  int _selectionIndexOf(String assetId) {
-    for (int i = 0; i < widget.selected.length; i++) {
-      if (widget.selected[i].id == assetId) return i;
-    }
-    return -1;
-  }
+  int _selectionIndexOf(String assetId) =>
+      widget.selected.indexWhere((GalleryAsset a) => a.id == assetId);
 
   void _jumpToAsset(GalleryAsset asset) {
     final int idx = widget.assets.indexWhere(
       (GalleryAsset a) => a.id == asset.id,
     );
-    if (idx < 0 || idx == _currentIndex) return;
-    _pageController.jumpToPage(idx);
+    if (idx >= 0 && idx != _currentIndex) _pageController.jumpToPage(idx);
   }
 
   @override
@@ -1793,353 +1689,263 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
     final Duration anim = context.glDuration(GlDuration.fast);
 
     return Theme(
-      data: GlTheme.build(
-        brightness: Brightness.dark,
-        touch: context.density.touch,
-      ),
+      data: _darkTheme!,
       child: Scaffold(
         backgroundColor: _viewerBg,
-      body: ValueListenableBuilder<int>(
-        valueListenable: widget.assetsVersion,
-        builder: (BuildContext context, int _, Widget? _) {
-          final int total = widget.assets.length;
-          final int safeIndex = total == 0 ? 0 : _currentIndex.clamp(0, total - 1);
-          final GalleryAsset? current =
-              total == 0 ? null : widget.assets[safeIndex];
+        body: ValueListenableBuilder<int>(
+          valueListenable: widget.assetsVersion,
+          builder: (BuildContext context, _, _) {
+            final int total = widget.assets.length;
+            final int safeIndex = total == 0 ? 0 : _currentIndex.clamp(0, total - 1);
+            final GalleryAsset? current = total == 0 ? null : widget.assets[safeIndex];
 
-          return Stack(
-            children: <Widget>[
-              // Swipeable zoomable image canvas
-              Positioned.fill(
-                child: PageView.builder(
-                  controller: _pageController,
-                  physics: _isZoomed
-                      ? const NeverScrollableScrollPhysics()
-                      : const PageScrollPhysics(),
-                  itemCount: total,
-                  onPageChanged: (int index) {
-                    if (_playingAssetId != null || _startingMotion) {
-                      unawaited(_stopMotionPlayback());
-                    }
-                    setState(() {
-                      _currentIndex = index;
-                      _isZoomed = false;
-                    });
-                    _prefetchAround(index);
-                  },
-                  itemBuilder: (BuildContext context, int index) {
-                    final GalleryAsset asset = widget.assets[index];
-                    final bool isThisPlaying =
-                        _playingAssetId == asset.id &&
-                        _playingTextureId != null;
-                    return _ZoomablePreviewPage(
-                      key: ValueKey<String>(asset.id),
-                      semanticLabel: asset.name,
-                      hiResListenable: _previewListenable(asset.id),
-                      thumbListenable: widget.thumbListenableFor(asset.id),
-                      motionTextureId: isThisPlaying ? _playingTextureId : null,
-                      motionVideoSize: isThisPlaying ? _playingVideoSize : null,
-                      onSingleTap: () =>
-                          setState(() => _chromeVisible = !_chromeVisible),
-                      onLongPressStart: asset.isMotionPhoto
-                          ? () {
-                              unawaited(HapticFeedback.mediumImpact());
-                              unawaited(_startMotionPlayback(asset));
-                            }
-                          : null,
-                      onLongPressEnd: asset.isMotionPhoto
-                          ? () => unawaited(_stopMotionPlayback())
-                          : null,
-                      onZoomChanged: (bool zoomed) {
-                        if (zoomed != _isZoomed) {
-                          setState(() => _isZoomed = zoomed);
-                        }
-                      },
-                    );
-                  },
+            return Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: PageView.builder(
+                    controller: _pageController,
+                    physics: _isZoomed
+                        ? const NeverScrollableScrollPhysics()
+                        : const PageScrollPhysics(),
+                    itemCount: total,
+                    onPageChanged: (int index) {
+                      if (_playingAssetId != null || _startingMotion) {
+                        unawaited(_stopMotionPlayback());
+                      }
+                      setState(() {
+                        _currentIndex = index;
+                        _isZoomed = false;
+                      });
+                      _prefetchAround(index);
+                    },
+                    itemBuilder: (_, int index) {
+                      final GalleryAsset asset = widget.assets[index];
+                      final bool playing =
+                          _playingAssetId == asset.id && _playingTextureId != null;
+                      return _ZoomablePreviewPage(
+                        key: ValueKey<String>(asset.id),
+                        semanticLabel: asset.name,
+                        hiResListenable: _previews.listenableFor(asset.id),
+                        thumbListenable: widget.thumbListenableFor(asset.id),
+                        motionTextureId: playing ? _playingTextureId : null,
+                        motionVideoSize: playing ? _playingVideoSize : null,
+                        onSingleTap: () =>
+                            setState(() => _chromeVisible = !_chromeVisible),
+                        onLongPressStart: asset.isMotionPhoto
+                            ? () {
+                                unawaited(HapticFeedback.mediumImpact());
+                                unawaited(_startMotionPlayback(asset));
+                              }
+                            : null,
+                        onLongPressEnd: asset.isMotionPhoto
+                            ? () => unawaited(_stopMotionPlayback())
+                            : null,
+                        onZoomChanged: (bool zoomed) {
+                          if (zoomed != _isZoomed) {
+                            setState(() => _isZoomed = zoomed);
+                          }
+                        },
+                      );
+                    },
+                  ),
                 ),
-              ),
-              // Top bar
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: ExcludeSemantics(
-                  excluding: !_chromeVisible,
-                  child: IgnorePointer(
-                    ignoring: !_chromeVisible,
-                    child: AnimatedOpacity(
-                      duration: anim,
-                      opacity: _chromeVisible ? 1.0 : 0.0,
-                      child: Container(
-                        color: _viewerBg.withValues(alpha: 0.84),
-                        child: SafeArea(
-                          bottom: false,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: GlSpace.sm,
-                              vertical: GlSpace.xs,
+                _FadeChromeBar(
+                  visible: _chromeVisible,
+                  duration: anim,
+                  top: true,
+                  decoration: BoxDecoration(
+                    color: _viewerBg.withValues(alpha: 0.84),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlSpace.sm,
+                    vertical: GlSpace.xs,
+                  ),
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: widget.selectionVersion,
+                    builder: (BuildContext context, _, _) {
+                      final int selIdx = current == null
+                          ? -1
+                          : _selectionIndexOf(current.id);
+                      final bool selected = selIdx >= 0;
+                      return Row(
+                        children: <Widget>[
+                          GlIconButton(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).backButtonTooltip,
+                            onPressed: () =>
+                                Navigator.of(context).pop<List<GalleryAsset>>(),
+                          ),
+                          const SizedBox(width: GlSpace.xs),
+                          Text(
+                            total == 0 ? '' : '${safeIndex + 1} / $total',
+                            style: GlType.body.copyWith(
+                              color: dark.ink2,
+                              fontFeatures: const <FontFeature>[GlType.tabular],
                             ),
-                            child: ValueListenableBuilder<int>(
-                              valueListenable: widget.selectionVersion,
-                              builder: (BuildContext context, int _, Widget? _) {
-                                final int selIdx = current == null
-                                    ? -1
-                                    : _selectionIndexOf(current.id);
-                                final bool selected = selIdx >= 0;
-                                return Row(
-                                  children: <Widget>[
-                                    GlIconButton(
-                                      icon: Icons.arrow_back_rounded,
-                                      tooltip: MaterialLocalizations.of(
-                                        context,
-                                      ).backButtonTooltip,
-                                      onPressed: () => Navigator.of(
-                                        context,
-                                      ).pop<List<GalleryAsset>>(),
-                                    ),
-                                    const SizedBox(width: GlSpace.xs),
-                                    Text(
-                                      total == 0
-                                          ? ''
-                                          : '${safeIndex + 1} / $total',
-                                      style: GlType.body.copyWith(
-                                        color: dark.ink2,
-                                        fontFeatures: const <FontFeature>[
-                                          GlType.tabular,
-                                        ],
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    if (current != null &&
-                                        current.isMotionPhoto) ...<Widget>[
-                                      GlCompactPill(
-                                        label: _playingAssetId == current.id
-                                            ? l10n.motionPreviewStop
-                                            : l10n.motionLiveBadge,
-                                        icon: _playingAssetId == current.id
-                                            ? Icons.stop_rounded
-                                            : Icons.motion_photos_on_rounded,
-                                        selected: _playingAssetId == current.id,
-                                        solidAccent: true,
-                                        outlined: _playingAssetId != current.id,
-                                        onTap: () =>
-                                            _toggleMotionPlayback(current),
-                                      ),
-                                      const SizedBox(width: GlSpace.xs),
-                                    ],
-                                    if (current != null && _selectionMode)
-                                      Semantics(
-                                        button: true,
-                                        selected: selected,
-                                        label:
-                                            '${l10n.galleryPickerSelectPhoto} ${current.name}${selected ? ' #${selIdx + 1}' : ''}',
-                                        onTap: () =>
-                                            widget.onToggleSelect(current),
-                                        excludeSemantics: true,
-                                        child: Material(
-                                          type: MaterialType.transparency,
-                                          child: InkWell(
-                                            customBorder: const CircleBorder(),
-                                            onTap: () =>
-                                                widget.onToggleSelect(current),
-                                            child: SizedBox(
-                                              width: context.density.tapTarget,
-                                              height: context.density.tapTarget,
-                                              child: Center(
-                                                child: MediaQuery.withClampedTextScaling(
-                                                  maxScaleFactor: 1.25,
-                                                  child: AnimatedContainer(
-                                                    duration: anim,
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                          minWidth: 26,
-                                                          minHeight: 26,
-                                                        ),
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal:
-                                                              GlSpace.xs,
-                                                        ),
-                                                    alignment: Alignment.center,
-                                                    decoration: BoxDecoration(
-                                                      color: selected
-                                                          ? dark.accent
-                                                          : Colors.transparent,
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            GlRadius.pill,
-                                                          ),
-                                                      border: Border.all(
-                                                        color: selected
-                                                            ? dark.accent
-                                                            : dark.ink
-                                                                  .withValues(
-                                                                    alpha: 0.88,
-                                                                  ),
-                                                        width: 1.6,
-                                                      ),
+                          ),
+                          const Spacer(),
+                          if (current != null &&
+                              current.isMotionPhoto) ...<Widget>[
+                            GlCompactPill(
+                              label: _playingAssetId == current.id
+                                  ? l10n.motionPreviewStop
+                                  : l10n.motionLiveBadge,
+                              icon: _playingAssetId == current.id
+                                  ? Icons.stop_rounded
+                                  : Icons.motion_photos_on_rounded,
+                              selected: _playingAssetId == current.id,
+                              solidAccent: true,
+                              outlined: _playingAssetId != current.id,
+                              onTap: () => _toggleMotionPlayback(current),
+                            ),
+                            const SizedBox(width: GlSpace.xs),
+                          ],
+                          if (current != null && _selectionMode)
+                            Semantics(
+                              button: true,
+                              selected: selected,
+                              label:
+                                  '${l10n.galleryPickerSelectPhoto} ${current.name}${selected ? ' #${selIdx + 1}' : ''}',
+                              onTap: () => widget.onToggleSelect(current),
+                              excludeSemantics: true,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: () => widget.onToggleSelect(current),
+                                  child: SizedBox.square(
+                                    dimension: context.density.tapTarget,
+                                    child: Center(
+                                      child: MediaQuery.withClampedTextScaling(
+                                        maxScaleFactor: 1.25,
+                                        child: AnimatedContainer(
+                                          duration: anim,
+                                          constraints: const BoxConstraints(
+                                            minWidth: 26,
+                                            minHeight: 26,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: GlSpace.xs,
+                                          ),
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: selected
+                                                ? dark.accent
+                                                : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(
+                                              GlRadius.pill,
+                                            ),
+                                            border: Border.all(
+                                              color: selected
+                                                  ? dark.accent
+                                                  : dark.ink.withValues(
+                                                      alpha: 0.88,
                                                     ),
-                                                    child: selected
-                                                        ? Text(
-                                                            '${selIdx + 1}',
-                                                            style: GlType
-                                                                .caption
-                                                                .copyWith(
-                                                                  color: dark
-                                                                      .onAccent,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w700,
-                                                                  fontFeatures:
-                                                                      const <
-                                                                        FontFeature
-                                                                      >[
-                                                                        GlType
-                                                                            .tabular,
-                                                                      ],
-                                                                ),
-                                                          )
-                                                        : null,
-                                                  ),
-                                                ),
-                                              ),
+                                              width: 1.6,
                                             ),
                                           ),
+                                          child: selected
+                                              ? Text(
+                                                  '${selIdx + 1}',
+                                                  style: GlType.caption
+                                                      .copyWith(
+                                                        color: dark.onAccent,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        fontFeatures:
+                                                            const <FontFeature>[
+                                                              GlType.tabular,
+                                                            ],
+                                                      ),
+                                                )
+                                              : null,
                                         ),
                                       ),
-                                  ],
-                                );
-                              },
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
-                    ),
+                        ],
+                      );
+                    },
                   ),
                 ),
-              ),
-              // Bottom tray & Import button
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: ExcludeSemantics(
-                  excluding: !_chromeVisible,
-                  child: IgnorePointer(
-                    ignoring: !_chromeVisible,
-                    child: AnimatedOpacity(
-                      duration: anim,
-                      opacity: _chromeVisible ? 1.0 : 0.0,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: _viewerBg.withValues(alpha: 0.90),
-                          border: Border(
-                            top: BorderSide(
-                              color: dark.ink.withValues(alpha: 0.08),
-                            ),
-                          ),
-                        ),
-                        child: SafeArea(
-                          top: false,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              GlSpace.md,
-                              GlSpace.sm,
-                              GlSpace.md,
-                              GlSpace.sm,
-                            ),
-                            child: ValueListenableBuilder<int>(
-                              valueListenable: widget.selectionVersion,
-                              builder: (BuildContext context, int _, Widget? _) {
-                                if (!_selectionMode) {
-                                  return Row(
-                                    children: <Widget>[
-                                      if (current != null)
-                                        GlButton(
-                                          label:
-                                              l10n.galleryPickerAddToSelection,
-                                          variant: GlButtonVariant.secondary,
-                                          onPressed: () {
-                                            widget.onEnterSelectionMode();
-                                            widget.onToggleSelect(current);
-                                            setState(
-                                              () => _selectionMode = true,
-                                            );
-                                          },
-                                        ),
-                                      const Spacer(),
-                                      if (current != null)
-                                        GlButton(
-                                          label: l10n.galleryPickerImportSingle,
-                                          variant: GlButtonVariant.primary,
-                                          onPressed: () => Navigator.of(context)
-                                              .pop<List<GalleryAsset>>(
-                                                <GalleryAsset>[current],
-                                              ),
-                                        ),
-                                    ],
-                                  );
-                                }
-                                return Row(
-                                  children: <Widget>[
-                                    Expanded(
-                                      child: widget.selected.isEmpty
-                                          ? Text(
-                                              l10n.galleryPickerSelectedCount(
-                                                0,
-                                              ),
-                                              style: GlType.caption.copyWith(
-                                                color: dark.ink3,
-                                                fontFeatures:
-                                                    const <FontFeature>[
-                                                      GlType.tabular,
-                                                    ],
-                                              ),
-                                            )
-                                          : _SelectedThumbnailTray(
-                                              selected: widget.selected,
-                                              thumbListenableFor:
-                                                  widget.thumbListenableFor,
-                                              onEnsureThumbnail:
-                                                  widget.onEnsureThumbnail,
-                                              actionHint:
-                                                  l10n.galleryPickerPreviewPhoto,
-                                              activeAssetId: current?.id,
-                                              dark: true,
-                                              onTapItem: _jumpToAsset,
-                                            ),
-                                    ),
-                                    const SizedBox(width: GlSpace.md),
-                                    GlButton(
-                                      label: l10n.galleryPickerImportCount(
-                                        widget.selected.length,
-                                      ),
-                                      variant: GlButtonVariant.primary,
-                                      onPressed: widget.selected.isEmpty
-                                          ? null
-                                          : () => Navigator.of(context)
-                                              .pop<List<GalleryAsset>>(
-                                                List<GalleryAsset>.unmodifiable(
-                                                  widget.selected,
-                                                ),
-                                              ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
+                _FadeChromeBar(
+                  visible: _chromeVisible,
+                  duration: anim,
+                  top: false,
+                  decoration: BoxDecoration(
+                    color: _viewerBg.withValues(alpha: 0.90),
+                    border: Border(
+                      top: BorderSide(color: dark.ink.withValues(alpha: 0.08)),
                     ),
                   ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlSpace.md,
+                    vertical: GlSpace.sm,
+                  ),
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: widget.selectionVersion,
+                    builder: (BuildContext context, _, _) {
+                      if (!_selectionMode) {
+                        return Row(
+                          children: <Widget>[
+                            if (current != null)
+                              GlButton(
+                                label: l10n.galleryPickerAddToSelection,
+                                variant: GlButtonVariant.secondary,
+                                onPressed: () {
+                                  widget.onEnterSelectionMode();
+                                  widget.onToggleSelect(current);
+                                  setState(() => _selectionMode = true);
+                                },
+                              ),
+                            const Spacer(),
+                            if (current != null)
+                              GlButton(
+                                label: l10n.galleryPickerImportSingle,
+                                variant: GlButtonVariant.primary,
+                                onPressed: () => Navigator.of(
+                                  context,
+                                ).pop<List<GalleryAsset>>(<GalleryAsset>[
+                                  current,
+                                ]),
+                              ),
+                          ],
+                        );
+                      }
+                      return _SelectionActionRow(
+                        selected: widget.selected,
+                        thumbListenableFor: widget.thumbListenableFor,
+                        onEnsureThumbnail: widget.onEnsureThumbnail,
+                        emptyText: l10n.galleryPickerSelectedCount(0),
+                        trayActionHint: l10n.galleryPickerPreviewPhoto,
+                        importLabel: l10n.galleryPickerImportCount(
+                          widget.selected.length,
+                        ),
+                        activeAssetId: current?.id,
+                        dark: true,
+                        onTapTrayItem: _jumpToAsset,
+                        onImport: widget.selected.isEmpty
+                            ? null
+                            : () => Navigator.of(
+                                context,
+                              ).pop<List<GalleryAsset>>(
+                                List<GalleryAsset>.unmodifiable(
+                                  widget.selected,
+                                ),
+                              ),
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
-      ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -2184,21 +1990,15 @@ class _ZoomablePreviewPageState extends State<_ZoomablePreviewPage> {
   }
 
   void _handleDoubleTap() {
-    final double currentScale = _transform.value.getMaxScaleOnAxis();
-    if (currentScale > 1.05) {
+    if (_transform.value.getMaxScaleOnAxis() > 1.05) {
       _transform.value = Matrix4.identity();
       widget.onZoomChanged(false);
     } else {
       final Offset pos = _doubleTapLocalPos ?? Offset.zero;
-      const double targetScale = 2.5;
+      const double s = 2.5;
       _transform.value = Matrix4.identity()
-        ..translateByDouble(
-          -pos.dx * (targetScale - 1),
-          -pos.dy * (targetScale - 1),
-          0,
-          1,
-        )
-        ..scaleByDouble(targetScale, targetScale, 1, 1);
+        ..translateByDouble(-pos.dx * (s - 1), -pos.dy * (s - 1), 0, 1)
+        ..scaleByDouble(s, s, 1, 1);
       widget.onZoomChanged(true);
     }
   }
@@ -2206,19 +2006,16 @@ class _ZoomablePreviewPageState extends State<_ZoomablePreviewPage> {
   @override
   Widget build(BuildContext context) {
     final int? texId = widget.motionTextureId;
-    final Size? videoSize = widget.motionVideoSize;
-    final double? videoAspect =
-        (videoSize != null && videoSize.width > 0 && videoSize.height > 0)
-        ? videoSize.width / videoSize.height
-        : null;
+    final Size? vs = widget.motionVideoSize;
+    final double? aspect =
+        (vs != null && vs.width > 0 && vs.height > 0) ? vs.width / vs.height : null;
 
     return Semantics(
       image: true,
       label: widget.semanticLabel,
       child: GestureDetector(
         onTap: widget.onSingleTap,
-        onDoubleTapDown: (TapDownDetails d) =>
-            _doubleTapLocalPos = d.localPosition,
+        onDoubleTapDown: (TapDownDetails d) => _doubleTapLocalPos = d.localPosition,
         onDoubleTap: _handleDoubleTap,
         onLongPressStart: widget.onLongPressStart == null
             ? null
@@ -2231,46 +2028,39 @@ class _ZoomablePreviewPageState extends State<_ZoomablePreviewPage> {
           transformationController: _transform,
           minScale: 1.0,
           maxScale: 4.0,
-          onInteractionEnd: (_) {
-            widget.onZoomChanged(_transform.value.getMaxScaleOnAxis() > 1.05);
-          },
+          onInteractionEnd: (_) =>
+              widget.onZoomChanged(_transform.value.getMaxScaleOnAxis() > 1.05),
           child: Center(
             child: texId != null
-                ? (videoAspect != null
+                ? (aspect != null
                       ? AspectRatio(
-                          aspectRatio: videoAspect,
+                          aspectRatio: aspect,
                           child: Texture(textureId: texId),
                         )
                       : Texture(textureId: texId))
                 : ValueListenableBuilder<Uint8List?>(
                     valueListenable: widget.hiResListenable,
-                    builder: (BuildContext context, Uint8List? hiRes, Widget? _) {
-                      return ValueListenableBuilder<Uint8List?>(
-                        valueListenable: widget.thumbListenable,
-                        builder: (
-                          BuildContext context,
-                          Uint8List? thumb,
-                          Widget? _,
-                        ) {
-                          final Uint8List? bytes = hiRes ?? thumb;
-                          if (bytes != null) {
-                            return Image.memory(
-                              bytes,
-                              fit: BoxFit.contain,
-                              gaplessPlayback: true,
+                    builder: (_, Uint8List? hiRes, _) =>
+                        ValueListenableBuilder<Uint8List?>(
+                          valueListenable: widget.thumbListenable,
+                          builder: (_, Uint8List? thumb, _) {
+                            final Uint8List? bytes = hiRes ?? thumb;
+                            if (bytes != null) {
+                              return Image.memory(
+                                bytes,
+                                fit: BoxFit.contain,
+                                gaplessPlayback: true,
+                              );
+                            }
+                            return SizedBox.square(
+                              dimension: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: GlPalette.dark.accent,
+                              ),
                             );
-                          }
-                          return SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: GlPalette.dark.accent,
-                            ),
-                          );
-                        },
-                      );
-                    },
+                          },
+                        ),
                   ),
           ),
         ),
@@ -2304,54 +2094,50 @@ class _FilterIconButton extends StatelessWidget {
       excludeSemantics: true,
       child: Tooltip(
         message: tooltip,
-        child: SizedBox(
-          width: tapTarget,
-          height: tapTarget,
-          child: Center(
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                Material(
-                  color: open ? p.accentSoft : Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onPressed,
-                    customBorder: const CircleBorder(),
-                    child: SizedBox(
-                      width: tapTarget,
-                      height: tapTarget,
-                      child: Center(
-                        child: Icon(
-                          Icons.tune_rounded,
-                          size: 20,
-                          color: open ? p.accentText : p.ink2,
+        child: SizedBox.square(
+          dimension: tapTarget,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              Material(
+                color: open ? p.accentSoft : Colors.transparent,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onPressed,
+                  customBorder: const CircleBorder(),
+                  child: SizedBox.square(
+                    dimension: tapTarget,
+                    child: Center(
+                      child: Icon(
+                        Icons.tune_rounded,
+                        size: 20,
+                        color: open ? p.accentText : p.ink2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (hasActiveFilter)
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: p.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: open ? p.accentSoft : p.surface,
+                          width: 1.5,
                         ),
                       ),
                     ),
                   ),
                 ),
-                if (hasActiveFilter)
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: IgnorePointer(
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: p.accent,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: open ? p.accentSoft : p.surface,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
@@ -2359,22 +2145,75 @@ class _FilterIconButton extends StatelessWidget {
   }
 }
 
-class _FilterMenuOptionRow extends StatelessWidget {
-  const _FilterMenuOptionRow({
-    required this.icon,
+/// Unified option row used for both the top-right filter menu and the album
+/// picker bottom sheet.
+class _GalleryOptionRow extends StatelessWidget {
+  const _GalleryOptionRow._({
     required this.label,
+    required this.semanticLabel,
     required this.selected,
-    required this.checkbox,
-    this.trailingChevron = false,
     required this.onTap,
+    required this.padding,
+    required this.selectedWeight,
+    this.icon,
+    this.countText,
+    this.rounded = false,
+    this.checkbox = false,
+    this.trailingChevron = false,
   });
 
-  final IconData icon;
+  factory _GalleryOptionRow.menu({
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    bool checkbox = false,
+    bool trailingChevron = false,
+  }) => _GalleryOptionRow._(
+    label: label,
+    semanticLabel: label,
+    selected: selected,
+    onTap: onTap,
+    icon: icon,
+    rounded: true,
+    checkbox: checkbox,
+    trailingChevron: trailingChevron,
+    selectedWeight: FontWeight.w500,
+    padding: const EdgeInsets.symmetric(
+      horizontal: GlSpace.sm,
+      vertical: GlSpace.xs,
+    ),
+  );
+
+  factory _GalleryOptionRow.album({
+    required String name,
+    required int count,
+    required bool selected,
+    required VoidCallback onTap,
+  }) => _GalleryOptionRow._(
+    label: name,
+    semanticLabel: '$name $count',
+    selected: selected,
+    onTap: onTap,
+    countText: '$count',
+    selectedWeight: FontWeight.w600,
+    padding: const EdgeInsets.symmetric(
+      horizontal: GlSpace.lg,
+      vertical: GlSpace.sm,
+    ),
+  );
+
   final String label;
+  final String semanticLabel;
   final bool selected;
+  final VoidCallback onTap;
+  final EdgeInsetsGeometry padding;
+  final FontWeight selectedWeight;
+  final IconData? icon;
+  final String? countText;
+  final bool rounded;
   final bool checkbox;
   final bool trailingChevron;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2383,30 +2222,25 @@ class _FilterMenuOptionRow extends StatelessWidget {
       button: true,
       selected: checkbox ? null : selected,
       checked: checkbox ? selected : null,
-      label: label,
+      label: semanticLabel,
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: selected ? p.accentSoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(GlRadius.sm),
-        clipBehavior: Clip.antiAlias,
+        borderRadius: rounded ? BorderRadius.circular(GlRadius.sm) : null,
+        clipBehavior: rounded ? Clip.antiAlias : Clip.none,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: context.density.tapTarget),
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: GlSpace.sm,
-                vertical: GlSpace.xs,
-              ),
+              padding: padding,
               child: Row(
                 children: <Widget>[
-                  Icon(
-                    icon,
-                    size: 17,
-                    color: selected ? p.accent : p.ink2,
-                  ),
-                  const SizedBox(width: GlSpace.sm),
+                  if (icon != null) ...<Widget>[
+                    Icon(icon, size: 17, color: selected ? p.accent : p.ink2),
+                    const SizedBox(width: GlSpace.sm),
+                  ],
                   Expanded(
                     child: Text(
                       label,
@@ -2414,108 +2248,51 @@ class _FilterMenuOptionRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: GlType.body.copyWith(
                         color: selected ? p.accentText : p.ink,
-                        fontWeight: selected
-                            ? FontWeight.w500
-                            : FontWeight.w400,
+                        fontWeight: selected ? selectedWeight : FontWeight.w400,
                       ),
                     ),
                   ),
-                  const SizedBox(width: GlSpace.xs),
-                  if (checkbox)
-                    AnimatedContainer(
-                      duration: context.glDuration(GlDuration.fast),
-                      width: 17,
-                      height: 17,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selected ? p.accent : Colors.transparent,
-                        borderRadius: BorderRadius.circular(GlRadius.xs),
-                        border: Border.all(
-                          color: selected ? p.accent : p.lineStrong,
-                          width: 1.4,
-                        ),
-                      ),
-                      child: selected
-                          ? Icon(
-                              Icons.check_rounded,
-                              size: 13,
-                              color: p.onAccent,
-                            )
-                          : null,
-                    )
-                  else if (selected)
-                    Icon(Icons.check_rounded, size: 17, color: p.accent)
-                  else if (trailingChevron)
-                    Icon(Icons.chevron_right_rounded, size: 17, color: p.ink3),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AlbumOptionRow extends StatelessWidget {
-  const _AlbumOptionRow({
-    required this.name,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String name;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$name $count',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: Material(
-        color: selected ? p.accentSoft : Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: context.density.tapTarget),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: GlSpace.lg,
-                vertical: GlSpace.sm,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      name,
-                      style: GlType.body.copyWith(
-                        color: selected ? p.accentText : p.ink,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: GlSpace.sm),
-                  Text(
-                    '$count',
-                    style: GlType.caption.copyWith(
-                      color: selected ? p.accentText : p.ink3,
-                      fontFeatures: const <FontFeature>[GlType.tabular],
-                    ),
-                  ),
-                  if (selected) ...<Widget>[
+                  if (countText != null) ...<Widget>[
                     const SizedBox(width: GlSpace.sm),
-                    Icon(Icons.check_rounded, size: 18, color: p.accent),
+                    Text(
+                      countText!,
+                      style: GlType.caption.copyWith(
+                        color: selected ? p.accentText : p.ink3,
+                        fontFeatures: const <FontFeature>[GlType.tabular],
+                      ),
+                    ),
+                    if (selected) ...<Widget>[
+                      const SizedBox(width: GlSpace.sm),
+                      Icon(Icons.check_rounded, size: 18, color: p.accent),
+                    ],
+                  ] else ...<Widget>[
+                    const SizedBox(width: GlSpace.xs),
+                    if (checkbox)
+                      AnimatedContainer(
+                        duration: context.glDuration(GlDuration.fast),
+                        width: 17,
+                        height: 17,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: selected ? p.accent : Colors.transparent,
+                          borderRadius: BorderRadius.circular(GlRadius.xs),
+                          border: Border.all(
+                            color: selected ? p.accent : p.lineStrong,
+                            width: 1.4,
+                          ),
+                        ),
+                        child: selected
+                            ? Icon(
+                                Icons.check_rounded,
+                                size: 13,
+                                color: p.onAccent,
+                              )
+                            : null,
+                      )
+                    else if (selected)
+                      Icon(Icons.check_rounded, size: 17, color: p.accent)
+                    else if (trailingChevron)
+                      Icon(Icons.chevron_right_rounded, size: 17, color: p.ink3),
                   ],
                 ],
               ),

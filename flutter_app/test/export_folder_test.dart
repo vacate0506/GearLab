@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/design/theme.dart';
 import 'package:gearlab/domain/models.dart';
 import 'package:gearlab/l10n/generated/app_localizations.dart';
-import 'package:gearlab/platform/fake_app_platform.dart';
+import 'support/fake_app_platform.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/export_dialog.dart';
 import 'package:material_ui/material_ui.dart';

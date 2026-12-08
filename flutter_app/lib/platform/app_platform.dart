@@ -20,16 +20,18 @@ class MotionPreviewSession {
 }
 
 /// Everything that differs between the Windows desktop build and the Android
-/// build is expressed through this interface. Presentation and domain code
-/// never call `Platform`, file_picker, gal or share_plus directly.
-abstract interface class AppPlatform {
-  bool get isAndroid;
-  bool get isWindows;
-  bool get usesGallery;
-  bool get supportsShare;
-  bool get supportsDrop;
-  bool get supportsOpenFolder;
-  bool get supportsMotionPhoto;
+/// build is expressed through this base class. Platform-optional capabilities
+/// default to safe no-ops so each concrete platform only overrides what it
+/// genuinely implements.
+abstract class AppPlatform {
+  bool get isAndroid => false;
+  bool get isWindows => false;
+  bool get usesGallery => false;
+  bool get supportsShare => false;
+  bool get supportsDrop => false;
+  bool get supportsOpenFolder => false;
+  bool get supportsMotionPhoto => false;
+  bool get supportsInAppGallery => false;
 
   Future<String> appDataDirectory();
   Future<String> defaultExportFolder();
@@ -38,21 +40,21 @@ abstract interface class AppPlatform {
   Future<String?> pickExportFolder({
     String? initialDirectory,
     String? dialogTitle,
-  });
-  Future<void> listenForDrops(ValueChanged<List<String>> onPaths);
-  Future<int> saveToGallery(String path);
+  }) async => null;
+  Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}
+  Future<int> saveToGallery(String path) async => 0;
   Future<void> shareFiles(
     List<String> paths, {
     required String subject,
     required String text,
-  });
-  Future<bool> openFolder(String path);
-  Future<bool> openUrl(String url);
-  Future<void> applyWindowAppearance({required bool dark});
+  }) async {}
+  Future<bool> openFolder(String path) async => false;
+  Future<bool> openUrl(String url) async => false;
+  Future<void> applyWindowAppearance({required bool dark}) async {}
   Future<void> applySystemBars({
     required Brightness brightness,
     required bool edgeToEdge,
-  });
+  }) async {}
 
   /// Fast native RGBA -> JPG file encoder (WIC on Windows, libjpeg-turbo
   /// Bitmap.compress on Android). Returns true when written directly to [path],
@@ -63,22 +65,20 @@ abstract interface class AppPlatform {
     required int height,
     required int quality,
     required String path,
-  });
+  }) async => false;
 
-  /// Best-effort background cleanup of stale temporary export artifacts
-  /// (e.g. Android cached JPGs older than 24h, leftover `.rgba.tmp` files).
-  Future<void> cleanupStaleCache();
+  /// Best-effort background cleanup of stale temporary export artifacts.
+  Future<void> cleanupStaleCache() async {}
 
   /// Extracts an embedded Motion Photo MP4 payload from [sourcePath] into
   /// [outVideoPath], returning null when [sourcePath] is a static image.
   Future<MotionPhotoData?> extractMotionPhoto({
     required String sourcePath,
     required String outVideoPath,
-  });
+  }) async => null;
 
-  /// Composites one or more live collage cells over [basePngPath] (with optional
-  /// transparent [overlayPngPath]) via native GPU video compositing and muxes
-  /// the resulting Motion Photo 1.0 JPEG to [outJpgPath].
+  /// Composites live collage cells over [basePngPath] via native GPU video
+  /// compositing and muxes the resulting Motion Photo 1.0 JPEG to [outJpgPath].
   Future<bool> composeCollageMotionPhoto({
     required String coverJpgPath,
     required int outputWidth,
@@ -88,7 +88,7 @@ abstract interface class AppPlatform {
     required List<Map<String, Object?>> cells,
     required bool keepFirstAudio,
     required String outJpgPath,
-  });
+  }) async => false;
 
   /// Composites a single dynamic tile of a social slice (`3x3` / `1x3` / `2x2`)
   /// and muxes it with [coverJpgPath] into a Motion Photo 1.0 JPEG at [outJpgPath].
@@ -107,78 +107,58 @@ abstract interface class AppPlatform {
     String? overlayPngPath,
     required bool keepAudio,
     required String outJpgPath,
-  });
+  }) async => false;
 
-  /// Cooperatively cancels any in-flight native Motion Photo composition.
-  Future<void> cancelMotionCompose();
+  Future<void> cancelMotionCompose() async {}
 
-  /// Saves a Motion Photo JPEG byte-for-byte into the system gallery without
-  /// re-encoding or stripping the trailing MP4 stream.
   Future<bool> saveMotionPhotoToGallery({
     required String path,
     required String displayName,
     String album = 'GearLab',
-  });
+  }) async => false;
 
-  /// Starts native hardware-decoded preview textures for the given MP4 paths.
   Future<MotionPreviewSession> startMotionPreview({
     required List<String> videoPaths,
     required bool muted,
-  });
+  }) async => const MotionPreviewSession();
 
-  /// Stops and releases all active native Motion Photo preview players/textures.
-  Future<void> stopMotionPreview();
+  Future<void> stopMotionPreview() async {}
+  void setMotionPreviewCompletedListener(VoidCallback? listener) {}
+  void addMotionPreviewCompletedListener(VoidCallback listener) {}
+  void removeMotionPreviewCompletedListener(VoidCallback listener) {}
 
-  /// Registers a callback fired when a play-once native Motion Photo preview
-  /// finishes playback and releases its textures automatically.
-  void setMotionPreviewCompletedListener(VoidCallback? listener);
-
-  /// Adds an auxiliary completion listener (e.g. for modal gallery preview)
-  /// without disturbing the primary workspace listener.
-  void addMotionPreviewCompletedListener(VoidCallback listener);
-
-  /// Removes a listener previously registered via
-  /// [addMotionPreviewCompletedListener].
-  void removeMotionPreviewCompletedListener(VoidCallback listener);
-
-  /// Whether this platform provides a direct MediaStore in-app gallery picker
-  /// (preserving full EXIF and Motion Photo badges on Android OEMs).
-  bool get supportsInAppGallery;
-
-  /// Requests (or checks) runtime gallery read permission.
   Future<GalleryPermissionState> requestGalleryPermission({
     bool forcePrompt = false,
-  });
+  }) async => GalleryPermissionState.denied;
 
-  /// Lists device photo albums sorted by item count descending.
-  Future<List<GalleryAlbum>> listGalleryAlbums();
+  Future<List<GalleryAlbum>> listGalleryAlbums() async =>
+      const <GalleryAlbum>[];
 
-  /// Lists paginated device photos (optionally filtered by [bucketId] and/or
-  /// [motionOnly], ordered descending by [sortBy]).
   Future<List<GalleryAsset>> listGalleryAssets({
     String? bucketId,
     bool motionOnly = false,
     GallerySortBy sortBy = GallerySortBy.dateAdded,
     int offset = 0,
     int limit = 80,
-  });
+  }) async => const <GalleryAsset>[];
 
-  /// Loads a compressed JPEG thumbnail for [assetId] at roughly [size]×[size].
-  Future<Uint8List?> loadGalleryThumbnail(String assetId, {int size = 256});
+  Future<Uint8List?> loadGalleryThumbnail(
+    String assetId, {
+    int size = 256,
+  }) async => null;
 
-  /// Loads a higher-resolution preview JPEG for [assetId] bounded by [maxEdge].
-  Future<Uint8List?> loadGalleryPreview(String assetId, {int maxEdge = 2048});
+  Future<Uint8List?> loadGalleryPreview(
+    String assetId, {
+    int maxEdge = 2048,
+  }) async => null;
 
-  /// Extracts (and caches) the embedded Motion Photo MP4 for [assetId] so the
-  /// gallery fullscreen viewer can play it live.
-  Future<String?> extractGalleryMotionVideo(String assetId);
+  Future<String?> extractGalleryMotionVideo(String assetId) async => null;
 
-  /// Copies the selected [assets] directly from MediaStore into cache files
-  /// preserving original EXIF and Motion Photo payloads.
-  Future<List<String>> materializeGalleryAssets(List<GalleryAsset> assets);
+  Future<List<String>> materializeGalleryAssets(
+    List<GalleryAsset> assets,
+  ) async => const <String>[];
 
-  /// Cooperatively cancels an in-flight [materializeGalleryAssets] copy.
-  Future<void> cancelGalleryMaterialize();
+  Future<void> cancelGalleryMaterialize() async {}
 }
 
 enum GalleryPermissionState { granted, limited, denied }

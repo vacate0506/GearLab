@@ -578,6 +578,7 @@ class _CollageStyleSection extends StatelessWidget {
                 controller: headerController,
                 focusNode: headerFocus,
                 hint: l10n.collageHeaderHint,
+                semanticLabel: l10n.collageShowHeader,
                 maxLength: 80,
                 onChanged: controller.setCollageHeaderTitle,
               ),
@@ -606,13 +607,10 @@ class _CollageStyleSection extends StatelessWidget {
   }
 
   Future<void> _pickColor(BuildContext context) async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final Color? picked = await showDialog<Color>(
-      context: context,
-      builder: (BuildContext context) => GlColorPickerDialog(
-        initial: controller.currentStyle.collage.bgColor,
-        title: l10n.collageSectionStyle,
-      ),
+    final Color? picked = await GlColorPickerDialog.pick(
+      context,
+      initial: controller.currentStyle.collage.bgColor,
+      title: AppLocalizations.of(context).collageSectionStyle,
     );
     if (picked != null) controller.setCollageBgColor(picked);
   }

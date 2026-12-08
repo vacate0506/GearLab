@@ -117,29 +117,34 @@ class _EditorPageState extends State<EditorPage> {
     setState(() {});
   }
 
+  void _syncField(
+    TextEditingController ctrl,
+    FocusNode focus,
+    String value,
+    bool force,
+  ) {
+    if (force || (!focus.hasFocus && ctrl.text != value)) ctrl.text = value;
+  }
+
   void _syncTextFields() {
     final StyleSettings style = controller.currentStyle;
     final String? path = controller.selectedPhoto?.path;
     final bool selectionChanged = path != _fieldPath;
     _fieldPath = path;
-    if (selectionChanged ||
-        (!_titleFocus.hasFocus && _titleController.text != style.title)) {
-      _titleController.text = style.title;
-    }
-    if (selectionChanged ||
-        (!_subtitleFocus.hasFocus && _subtitleController.text != style.subtitle)) {
-      _subtitleController.text = style.subtitle;
-    }
-    if (selectionChanged ||
-        (!_wmCustomFocus.hasFocus &&
-            _wmCustomController.text != style.watermark.customText)) {
-      _wmCustomController.text = style.watermark.customText;
-    }
-    if (selectionChanged ||
-        (!_collageHeaderFocus.hasFocus &&
-            _collageHeaderController.text != style.collage.headerTitle)) {
-      _collageHeaderController.text = style.collage.headerTitle;
-    }
+    _syncField(_titleController, _titleFocus, style.title, selectionChanged);
+    _syncField(_subtitleController, _subtitleFocus, style.subtitle, selectionChanged);
+    _syncField(
+      _wmCustomController,
+      _wmCustomFocus,
+      style.watermark.customText,
+      selectionChanged,
+    );
+    _syncField(
+      _collageHeaderController,
+      _collageHeaderFocus,
+      style.collage.headerTitle,
+      selectionChanged,
+    );
   }
 
   Future<void> _import() async {

@@ -6,13 +6,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/app_update.dart';
-import '../domain/models.dart';
 import 'app_platform.dart';
 import 'export_utils.dart' as utils;
 
 /// Windows implementation. Portable builds keep `userdata/` and `exports/`
 /// beside the executable; every OS-specific operation is contained here.
-class WindowsAppPlatform implements AppPlatform {
+class WindowsAppPlatform extends AppPlatform {
   WindowsAppPlatform() {
     // Startup marker in %TEMP%\gearlab.log showing the running app version.
     utils.gearlabLog('app-start version=$kAppVersion');
@@ -23,25 +22,13 @@ class WindowsAppPlatform implements AppPlatform {
   bool _dropInstalled = false;
 
   @override
-  bool get isAndroid => false;
-
-  @override
   bool get isWindows => true;
-
-  @override
-  bool get usesGallery => false;
-
-  @override
-  bool get supportsShare => false;
 
   @override
   bool get supportsDrop => true;
 
   @override
   bool get supportsOpenFolder => true;
-
-  @override
-  bool get supportsMotionPhoto => false;
 
   @override
   Future<String> appDataDirectory() async {
@@ -203,16 +190,6 @@ class WindowsAppPlatform implements AppPlatform {
   }
 
   @override
-  Future<int> saveToGallery(String path) async => 0;
-
-  @override
-  Future<void> shareFiles(
-    List<String> paths, {
-    required String subject,
-    required String text,
-  }) async {}
-
-  @override
   Future<bool> openFolder(String path) async {
     if (path.isEmpty) {
       utils.gearlabLog('openFolder: empty path');
@@ -278,12 +255,6 @@ class WindowsAppPlatform implements AppPlatform {
   }
 
   @override
-  Future<void> applySystemBars({
-    required Brightness brightness,
-    required bool edgeToEdge,
-  }) async {}
-
-  @override
   Future<bool> encodeRgbaToJpgFile({
     required Uint8List rgba,
     required int width,
@@ -346,112 +317,4 @@ class WindowsAppPlatform implements AppPlatform {
       // Cache cleanup is best-effort only.
     }
   }
-
-  @override
-  Future<MotionPhotoData?> extractMotionPhoto({
-    required String sourcePath,
-    required String outVideoPath,
-  }) async => null;
-
-  @override
-  Future<bool> composeCollageMotionPhoto({
-    required String coverJpgPath,
-    required int outputWidth,
-    required int outputHeight,
-    required String basePngPath,
-    String? overlayPngPath,
-    required List<Map<String, Object?>> cells,
-    required bool keepFirstAudio,
-    required String outJpgPath,
-  }) async => false;
-
-  @override
-  Future<bool> composeSliceMotionPhoto({
-    required String coverJpgPath,
-    required String videoPath,
-    required int outputWidth,
-    required int outputHeight,
-    required double fullCanvasAspect,
-    required double cropAlignX,
-    required double cropAlignY,
-    required int col,
-    required int row,
-    required int cols,
-    required int rows,
-    String? overlayPngPath,
-    required bool keepAudio,
-    required String outJpgPath,
-  }) async => false;
-
-  @override
-  Future<void> cancelMotionCompose() async {}
-
-  @override
-  Future<bool> saveMotionPhotoToGallery({
-    required String path,
-    required String displayName,
-    String album = 'GearLab',
-  }) async => false;
-
-  @override
-  Future<MotionPreviewSession> startMotionPreview({
-    required List<String> videoPaths,
-    required bool muted,
-  }) async => const MotionPreviewSession();
-
-  @override
-  Future<void> stopMotionPreview() async {}
-
-  @override
-  void setMotionPreviewCompletedListener(VoidCallback? listener) {}
-
-  @override
-  void addMotionPreviewCompletedListener(VoidCallback listener) {}
-
-  @override
-  void removeMotionPreviewCompletedListener(VoidCallback listener) {}
-
-  @override
-  bool get supportsInAppGallery => false;
-
-  @override
-  Future<GalleryPermissionState> requestGalleryPermission({
-    bool forcePrompt = false,
-  }) async => GalleryPermissionState.denied;
-
-  @override
-  Future<List<GalleryAlbum>> listGalleryAlbums() async =>
-      const <GalleryAlbum>[];
-
-  @override
-  Future<List<GalleryAsset>> listGalleryAssets({
-    String? bucketId,
-    bool motionOnly = false,
-    GallerySortBy sortBy = GallerySortBy.dateAdded,
-    int offset = 0,
-    int limit = 80,
-  }) async => const <GalleryAsset>[];
-
-  @override
-  Future<Uint8List?> loadGalleryThumbnail(
-    String assetId, {
-    int size = 256,
-  }) async => null;
-
-  @override
-  Future<Uint8List?> loadGalleryPreview(
-    String assetId, {
-    int maxEdge = 2048,
-  }) async => null;
-
-  @override
-  Future<String?> extractGalleryMotionVideo(String assetId) async => null;
-
-  @override
-  Future<List<String>> materializeGalleryAssets(
-    List<GalleryAsset> assets,
-  ) async => const <String>[];
-
-  @override
-  Future<void> cancelGalleryMaterialize() async {}
 }

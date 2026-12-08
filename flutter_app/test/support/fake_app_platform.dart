@@ -1,12 +1,12 @@
-import 'dart:typed_data';
+﻿import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../domain/models.dart';
-import 'app_platform.dart';
+import 'package:gearlab/domain/models.dart';
+import 'package:gearlab/platform/app_platform.dart';
 
 /// Deterministic platform double used by widget and controller tests.
-class FakeAppPlatform implements AppPlatform {
+class FakeAppPlatform extends AppPlatform {
   FakeAppPlatform({
     this.isAndroid = false,
     this.isWindows = true,

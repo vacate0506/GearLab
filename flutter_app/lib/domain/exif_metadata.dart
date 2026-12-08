@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
@@ -234,10 +237,67 @@ class PhotoExif {
   }
 }
 
-/// Extracts [PhotoExif] off the UI isolate for larger image files (such as
-/// full-resolution camera JPEGs and TIFFs) while avoiding isolate overhead for
-/// tiny buffers.
+const int _jpegExifHeaderWindowBytes = 131072; // 128 KB covers APP1 in >99.9% of JPEGs.
+
+/// Reads only the metadata header of [path] (128 KB for JPEGs) and parses
+/// [PhotoExif] without loading the entire multi-megabyte image into Dart RAM.
+Future<PhotoExif> extractPhotoExifFromFile(String path) async {
+  try {
+    final File file = File(path);
+    final RandomAccessFile raf = await file.open();
+    try {
+      final int length = await raf.length();
+      if (length < 4) return PhotoExif.empty;
+      final Uint8List probe = await raf.read(
+        math.min(length, _jpegExifHeaderWindowBytes),
+      );
+      if (probe.length >= 2 && probe[0] == 0xFF && probe[1] == 0xD8) {
+        final PhotoExif fast = extractPhotoExif(probe);
+        if (fast.hasAny || length <= _jpegExifHeaderWindowBytes) {
+          return fast;
+        }
+        // Rare fallback: APP1 sits past 128 KB (e.g. oversized ICC/XMP prefix).
+        await raf.setPosition(0);
+        final Uint8List wider = await raf.read(math.min(length, 524288));
+        return extractPhotoExif(wider);
+      }
+      // Only TIFF containers carry EXIF outside JPEG; skip full-file reads for
+      // PNG/WebP/BMP/GIF/etc. so multi-MB non-EXIF images incur zero RAM spikes.
+      final bool isTiff =
+          probe.length >= 4 &&
+          ((probe[0] == 0x49 && probe[1] == 0x49 && probe[2] == 0x2A) ||
+              (probe[0] == 0x4D && probe[1] == 0x4D && probe[3] == 0x2A));
+      if (!isTiff) return PhotoExif.empty;
+      await raf.setPosition(0);
+      final Uint8List full = await raf.read(length);
+      return await extractPhotoExifAsync(full);
+    } finally {
+      await raf.close();
+    }
+  } catch (_) {
+    return PhotoExif.empty;
+  }
+}
+
+/// Extracts [PhotoExif] from [bytes]. For JPEGs, slices only the leading 128 KB
+/// header synchronously to avoid copying multi-megabyte image payloads across
+/// isolates; falls back to an isolate only for large non-JPEG containers.
 Future<PhotoExif> extractPhotoExifAsync(Uint8List bytes) {
+  if (bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8) {
+    final Uint8List header = bytes.length <= _jpegExifHeaderWindowBytes
+        ? bytes
+        : Uint8List.sublistView(bytes, 0, _jpegExifHeaderWindowBytes);
+    final PhotoExif fast = extractPhotoExif(header);
+    if (fast.hasAny || bytes.length <= _jpegExifHeaderWindowBytes) {
+      return Future<PhotoExif>.value(fast);
+    }
+    final Uint8List wider = Uint8List.sublistView(
+      bytes,
+      0,
+      math.min(bytes.length, 524288),
+    );
+    return Future<PhotoExif>.value(extractPhotoExif(wider));
+  }
   if (bytes.length <= 64 * 1024) {
     return Future<PhotoExif>.value(extractPhotoExif(bytes));
   }
@@ -253,8 +313,9 @@ PhotoExif extractPhotoExif(Uint8List bytes) {
     } else if (bytes.length >= 4 &&
         ((bytes[0] == 0x49 && bytes[1] == 0x49 && bytes[2] == 0x2A) ||
             (bytes[0] == 0x4D && bytes[1] == 0x4D && bytes[3] == 0x2A))) {
-      final img.Image? decoded = img.TiffDecoder().decode(bytes);
-      exif = decoded?.exif;
+      final img.TiffDecoder decoder = img.TiffDecoder();
+      decoder.startDecode(bytes);
+      exif = decoder.exif;
     }
     if (exif == null || exif.isEmpty) return PhotoExif.empty;
 

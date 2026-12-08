@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/domain/collage_renderer.dart';
 import 'package:gearlab/domain/models.dart';
 import 'package:gearlab/platform/app_platform.dart';
-import 'package:gearlab/platform/fake_app_platform.dart';
+import 'support/fake_app_platform.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/export_service.dart';
 import 'package:gearlab/presentation/editor/workspace_store.dart';

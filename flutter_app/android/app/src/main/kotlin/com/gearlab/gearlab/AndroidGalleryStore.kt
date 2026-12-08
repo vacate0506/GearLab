@@ -16,7 +16,9 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Direct MediaStore gallery reader for Android. Reads original image bytes
@@ -30,6 +32,21 @@ object AndroidGalleryStore {
   private const val MOTION_FLAG_CACHE_MAX_ENTRIES = 16_384
   private const val MOTION_PROBE_HEADER_BYTES = 32 * 1024
   private const val MOTION_MIN_FILE_BYTES = 1_200_000L
+  private const val CACHE_TTL_MS = 10_000L
+
+  private data class CachedListing(
+    val cachedAtMs: Long,
+    val items: List<Map<String, Any>>,
+  )
+
+  private val motionIndexCache = LruCache<String, CachedListing>(8)
+  @Volatile private var albumsCache: CachedListing? = null
+  private val copyPool = Executors.newFixedThreadPool(3)
+
+  fun invalidateListingCaches() {
+    albumsCache = null
+    motionIndexCache.evictAll()
+  }
 
   private val thumbCache = object : LruCache<String, ByteArray>(THUMB_CACHE_MAX_BYTES) {
     override fun sizeOf(key: String, value: ByteArray): Int = value.size
@@ -43,13 +60,21 @@ object AndroidGalleryStore {
   // Thread-safe via android.util.LruCache; avoids O(N^2) disk re-probing across pages.
   private val motionFlagCache = LruCache<String, Boolean>(MOTION_FLAG_CACHE_MAX_ENTRIES)
 
-  private val cancelCopyFlag = AtomicBoolean(false)
+  // Monotonic cancellation generation: captured on the UI thread before
+  // submitting a copy job so an early cancel can never be wiped out by a queued job.
+  private val copyCancelGen = AtomicLong(0L)
+
+  fun currentCopyGeneration(): Long = copyCancelGen.get()
 
   fun cancelActiveCopy() {
-    cancelCopyFlag.set(true)
+    copyCancelGen.incrementAndGet()
   }
 
   fun listAlbums(resolver: ContentResolver): List<Map<String, Any>> {
+    val now = System.currentTimeMillis()
+    albumsCache?.let { cached ->
+      if (now - cached.cachedAtMs < CACHE_TTL_MS) return cached.items
+    }
     val projection = arrayOf(
       MediaStore.Images.Media.BUCKET_ID,
       MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
@@ -75,7 +100,7 @@ object AndroidGalleryStore {
         }
       }
     }
-    return counts.entries
+    val list = counts.entries
       .sortedByDescending { it.value }
       .map { (id, count) ->
         mapOf(
@@ -84,6 +109,56 @@ object AndroidGalleryStore {
           "count" to count,
         )
       }
+    albumsCache = CachedListing(System.currentTimeMillis(), list)
+    return list
+  }
+
+  private val assetProjection = arrayOf(
+    MediaStore.Images.Media._ID,
+    MediaStore.Images.Media.DISPLAY_NAME,
+    MediaStore.Images.Media.WIDTH,
+    MediaStore.Images.Media.HEIGHT,
+    MediaStore.Images.Media.SIZE,
+    MediaStore.Images.Media.DATE_MODIFIED,
+    MediaStore.Images.Media.MIME_TYPE,
+  )
+
+  private fun queryAssetCursor(
+    resolver: ContentResolver,
+    bucketId: String?,
+    sortBy: String,
+    offset: Int? = null,
+    limit: Int? = null,
+  ): android.database.Cursor? {
+    val selection = if (!bucketId.isNullOrEmpty()) "${MediaStore.Images.Media.BUCKET_ID} = ?" else null
+    val selectionArgs = if (!bucketId.isNullOrEmpty()) arrayOf(bucketId) else null
+    val sqlSortOrder = if (sortBy == "taken") {
+      "${MediaStore.Images.Media.DATE_TAKEN} DESC, ${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
+    } else {
+      "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media.DATE_MODIFIED} DESC, ${MediaStore.Images.Media._ID} DESC"
+    }
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val args = Bundle().apply {
+        if (selection != null) {
+          putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+          putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
+        }
+        putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sqlSortOrder)
+        if (offset != null && limit != null) {
+          putInt(ContentResolver.QUERY_ARG_OFFSET, offset)
+          putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+        }
+      }
+      resolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, assetProjection, args, null)
+    } else {
+      resolver.query(
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        assetProjection,
+        selection,
+        selectionArgs,
+        sqlSortOrder,
+      )
+    }
   }
 
   fun listAssets(
@@ -96,57 +171,23 @@ object AndroidGalleryStore {
   ): List<Map<String, Any>> {
     val safeOffset = offset.coerceAtLeast(0)
     val safeLimit = limit.coerceIn(1, 300)
-    val projection = arrayOf(
-      MediaStore.Images.Media._ID,
-      MediaStore.Images.Media.DISPLAY_NAME,
-      MediaStore.Images.Media.WIDTH,
-      MediaStore.Images.Media.HEIGHT,
-      MediaStore.Images.Media.SIZE,
-      MediaStore.Images.Media.DATE_MODIFIED,
-      MediaStore.Images.Media.MIME_TYPE,
-    )
-    val selection = if (!bucketId.isNullOrEmpty()) {
-      "${MediaStore.Images.Media.BUCKET_ID} = ?"
-    } else {
-      null
-    }
-    val selectionArgs = if (!bucketId.isNullOrEmpty()) arrayOf(bucketId) else null
-
-    val sqlSortOrder = if (sortBy == "taken") {
-      "${MediaStore.Images.Media.DATE_TAKEN} DESC, " +
-        "${MediaStore.Images.Media.DATE_ADDED} DESC, " +
-        "${MediaStore.Images.Media._ID} DESC"
-    } else {
-      "${MediaStore.Images.Media.DATE_ADDED} DESC, " +
-        "${MediaStore.Images.Media.DATE_MODIFIED} DESC, " +
-        "${MediaStore.Images.Media._ID} DESC"
-    }
-
-    val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val args = Bundle().apply {
-        if (selection != null) {
-          putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-          putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
-        }
-        putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sqlSortOrder)
-        if (!motionOnly) {
-          putInt(ContentResolver.QUERY_ARG_OFFSET, safeOffset)
-          putInt(ContentResolver.QUERY_ARG_LIMIT, safeLimit)
+    if (motionOnly) {
+      val indexKey = "${bucketId ?: ""}:$sortBy"
+      val now = System.currentTimeMillis()
+      val cached = motionIndexCache.get(indexKey)
+      val allMotion = if (cached != null && now - cached.cachedAtMs < CACHE_TTL_MS) {
+        cached.items
+      } else {
+        scanAllMotionAssets(resolver, bucketId, sortBy).also { fresh ->
+          motionIndexCache.put(indexKey, CachedListing(now, fresh))
         }
       }
-      resolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection, args, null)
-    } else {
-      resolver.query(
-        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-        projection,
-        selection,
-        selectionArgs,
-        sqlSortOrder,
-      )
+      if (safeOffset >= allMotion.size) return emptyList()
+      return allMotion.subList(safeOffset, minOf(safeOffset + safeLimit, allMotion.size))
     }
 
     val results = ArrayList<Map<String, Any>>(safeLimit)
-    cursor?.use { c ->
+    queryAssetCursor(resolver, bucketId, sortBy, offset = safeOffset, limit = safeLimit)?.use { c ->
       val idCol = c.getColumnIndex(MediaStore.Images.Media._ID)
       val nameCol = c.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
       val widthCol = c.getColumnIndex(MediaStore.Images.Media.WIDTH)
@@ -155,46 +196,63 @@ object AndroidGalleryStore {
       val modCol = c.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
       val mimeCol = c.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
       if (idCol < 0) return emptyList()
-
-      if (!motionOnly && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-        if (safeOffset > 0 && !c.moveToPosition(safeOffset - 1)) {
-          return emptyList()
-        }
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && safeOffset > 0 && !c.moveToPosition(safeOffset - 1)) {
+        return emptyList()
       }
-
-      var matchedCount = 0
       while (c.moveToNext() && results.size < safeLimit) {
         val id = c.getLong(idCol)
         val name = if (nameCol >= 0) c.getString(nameCol) ?: "photo_$id.jpg" else "photo_$id.jpg"
         val size = if (sizeCol >= 0) c.getLong(sizeCol) else 0L
         val modified = if (modCol >= 0) c.getLong(modCol) else 0L
         val mime = if (mimeCol >= 0) c.getString(mimeCol) ?: "" else ""
-
-        val isMotion = detectMotionPhotoFast(
-          resolver = resolver,
-          mediaId = id,
-          displayName = name,
-          mimeType = mime,
-          size = size,
-          modified = modified,
-        )
-        if (motionOnly) {
-          if (!isMotion) continue
-          matchedCount += 1
-          if (matchedCount <= safeOffset) continue
-        }
-
-        val width = if (widthCol >= 0) c.getInt(widthCol) else 0
-        val height = if (heightCol >= 0) c.getInt(heightCol) else 0
+        val isMotion = detectMotionPhotoFast(resolver, id, name, mime, size, modified)
         results.add(
           mapOf(
             "id" to id.toString(),
             "name" to name,
-            "width" to width,
-            "height" to height,
+            "width" to (if (widthCol >= 0) c.getInt(widthCol) else 0),
+            "height" to (if (heightCol >= 0) c.getInt(heightCol) else 0),
             "size" to size,
             "dateModified" to modified,
             "isMotionPhoto" to isMotion,
+          ),
+        )
+      }
+    }
+    return results
+  }
+
+  private fun scanAllMotionAssets(
+    resolver: ContentResolver,
+    bucketId: String?,
+    sortBy: String,
+  ): List<Map<String, Any>> {
+    val results = ArrayList<Map<String, Any>>()
+    queryAssetCursor(resolver, bucketId, sortBy)?.use { c ->
+      val idCol = c.getColumnIndex(MediaStore.Images.Media._ID)
+      val nameCol = c.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+      val widthCol = c.getColumnIndex(MediaStore.Images.Media.WIDTH)
+      val heightCol = c.getColumnIndex(MediaStore.Images.Media.HEIGHT)
+      val sizeCol = c.getColumnIndex(MediaStore.Images.Media.SIZE)
+      val modCol = c.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
+      val mimeCol = c.getColumnIndex(MediaStore.Images.Media.MIME_TYPE)
+      if (idCol < 0) return emptyList()
+      while (c.moveToNext()) {
+        val id = c.getLong(idCol)
+        val name = if (nameCol >= 0) c.getString(nameCol) ?: "photo_$id.jpg" else "photo_$id.jpg"
+        val size = if (sizeCol >= 0) c.getLong(sizeCol) else 0L
+        val modified = if (modCol >= 0) c.getLong(modCol) else 0L
+        val mime = if (mimeCol >= 0) c.getString(mimeCol) ?: "" else ""
+        if (!detectMotionPhotoFast(resolver, id, name, mime, size, modified)) continue
+        results.add(
+          mapOf(
+            "id" to id.toString(),
+            "name" to name,
+            "width" to (if (widthCol >= 0) c.getInt(widthCol) else 0),
+            "height" to (if (heightCol >= 0) c.getInt(heightCol) else 0),
+            "size" to size,
+            "dateModified" to modified,
+            "isMotionPhoto" to true,
           ),
         )
       }
@@ -382,38 +440,31 @@ object AndroidGalleryStore {
     resolver: ContentResolver,
     cacheDir: File,
     assets: List<Pair<Long, String>>,
+    startGen: Long = copyCancelGen.get(),
   ): List<String> {
-    if (assets.isEmpty()) return emptyList()
-    cancelCopyFlag.set(false)
+    if (assets.isEmpty() || copyCancelGen.get() != startGen) return emptyList()
     val uriItems = assets.map { (mediaId, rawName) ->
       ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId) to rawName
     }
-    return copyUrisToCache(resolver, cacheDir, uriItems, cancellable = true)
+    return copyUrisToCache(resolver, cacheDir, uriItems, cancelGen = startGen)
   }
 
   fun copyUrisToCache(
     resolver: ContentResolver,
     cacheDir: File,
     items: List<Pair<Uri, String>>,
-    cancellable: Boolean = false,
+    cancelGen: Long? = null,
   ): List<String> {
     if (items.isEmpty()) return emptyList()
+    fun isCancelled(): Boolean = cancelGen != null && copyCancelGen.get() != cancelGen
+    if (isCancelled()) return emptyList()
     val targetDir = File(cacheDir, "picked_media").apply { mkdirs() }
     val stamp = System.currentTimeMillis()
-    val copied = ArrayList<String>(items.size)
-    val createdDirs = ArrayList<File>(items.size)
-    for ((index, pair) in items.withIndex()) {
-      if (cancellable && cancelCopyFlag.get()) {
-        for (dir in createdDirs) {
-          try {
-            dir.deleteRecursively()
-          } catch (_: Throwable) {
-          }
-        }
-        return emptyList()
-      }
-      val (uri, rawName) = pair
-      try {
+    val createdDirs = java.util.Collections.synchronizedList(ArrayList<File>(items.size))
+
+    fun copyOne(index: Int, uri: Uri, rawName: String): String? {
+      if (isCancelled()) return null
+      return try {
         val safeName = rawName
           .ifBlank { "photo_${stamp}_$index.jpg" }
           .replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -424,7 +475,7 @@ object AndroidGalleryStore {
           BufferedOutputStream(FileOutputStream(outFile), 65536).use { output ->
             val buf = ByteArray(65536)
             while (true) {
-              if (cancellable && cancelCopyFlag.get()) break
+              if (isCancelled()) break
               val read = input.read(buf)
               if (read <= 0) break
               output.write(buf, 0, read)
@@ -432,20 +483,43 @@ object AndroidGalleryStore {
             output.flush()
           }
         }
-        if (cancellable && cancelCopyFlag.get()) {
-          for (dir in createdDirs) {
-            try {
-              dir.deleteRecursively()
-            } catch (_: Throwable) {
-            }
-          }
-          return emptyList()
-        }
-        if (outFile.exists() && outFile.length() > 0L) {
-          copied.add(outFile.absolutePath)
+        if (isCancelled()) {
+          null
+        } else if (outFile.exists() && outFile.length() > 0L) {
+          outFile.absolutePath
+        } else {
+          null
         }
       } catch (_: Throwable) {
+        null
       }
+    }
+
+    val copied = if (items.size >= 4) {
+      val tasks = items.mapIndexed { idx, (uri, name) ->
+        Callable { copyOne(idx, uri, name) }
+      }
+      copyPool.invokeAll(tasks).mapNotNull { future ->
+        try {
+          future.get()
+        } catch (_: Throwable) {
+          null
+        }
+      }
+    } else {
+      items.mapIndexedNotNull { idx, (uri, name) -> copyOne(idx, uri, name) }
+    }
+
+    if (isCancelled()) {
+      synchronized(createdDirs) {
+        for (dir in createdDirs) {
+          try {
+            dir.deleteRecursively()
+          } catch (_: Throwable) {
+          }
+        }
+      }
+      return emptyList()
     }
     return copied
   }

@@ -27,8 +27,10 @@ Check these before adding new code under `flutter_app/lib/`:
   - `components.dart`: `GlButton`, `GlIconButton`, `GlPane`, `GlPaneHeader`, `GlSection`, `GlField`, `GlTextField`, `GlSegmentedOption`, `GlSegmentedControl`, `GlSwitchRow`, `GlSliderRow`, `GlColorSwatches`, `GlChoicePill`, `GlCompactPill`, `GlColorHexBadge`, `GlColorFormat`, `GlChoiceTile`, `GlInfoRow`, `GlCameraCard`, `GlCameraFinishBadge`, `GlPhotoRow`, `GlPhotoStripCard`, `GlMotionBadge`, `GlEmptyState`, `GlActionBar`, `GlDialogFrame`, `GlCropMarks`.
 - **No private re-implementations:** Extend shared primitives (`GlChoicePill`, `GlColorSwatches`, `GlColorHexBadge`, `GlSwitchRow`, `GlIconButton`) instead of authoring one-off private pills, color dots, or switches.
 - **Zero-caller pruning at close:** Before closing any feature, confirm newly refactored helpers, tokens, ARB keys, and test doubles have zero dead leftovers.
+- **Domain Renderers (`lib/domain/`):**
+  - `canvas_utils.dart`: shared `recordCanvasImage`, `imageToBytes`, `recordCanvasPng`, `layoutSingleLine`.
 - **Platform Boundary (`lib/platform/`):**
-  - `AppPlatform` interface (`windows_app_platform.dart`, `android_app_platform.dart`, `fake_app_platform.dart`). Presentation and domain layers must never call `file_picker`, `gal`, `share_plus`, or native channels directly.
+  - `AppPlatform` base class (`app_platform.dart`, `windows_app_platform.dart`, `android_app_platform.dart`; test double lives in `test/support/fake_app_platform.dart`). Presentation and domain layers must never call `file_picker`, `gal`, `share_plus`, or native channels directly.
 - **State & Persistence (`lib/presentation/editor/`):**
   - `GearLabController` (`editor_controller.dart`): workspace state, bounded stage-image LRU cache, undoable photo removal (`removePhotoUndoable` / `restoreRemovedPhoto` / `finalizeRemovedPhoto`), `exportProgress`, `stageRevision`, `_notifyTransient()` (no disk write).
   - `WorkspaceStore` (`workspace_store.dart`): atomic `state.json` persistence and managed `photos/` cleanup.

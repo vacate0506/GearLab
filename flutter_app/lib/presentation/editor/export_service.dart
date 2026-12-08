@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
+import '../../domain/canvas_utils.dart';
 import '../../domain/catalog.dart';
 import '../../domain/collage_renderer.dart';
 import '../../domain/export_naming.dart';
@@ -23,42 +24,52 @@ class ExportJob {
   final StyleSettings style;
 }
 
-/// Decodes encoded image bytes into a GPU [ui.Image] alongside the original
-/// encoded dimensions, scaling down widths larger than [maxWidth] to keep
-/// memory usage bounded.
 Future<({ui.Image image, int sourceWidth, int sourceHeight})>
-decodeImageWithInfo(Uint8List bytes, {int maxWidth = 1600}) async {
-  final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
-    bytes,
-  );
-  final ui.ImageDescriptor descriptor = await ui.ImageDescriptor.encoded(
-    buffer,
-  );
-  final int sourceWidth = descriptor.width;
-  final int sourceHeight = descriptor.height;
-  final int? targetWidth = sourceWidth > maxWidth ? maxWidth : null;
-  final ui.Codec codec = await descriptor.instantiateCodec(
-    targetWidth: targetWidth,
-  );
-  final ui.FrameInfo frame = await codec.getNextFrame();
-  codec.dispose();
-  descriptor.dispose();
-  buffer.dispose();
-  return (
-    image: frame.image,
-    sourceWidth: sourceWidth,
-    sourceHeight: sourceHeight,
-  );
+_decodeBufferWithInfo(ui.ImmutableBuffer buffer, {int maxWidth = 1600}) async {
+  try {
+    final ui.ImageDescriptor descriptor = await ui.ImageDescriptor.encoded(
+      buffer,
+    );
+    try {
+      final int sourceWidth = descriptor.width;
+      final int sourceHeight = descriptor.height;
+      final int? targetWidth = sourceWidth > maxWidth ? maxWidth : null;
+      final ui.Codec codec = await descriptor.instantiateCodec(
+        targetWidth: targetWidth,
+      );
+      try {
+        final ui.FrameInfo frame = await codec.getNextFrame();
+        return (
+          image: frame.image,
+          sourceWidth: sourceWidth,
+          sourceHeight: sourceHeight,
+        );
+      } finally {
+        codec.dispose();
+      }
+    } finally {
+      descriptor.dispose();
+    }
+  } finally {
+    buffer.dispose();
+  }
 }
 
-/// Decodes encoded image bytes into a GPU [ui.Image], scaling down widths
-/// larger than [maxWidth] to keep memory usage bounded.
-Future<ui.Image> decodeBoundedImage(
-  Uint8List bytes, {
+/// Zero-copy mmap file decode into a bounded GPU [ui.Image] alongside original
+/// encoded dimensions — avoids loading multi-megabyte images into Dart RAM.
+Future<({ui.Image image, int sourceWidth, int sourceHeight})>
+decodeImageFileWithInfo(String path, {int maxWidth = 1600}) async {
+  final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromFilePath(path);
+  return _decodeBufferWithInfo(buffer, maxWidth: maxWidth);
+}
+
+/// Zero-copy mmap file decode into a bounded GPU [ui.Image].
+Future<ui.Image> decodeBoundedImageFile(
+  String path, {
   int maxWidth = 1600,
 }) async {
   final ({ui.Image image, int sourceWidth, int sourceHeight}) decoded =
-      await decodeImageWithInfo(bytes, maxWidth: maxWidth);
+      await decodeImageFileWithInfo(path, maxWidth: maxWidth);
   return decoded.image;
 }
 
@@ -77,8 +88,10 @@ class ExportService {
     try {
       final File file = File(photo.path);
       if (await file.exists()) {
-        final Uint8List raw = await file.readAsBytes();
-        final ui.Image full = await decodeBoundedImage(raw, maxWidth: maxEdge);
+        final ui.Image full = await decodeBoundedImageFile(
+          photo.path,
+          maxWidth: maxEdge,
+        );
         return (image: full, owned: true);
       }
     } catch (_) {
@@ -168,15 +181,14 @@ class ExportService {
         }
         notice = written.notice;
         files.add(written.path);
-        if (platform.usesGallery) {
-          final int saved = await platform.saveToGallery(written.path);
-          gallerySaved += saved;
-          if (saved == 0) {
-            errors.add('${job.photo.name}: gallery save failed');
-          } else {
-            exportedCameras.add(cameraTemplate.id);
-          }
-        } else {
+        final int saved = await _saveToGalleryIfNeeded(
+          path: written.path,
+          isMotion: false,
+          label: job.photo.name,
+          errors: errors,
+        );
+        gallerySaved += saved;
+        if (!platform.usesGallery || saved > 0) {
           exportedCameras.add(cameraTemplate.id);
         }
       } on _ExportCancelledException {
@@ -191,10 +203,10 @@ class ExportService {
         break;
       }
 
-      // Yield between photos in a batch so Skia/Impeller GPU surfaces and Dart
-      // heap buffers from the completed photo are reclaimed before the next.
+      // Yield to the event loop between photos so progress UI paints cleanly
+      // without adding artificial 24ms stalls per photo.
       if (i + 1 < jobs.length) {
-        await Future<void>.delayed(const Duration(milliseconds: 24));
+        await Future<void>.delayed(Duration.zero);
       }
     }
 
@@ -216,6 +228,45 @@ class ExportService {
       ),
       exportedCameras: exportedCameras,
     );
+  }
+
+  Future<int> _saveToGalleryIfNeeded({
+    required String path,
+    required bool isMotion,
+    required String label,
+    required List<String> errors,
+  }) async {
+    if (!platform.usesGallery) return 0;
+    if (isMotion) {
+      final bool savedOk = await platform.saveMotionPhotoToGallery(
+        path: path,
+        displayName: p.basename(path),
+      );
+      if (!savedOk) errors.add('$label: gallery save failed');
+      return savedOk ? 1 : 0;
+    }
+    final int saved = await platform.saveToGallery(path);
+    if (saved == 0) errors.add('$label: gallery save failed');
+    return saved;
+  }
+
+  Future<({Uint8List rgba, int width, int height})> _readAndDisposeRgba(
+    ui.Image image,
+    bool Function() isCancelled,
+  ) async {
+    final int w = image.width;
+    final int h = image.height;
+    if (isCancelled()) {
+      image.dispose();
+      throw const _ExportCancelledException();
+    }
+    final Uint8List rgba = await imageToBytes(
+      image,
+      format: ui.ImageByteFormat.rawRgba,
+      timeout: _renderTimeout,
+      dispose: true,
+    );
+    return (rgba: rgba, width: w, height: h);
   }
 
   static const Duration _renderTimeout = Duration(seconds: 25);
@@ -379,22 +430,8 @@ class ExportService {
       if (source.owned) source.image.dispose();
     }
 
-    final int outWidth = rendered.width;
-    final int outHeight = rendered.height;
-    final Uint8List rgba;
-    try {
-      if (isCancelled()) throw const _ExportCancelledException();
-      final ByteData? data = await rendered
-          .toByteData(format: ui.ImageByteFormat.rawRgba)
-          .timeout(_renderTimeout);
-      if (data == null) throw StateError('Pixel read failed');
-      rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    } finally {
-      // Immediately release GPU canvas image before starting JPG encoding.
-      rendered.dispose();
-      rendered = null;
-    }
-
+    final ({Uint8List rgba, int width, int height}) pixels =
+        await _readAndDisposeRgba(rendered, isCancelled);
     if (isCancelled()) throw const _ExportCancelledException();
 
     final String stem = exportFileStem(
@@ -403,9 +440,9 @@ class ExportService {
       cameraModel: modelPart,
     );
     return _writeRgbaAsJpg(
-      rgba: rgba,
-      width: outWidth,
-      height: outHeight,
+      rgba: pixels.rgba,
+      width: pixels.width,
+      height: pixels.height,
       quality: quality,
       stem: stem,
       activeFolder: activeFolder,
@@ -473,18 +510,26 @@ class ExportService {
       );
 
       final int perImageCap = items.length >= 6 ? 1600 : 2400;
-      for (final PhotoItem item in items) {
+      const int decodeChunk = 3;
+      for (int start = 0; start < items.length; start += decodeChunk) {
         if (isCancelled()) throw const _ExportCancelledException();
-        if (requestedWidth > item.image.width &&
-            item.image.width < perImageCap) {
-          final ({ui.Image image, bool owned}) loaded = await _loadExportSource(
-            item,
-            maxEdge: perImageCap,
-          );
+        final int end = math.min(start + decodeChunk, items.length);
+        final List<({ui.Image image, bool owned})> chunk = await Future.wait(
+          <Future<({ui.Image image, bool owned})>>[
+            for (int k = start; k < end; k++)
+              if (requestedWidth > items[k].image.width &&
+                  items[k].image.width < perImageCap)
+                _loadExportSource(items[k], maxEdge: perImageCap)
+              else
+                Future<({ui.Image image, bool owned})>.value((
+                  image: items[k].image,
+                  owned: false,
+                )),
+          ],
+        );
+        for (final ({ui.Image image, bool owned}) loaded in chunk) {
           images.add(loaded.image);
           if (loaded.owned) ownedImages.add(loaded.image);
-        } else {
-          images.add(item.image);
         }
       }
 
@@ -527,26 +572,14 @@ class ExportService {
       final List<ui.Offset> cellAlignments = items
           .map((PhotoItem item) => colSettings.cropAlignFor(item.path))
           .toList(growable: false);
-      ui.Image? rendered = await renderCollage(
+      final ui.Image rendered = await renderCollage(
         plan: plan,
         settings: colSettings,
         photos: images,
         cellAlignments: cellAlignments,
       ).timeout(_renderTimeout);
-      final int outW = rendered.width;
-      final int outH = rendered.height;
-      final Uint8List rgba;
-      try {
-        if (isCancelled()) throw const _ExportCancelledException();
-        final ByteData? data = await rendered
-            .toByteData(format: ui.ImageByteFormat.rawRgba)
-            .timeout(_renderTimeout);
-        if (data == null) throw StateError('Pixel read failed');
-        rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-      } finally {
-        rendered.dispose();
-        rendered = null;
-      }
+      final ({Uint8List rgba, int width, int height}) pixels =
+          await _readAndDisposeRgba(rendered, isCancelled);
 
       if (isCancelled()) throw const _ExportCancelledException();
       final String stem = exportFileStem(
@@ -556,9 +589,9 @@ class ExportService {
       );
       final ({String path, String activeFolder, String? notice}) written =
           await _writeRgbaAsJpg(
-            rgba: rgba,
-            width: outW,
-            height: outH,
+            rgba: pixels.rgba,
+            width: pixels.width,
+            height: pixels.height,
             quality: jpgQuality,
             stem: stem,
             activeFolder: activeFolder,
@@ -614,23 +647,12 @@ class ExportService {
         throw const _ExportCancelledException();
       }
       files.add(finalPath);
-      if (platform.usesGallery) {
-        if (exportedAsMotion) {
-          final bool savedOk = await platform.saveMotionPhotoToGallery(
-            path: finalPath,
-            displayName: p.basename(finalPath),
-          );
-          if (savedOk) {
-            gallerySaved += 1;
-          } else {
-            errors.add('collage: gallery save failed');
-          }
-        } else {
-          final int saved = await platform.saveToGallery(finalPath);
-          gallerySaved += saved;
-          if (saved == 0) errors.add('collage: gallery save failed');
-        }
-      }
+      gallerySaved += await _saveToGalleryIfNeeded(
+        path: finalPath,
+        isMotion: exportedAsMotion,
+        label: 'collage',
+        errors: errors,
+      );
     } on _ExportCancelledException {
       cancelled = true;
     } catch (error) {
@@ -717,39 +739,24 @@ class ExportService {
         );
 
         try {
-          ui.Image? tileImg;
-          final Uint8List rgba;
-          final int outW;
-          final int outH;
-          try {
-            tileImg = await renderSliceTile(
-              photo: source.image,
-              settings: settings,
-              cropAlign: cropAlign,
-              tileIndex: i,
-              tileWidth: tileWidth,
-            ).timeout(_renderTimeout);
-            outW = tileImg.width;
-            outH = tileImg.height;
-            if (isCancelled()) throw const _ExportCancelledException();
-            final ByteData? data = await tileImg
-                .toByteData(format: ui.ImageByteFormat.rawRgba)
-                .timeout(_renderTimeout);
-            if (data == null) throw StateError('Pixel read failed');
-            rgba = data.buffer.asUint8List(
-              data.offsetInBytes,
-              data.lengthInBytes,
-            );
-          } finally {
-            tileImg?.dispose();
-          }
+          final ui.Image tileImg = await renderSliceTile(
+            photo: source.image,
+            settings: settings,
+            cropAlign: cropAlign,
+            tileIndex: i,
+            tileWidth: tileWidth,
+          ).timeout(_renderTimeout);
+          final ({Uint8List rgba, int width, int height}) pixels =
+              await _readAndDisposeRgba(tileImg, isCancelled);
+          final int outW = pixels.width;
+          final int outH = pixels.height;
 
           if (isCancelled()) throw const _ExportCancelledException();
 
           final String stem = '${baseName}_${templateTag}_$tileNum';
           final ({String path, String activeFolder, String? notice}) written =
               await _writeRgbaAsJpg(
-                rgba: rgba,
+                rgba: pixels.rgba,
                 width: outW,
                 height: outH,
                 quality: jpgQuality,
@@ -826,23 +833,12 @@ class ExportService {
             throw const _ExportCancelledException();
           }
           files.add(finalTilePath);
-          if (platform.usesGallery) {
-            if (tileExportedAsMotion) {
-              final bool savedOk = await platform.saveMotionPhotoToGallery(
-                path: finalTilePath,
-                displayName: p.basename(finalTilePath),
-              );
-              if (savedOk) {
-                gallerySaved += 1;
-              } else {
-                errors.add('slice #$tileNum: gallery save failed');
-              }
-            } else {
-              final int saved = await platform.saveToGallery(finalTilePath);
-              gallerySaved += saved;
-              if (saved == 0) errors.add('slice #$tileNum: gallery save failed');
-            }
-          }
+          gallerySaved += await _saveToGalleryIfNeeded(
+            path: finalTilePath,
+            isMotion: tileExportedAsMotion,
+            label: 'slice #$tileNum',
+            errors: errors,
+          );
           onProgress(
             ExportProgress(
               done: i + 1,
@@ -857,7 +853,7 @@ class ExportService {
           errors.add('slice #$tileNum: $error');
         }
         if (i + 1 < totalTiles) {
-          await Future<void>.delayed(const Duration(milliseconds: 16));
+          await Future<void>.delayed(Duration.zero);
         }
       }
     } on _ExportCancelledException {

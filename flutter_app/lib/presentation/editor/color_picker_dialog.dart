@@ -18,6 +18,15 @@ class GlColorPickerDialog extends StatefulWidget {
   final Color initial;
   final String? title;
 
+  static Future<Color?> pick(
+    BuildContext context, {
+    required Color initial,
+    String? title,
+  }) => showDialog<Color>(
+    context: context,
+    builder: (_) => GlColorPickerDialog(initial: initial, title: title),
+  );
+
   @override
   State<GlColorPickerDialog> createState() => _GlColorPickerDialogState();
 }
@@ -257,29 +266,37 @@ class _SaturationValueField extends StatelessWidget {
       onDecrease: () => onChanged(saturation, decV),
       child: Focus(
         onKeyEvent: _handleKey,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final Size size = Size(constraints.maxWidth, constraints.maxHeight);
-            return MouseRegion(
-              cursor: SystemMouseCursors.precise,
-              child: GestureDetector(
-                onPanDown: (DragDownDetails details) =>
-                    _update(details.localPosition, size),
-                onPanUpdate: (DragUpdateDetails details) =>
-                    _update(details.localPosition, size),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(GlRadius.sm),
-                  child: CustomPaint(
-                    painter: _SaturationValuePainter(
-                      hue: hue,
-                      saturation: saturation,
-                      value: value,
-                      border: p.line,
+        child: Builder(
+          builder: (BuildContext focusContext) {
+            final bool focused = Focus.of(focusContext).hasFocus;
+            return LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final Size size = Size(
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                );
+                return MouseRegion(
+                  cursor: SystemMouseCursors.precise,
+                  child: GestureDetector(
+                    onPanDown: (DragDownDetails details) =>
+                        _update(details.localPosition, size),
+                    onPanUpdate: (DragUpdateDetails details) =>
+                        _update(details.localPosition, size),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(GlRadius.sm),
+                      child: CustomPaint(
+                        painter: _SaturationValuePainter(
+                          hue: hue,
+                          saturation: saturation,
+                          value: value,
+                          border: focused ? p.focus : p.line,
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
                     ),
-                    child: const SizedBox.expand(),
                   ),
-                ),
-              ),
+                );
+              },
             );
           },
         ),
@@ -342,46 +359,54 @@ class _SliderField extends StatelessWidget {
       onDecrease: () => onChanged(dec),
       child: Focus(
         onKeyEvent: _handleKey,
-        child: SizedBox(
-          height: hitHeight,
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              final double width = math.max(1.0, constraints.maxWidth);
-              return MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onPanDown: (DragDownDetails details) => onChanged(
-                    (details.localPosition.dx / width).clamp(0.0, 1.0),
-                  ),
-                  onPanUpdate: (DragUpdateDetails details) => onChanged(
-                    (details.localPosition.dx / width).clamp(0.0, 1.0),
-                  ),
-                  child: Center(
-                    child: SizedBox(
-                      height: barHeight,
-                      width: double.infinity,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(GlRadius.pill),
-                        child: CustomPaint(
-                          painter: painter,
-                          foregroundPainter: null,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              border: Border.all(color: p.line),
-                              borderRadius: BorderRadius.circular(
-                                GlRadius.pill,
+        child: Builder(
+          builder: (BuildContext focusContext) {
+            final bool focused = Focus.of(focusContext).hasFocus;
+            return SizedBox(
+              height: hitHeight,
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  final double width = math.max(1.0, constraints.maxWidth);
+                  return MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanDown: (DragDownDetails details) => onChanged(
+                        (details.localPosition.dx / width).clamp(0.0, 1.0),
+                      ),
+                      onPanUpdate: (DragUpdateDetails details) => onChanged(
+                        (details.localPosition.dx / width).clamp(0.0, 1.0),
+                      ),
+                      child: Center(
+                        child: SizedBox(
+                          height: barHeight,
+                          width: double.infinity,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(GlRadius.pill),
+                            child: CustomPaint(
+                              painter: painter,
+                              foregroundPainter: null,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: focused ? p.focus : p.line,
+                                    width: focused ? 1.5 : 1,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    GlRadius.pill,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              );
-            },
-          ),
+                  );
+                },
+              ),
+            );
+          },
         ),
       ),
     );

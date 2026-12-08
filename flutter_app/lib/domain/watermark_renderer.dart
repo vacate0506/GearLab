@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
+import 'canvas_utils.dart';
 import 'collage_renderer.dart';
 import 'exif_metadata.dart';
 import 'models.dart';
@@ -756,32 +757,25 @@ TextPainter _buildLinePainter({
   TextAlign textAlign = TextAlign.center,
   String? fontFamily,
   List<String>? fontFamilyFallback,
-}) {
-  final TextPainter painter = TextPainter(
-    text: TextSpan(
-      text: text,
-      style: TextStyle(
-        color: color,
-        fontSize: fontSize,
-        fontWeight: weight,
-        fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-        letterSpacing: letterSpacing,
-        height: 1.24,
-        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-      ),
-    ),
-    textDirection: TextDirection.ltr,
-    maxLines: 1,
-    ellipsis: '…',
-    textAlign: textAlign,
-  );
-  painter.layout(maxWidth: maxWidth);
-  return painter;
-}
+}) => layoutSingleLine(
+  text,
+  TextStyle(
+    color: color,
+    fontSize: fontSize,
+    fontWeight: weight,
+    fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+    letterSpacing: letterSpacing,
+    height: 1.24,
+    fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+  ),
+  maxWidth: maxWidth,
+  ellipsis: '…',
+  textAlign: textAlign,
+);
 
-/// Pre-renders a compact (`<= 360px`) Gaussian-blurred backdrop for [photo] so
+/// Pre-renders a compact (`<= 320px`) Gaussian-blurred backdrop for [photo] so
 /// both live preview and off-screen export avoid recomputing full-resolution
 /// blurs on every frame. Caller owns and must dispose the returned [ui.Image].
 Future<ui.Image> buildBlurredWatermarkBackdrop({
@@ -789,7 +783,7 @@ Future<ui.Image> buildBlurredWatermarkBackdrop({
   required WatermarkPlan plan,
   required double bgBlur,
 }) async {
-  const double maxDim = 360.0;
+  final double maxDim = bgBlur >= 0.45 ? 200.0 : 320.0;
   final double scale = math.min(
     1.0,
     maxDim / math.max(plan.canvasWidth, plan.canvasHeight),
@@ -804,30 +798,24 @@ Future<ui.Image> buildBlurredWatermarkBackdrop({
     Size(photo.width.toDouble(), photo.height.toDouble()),
     smallSize,
   );
-  final ui.PictureRecorder recorder = ui.PictureRecorder();
-  final Canvas canvas = Canvas(recorder, smallBounds);
-  canvas.saveLayer(
-    smallBounds,
-    Paint()
-      ..imageFilter = ui.ImageFilter.blur(
-        sigmaX: sigma,
-        sigmaY: sigma,
-        tileMode: ui.TileMode.mirror,
-      ),
-  );
-  canvas.drawImageRect(
-    photo,
-    coverSrc,
-    smallBounds.inflate(sigma * 0.5),
-    Paint()..filterQuality = FilterQuality.medium,
-  );
-  canvas.restore();
-  final ui.Picture picture = recorder.endRecording();
-  try {
-    return await picture.toImage(w, h);
-  } finally {
-    picture.dispose();
-  }
+  return recordCanvasImage(w, h, (Canvas canvas) {
+    canvas.saveLayer(
+      smallBounds,
+      Paint()
+        ..imageFilter = ui.ImageFilter.blur(
+          sigmaX: sigma,
+          sigmaY: sigma,
+          tileMode: ui.TileMode.mirror,
+        ),
+    );
+    canvas.drawImageRect(
+      photo,
+      coverSrc,
+      smallBounds.inflate(sigma * 0.5),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    canvas.restore();
+  }, cullRect: smallBounds);
 }
 
 /// Off-screen export entry point for watermark mode.
@@ -839,36 +827,29 @@ Future<ui.Image> renderWatermark({
   String? fontFamily,
   List<String>? fontFamilyFallback,
 }) async {
-  ui.Image? blurredBackdrop;
-  if (settings.bgStyle == WatermarkBgStyle.blur) {
-    blurredBackdrop = await buildBlurredWatermarkBackdrop(
-      photo: photo,
-      plan: plan,
-      bgBlur: settings.bgBlur,
-    );
-  }
+  final ui.Image? blurredBackdrop = settings.bgStyle == WatermarkBgStyle.blur
+      ? await buildBlurredWatermarkBackdrop(
+          photo: photo,
+          plan: plan,
+          bgBlur: settings.bgBlur,
+        )
+      : null;
   try {
-    final ui.PictureRecorder recorder = ui.PictureRecorder();
-    final Canvas canvas = Canvas(recorder, Offset.zero & plan.size);
-    paintWatermark(
-      canvas: canvas,
-      plan: plan,
-      settings: settings,
-      exif: exif,
-      photo: photo,
-      preblurredBackdrop: blurredBackdrop,
-      fontFamily: fontFamily,
-      fontFamilyFallback: fontFamilyFallback,
+    return await recordCanvasImage(
+      plan.canvasWidth.round(),
+      plan.canvasHeight.round(),
+      (Canvas canvas) => paintWatermark(
+        canvas: canvas,
+        plan: plan,
+        settings: settings,
+        exif: exif,
+        photo: photo,
+        preblurredBackdrop: blurredBackdrop,
+        fontFamily: fontFamily,
+        fontFamilyFallback: fontFamilyFallback,
+      ),
+      cullRect: Offset.zero & plan.size,
     );
-    final ui.Picture picture = recorder.endRecording();
-    try {
-      return await picture.toImage(
-        plan.canvasWidth.round(),
-        plan.canvasHeight.round(),
-      );
-    } finally {
-      picture.dispose();
-    }
   } finally {
     blurredBackdrop?.dispose();
   }

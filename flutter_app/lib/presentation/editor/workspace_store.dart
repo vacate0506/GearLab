@@ -100,56 +100,69 @@ class WorkspaceStore {
     }
   }
 
-  Future<Directory> _libraryDirectory() async {
-    final Directory? cached = _libraryDir;
+  Future<Directory> _ensureSubDir(String sub, Directory? cached, void Function(Directory) cache) async {
     if (cached != null) {
       await cached.create(recursive: true);
       return cached;
     }
-    final Directory support = await _appDataDirectory();
-    final Directory directory = Directory(p.join(support.path, 'photos'));
-    await directory.create(recursive: true);
-    _libraryDir = directory;
-    return directory;
+    final Directory dir = Directory(p.join((await _appDataDirectory()).path, sub));
+    await dir.create(recursive: true);
+    cache(dir);
+    return dir;
   }
 
-  Future<String?> writeToLibrary(String source, Uint8List bytes) async {
+  Future<Directory> _libraryDirectory() =>
+      _ensureSubDir('photos', _libraryDir, (Directory d) => _libraryDir = d);
+
+  Future<Directory> _motionDirectory() =>
+      _ensureSubDir('motion', _motionDir, (Directory d) => _motionDir = d);
+
+  static int _pathSeq = 0;
+
+  String _timestampedPath(Directory dir, String source, String ext) {
+    final String base = safeFilePart(p.basenameWithoutExtension(source));
+    final String trimmed = base.length > 48 ? base.substring(0, 48) : base;
+    final int seq = ++_pathSeq;
+    return p.join(
+      dir.path,
+      '${DateTime.now().microsecondsSinceEpoch}_${seq}_$trimmed$ext',
+    );
+  }
+
+  /// Copies (or atomically moves when [moveIfTemp] is true) [source] into the
+  /// managed library directory without buffering the entire file in Dart RAM.
+  Future<String?> importFileToLibrary(
+    String source, {
+    bool moveIfTemp = false,
+  }) async {
     try {
-      final Directory library = await _libraryDirectory();
-      final String extension = p.extension(source);
-      final String base = safeFilePart(p.basenameWithoutExtension(source));
-      final String name =
-          '${DateTime.now().microsecondsSinceEpoch}_${base.length > 48 ? base.substring(0, 48) : base}$extension';
-      final File destination = File(p.join(library.path, name));
-      await destination.writeAsBytes(bytes, flush: false);
-      return destination.path;
+      final String destPath = _timestampedPath(
+        await _libraryDirectory(),
+        source,
+        p.extension(source),
+      );
+      final File srcFile = File(source);
+      if (moveIfTemp) {
+        try {
+          await srcFile.rename(destPath);
+          return destPath;
+        } catch (_) {
+          await srcFile.copy(destPath);
+          try {
+            await srcFile.delete();
+          } catch (_) {}
+          return destPath;
+        }
+      }
+      await srcFile.copy(destPath);
+      return destPath;
     } catch (_) {
       return null;
     }
   }
 
-  Future<Directory> _motionDirectory() async {
-    final Directory? cached = _motionDir;
-    if (cached != null) {
-      await cached.create(recursive: true);
-      return cached;
-    }
-    final Directory support = await _appDataDirectory();
-    final Directory directory = Directory(p.join(support.path, 'motion'));
-    await directory.create(recursive: true);
-    _motionDir = directory;
-    return directory;
-  }
-
-  Future<String> allocateMotionVideoPath(String source) async {
-    final Directory dir = await _motionDirectory();
-    final String base = safeFilePart(p.basenameWithoutExtension(source));
-    final String trimmed = base.length > 48 ? base.substring(0, 48) : base;
-    return p.join(
-      dir.path,
-      '${DateTime.now().microsecondsSinceEpoch}_$trimmed.mp4',
-    );
-  }
+  Future<String> allocateMotionVideoPath(String source) async =>
+      _timestampedPath(await _motionDirectory(), source, '.mp4');
 
   Future<void> deleteManagedFile(PhotoItem photo) async {
     if (photo.managed) {
@@ -310,194 +323,129 @@ class WorkspaceStore {
     };
   }
 
+  static T _enumOf<T extends Enum>(Object? raw, List<T> values, T fallback) {
+    if (raw is! String) return fallback;
+    for (final T v in values) {
+      if (v.name == raw) return v;
+    }
+    return fallback;
+  }
+
+  static double _doubleOf(Object? raw, double fallback) =>
+      raw is num ? raw.toDouble() : fallback;
+
+  static bool _boolOf(Object? raw, bool fallback) => raw is bool ? raw : fallback;
+
+  static String _strOf(Object? raw, String fallback) =>
+      raw is String ? raw : fallback;
+
+  static Color _colorOf(Object? raw, Color fallback) =>
+      raw is num ? Color(raw.toInt()) : fallback;
+
   static StyleSettings styleFromJson(dynamic raw) {
     final StyleSettings style = StyleSettings();
     if (raw is! Map) return style;
-    final Map<dynamic, dynamic> map = raw;
-    if (map['mode'] is String) {
-      style.mode = ComposeMode.values.firstWhere(
-        (ComposeMode m) => m.name == map['mode'],
-        orElse: () => ComposeMode.camera,
-      );
-    }
-    if (map['cameraId'] is String) {
-      style.cameraId = CameraCatalog.find(map['cameraId'] as String).id;
-    }
-    if (map['cameraScale'] is num) {
-      style.cameraScale = (map['cameraScale'] as num).toDouble();
-    }
-    if (map['showTitle'] is bool) style.showTitle = map['showTitle'] as bool;
-    if (map['title'] is String) style.title = map['title'] as String;
-    if (map['subtitle'] is String) style.subtitle = map['subtitle'] as String;
-    if (map['screenFit'] == 'fit') style.screenFit = ScreenFitMode.fit;
-    if (map['screenGlare'] is bool) {
-      style.screenGlare = map['screenGlare'] as bool;
-    }
-    if (map['topColor'] is num) {
-      style.topColor = Color((map['topColor'] as num).toInt());
-    }
-    final dynamic rawWm = map['watermark'];
+    style
+      ..mode = _enumOf(raw['mode'], ComposeMode.values, style.mode)
+      ..cameraId = raw['cameraId'] is String
+          ? CameraCatalog.find(raw['cameraId'] as String).id
+          : style.cameraId
+      ..cameraScale = _doubleOf(raw['cameraScale'], style.cameraScale)
+      ..showTitle = _boolOf(raw['showTitle'], style.showTitle)
+      ..title = _strOf(raw['title'], style.title)
+      ..subtitle = _strOf(raw['subtitle'], style.subtitle)
+      ..screenFit = raw['screenFit'] == 'fit' ? ScreenFitMode.fit : ScreenFitMode.fill
+      ..screenGlare = _boolOf(raw['screenGlare'], style.screenGlare)
+      ..topColor = _colorOf(raw['topColor'], style.topColor);
+
+    final dynamic rawWm = raw['watermark'];
     if (rawWm is Map) {
       final WatermarkSettings wm = style.watermark;
-      if (rawWm['layout'] is String) {
-        wm.layout = WatermarkLayout.values.firstWhere(
-          (WatermarkLayout v) => v.name == rawWm['layout'],
-          orElse: () => WatermarkLayout.centered,
-        );
-      }
-      if (rawWm['font'] is String) {
-        wm.font = WatermarkFont.values.firstWhere(
-          (WatermarkFont v) => v.name == rawWm['font'],
-          orElse: () => WatermarkFont.system,
-        );
-      }
-      if (rawWm['bgStyle'] == WatermarkBgStyle.solid.name) {
-        wm.bgStyle = WatermarkBgStyle.solid;
-      }
-      if (rawWm['bgColor'] is num) {
-        wm.bgColor = Color((rawWm['bgColor'] as num).toInt());
-      }
-      if (rawWm['bgBlur'] is num) {
-        wm.bgBlur = (rawWm['bgBlur'] as num).toDouble();
-      }
-      if (rawWm['aspect'] is String) {
-        wm.aspect = WatermarkAspect.values.firstWhere(
-          (WatermarkAspect value) => value.name == rawWm['aspect'],
-          orElse: () => WatermarkAspect.original,
-        );
-      }
-      if (rawWm['photoWidthRatio'] is num) {
-        wm.photoWidthRatio = (rawWm['photoWidthRatio'] as num).toDouble();
-      }
-      if (rawWm['showRadius'] is bool) {
-        wm.showRadius = rawWm['showRadius'] as bool;
-      }
-      if (rawWm['cornerRadius'] is num) {
-        wm.cornerRadius = (rawWm['cornerRadius'] as num).toDouble();
-      }
-      if (rawWm['showShadow'] is bool) {
-        wm.showShadow = rawWm['showShadow'] as bool;
-      }
-      if (rawWm['shadowBlur'] is num) {
-        wm.shadowBlur = (rawWm['shadowBlur'] as num).toDouble();
-      }
+      wm
+        ..layout = _enumOf(rawWm['layout'], WatermarkLayout.values, wm.layout)
+        ..font = _enumOf(rawWm['font'], WatermarkFont.values, wm.font)
+        ..bgStyle = rawWm['bgStyle'] == WatermarkBgStyle.solid.name
+            ? WatermarkBgStyle.solid
+            : WatermarkBgStyle.blur
+        ..bgColor = _colorOf(rawWm['bgColor'], wm.bgColor)
+        ..bgBlur = _doubleOf(rawWm['bgBlur'], wm.bgBlur)
+        ..aspect = _enumOf(rawWm['aspect'], WatermarkAspect.values, wm.aspect)
+        ..photoWidthRatio = _doubleOf(rawWm['photoWidthRatio'], wm.photoWidthRatio)
+        ..showRadius = _boolOf(rawWm['showRadius'], wm.showRadius)
+        ..cornerRadius = _doubleOf(rawWm['cornerRadius'], wm.cornerRadius)
+        ..showShadow = _boolOf(rawWm['showShadow'], wm.showShadow)
+        ..shadowBlur = _doubleOf(rawWm['shadowBlur'], wm.shadowBlur)
+        ..customText = _strOf(rawWm['customText'], wm.customText)
+        ..textColor = rawWm['textColor'] is num
+            ? Color((rawWm['textColor'] as num).toInt())
+            : null
+        ..use35mmFocal = _boolOf(rawWm['use35mmFocal'], wm.use35mmFocal)
+        ..textScale = _doubleOf(rawWm['textScale'], wm.textScale)
+        ..bold = _boolOf(rawWm['bold'], wm.bold)
+        ..italic = _boolOf(rawWm['italic'], wm.italic);
       if (rawWm['fieldOrder'] is List) {
-        final List<WatermarkField> parsedOrder = <WatermarkField>[];
-        for (final dynamic rawField in rawWm['fieldOrder'] as List<dynamic>) {
-          if (rawField is! String) continue;
-          for (final WatermarkField f in WatermarkField.values) {
-            if (f.name == rawField && !parsedOrder.contains(f)) {
-              parsedOrder.add(f);
-            }
-          }
+        final List<WatermarkField> order = <WatermarkField>[];
+        for (final dynamic item in rawWm['fieldOrder'] as List<dynamic>) {
+          final WatermarkField? f = WatermarkField.values
+              .where((WatermarkField e) => e.name == item)
+              .firstOrNull;
+          if (f != null && !order.contains(f)) order.add(f);
         }
-        wm.fieldOrder = parsedOrder;
+        wm.fieldOrder = order;
       }
       if (rawWm['enabledFields'] is List) {
-        final Set<WatermarkField> parsedEnabled = <WatermarkField>{};
-        for (final dynamic rawField
-            in rawWm['enabledFields'] as List<dynamic>) {
-          if (rawField is! String) continue;
-          for (final WatermarkField f in WatermarkField.values) {
-            if (f.name == rawField) parsedEnabled.add(f);
-          }
-        }
-        wm.enabledFields = parsedEnabled;
+        wm.enabledFields = <WatermarkField>{
+          for (final dynamic item in rawWm['enabledFields'] as List<dynamic>)
+            for (final WatermarkField f in WatermarkField.values)
+              if (f.name == item) f,
+        };
       }
-      if (rawWm['customText'] is String) {
-        wm.customText = rawWm['customText'] as String;
-      }
-      if (rawWm['textColor'] is num) {
-        wm.textColor = Color((rawWm['textColor'] as num).toInt());
-      } else {
-        wm.textColor = null;
-      }
-      if (rawWm['use35mmFocal'] is bool) {
-        wm.use35mmFocal = rawWm['use35mmFocal'] as bool;
-      }
-      if (rawWm['textScale'] is num) {
-        wm.textScale = (rawWm['textScale'] as num).toDouble();
-      }
-      if (rawWm['bold'] is bool) wm.bold = rawWm['bold'] as bool;
-      if (rawWm['italic'] is bool) wm.italic = rawWm['italic'] as bool;
     }
-    final dynamic rawCol = map['collage'];
+
+    final dynamic rawCol = raw['collage'];
     if (rawCol is Map) {
       final CollageSettings col = style.collage;
-      if (rawCol['template'] is String) {
-        final String rawTpl = rawCol['template'] as String;
-        col.template = rawTpl == 'grid9Dark'
+      final Object? rawTpl = rawCol['template'];
+      col
+        ..template = rawTpl == 'grid9Dark'
             ? CollageTemplate.grid9
-            : CollageTemplate.values.firstWhere(
-                (CollageTemplate v) => v.name == rawTpl,
-                orElse: () => CollageTemplate.grid9,
-              );
-      }
-      if (rawCol['aspect'] is String) {
-        col.aspect = CollageAspect.values.firstWhere(
-          (CollageAspect v) => v.name == rawCol['aspect'],
-          orElse: () => CollageAspect.r1x1,
-        );
-      }
-      if (rawCol['bgColor'] is num) {
-        col.bgColor = Color((rawCol['bgColor'] as num).toInt());
-      }
-      if (rawCol['outerPadding'] is num) {
-        col.outerPadding = (rawCol['outerPadding'] as num).toDouble();
-      }
-      if (rawCol['spacing'] is num) {
-        col.spacing = (rawCol['spacing'] as num).toDouble();
-      }
-      if (rawCol['cornerRadius'] is num) {
-        col.cornerRadius = (rawCol['cornerRadius'] as num).toDouble();
-      }
-      if (rawCol['preferredOuterPadding'] is num) {
-        col.preferredOuterPadding =
-            (rawCol['preferredOuterPadding'] as num).toDouble();
-      }
-      if (rawCol['preferredSpacing'] is num) {
-        col.preferredSpacing = (rawCol['preferredSpacing'] as num).toDouble();
-      }
-      if (rawCol['preferredCornerRadius'] is num) {
-        col.preferredCornerRadius =
-            (rawCol['preferredCornerRadius'] as num).toDouble();
-      }
-      if (rawCol['preferredBgColor'] is num) {
-        col.preferredBgColor = Color((rawCol['preferredBgColor'] as num).toInt());
-      }
-      if (rawCol['showHeader'] is bool) {
-        col.showHeader = rawCol['showHeader'] as bool;
-      }
-      if (rawCol['headerTitle'] is String) {
-        col.headerTitle = rawCol['headerTitle'] as String;
-      }
-      if (rawCol['showNumbers'] is bool) {
-        col.showNumbers = rawCol['showNumbers'] as bool;
-      }
-      if (rawCol['showBeforeAfterLabels'] is bool) {
-        col.showBeforeAfterLabels = rawCol['showBeforeAfterLabels'] as bool;
-      }
-      if (rawCol['beforeLabel'] is String) {
-        col.beforeLabel = rawCol['beforeLabel'] as String;
-      }
-      if (rawCol['afterLabel'] is String) {
-        col.afterLabel = rawCol['afterLabel'] as String;
-      }
+            : _enumOf(rawTpl, CollageTemplate.values, col.template)
+        ..aspect = _enumOf(rawCol['aspect'], CollageAspect.values, col.aspect)
+        ..bgColor = _colorOf(rawCol['bgColor'], col.bgColor)
+        ..outerPadding = _doubleOf(rawCol['outerPadding'], col.outerPadding)
+        ..spacing = _doubleOf(rawCol['spacing'], col.spacing)
+        ..cornerRadius = _doubleOf(rawCol['cornerRadius'], col.cornerRadius)
+        ..preferredOuterPadding = (rawCol['preferredOuterPadding'] as num?)?.toDouble()
+        ..preferredSpacing = (rawCol['preferredSpacing'] as num?)?.toDouble()
+        ..preferredCornerRadius = (rawCol['preferredCornerRadius'] as num?)?.toDouble()
+        ..preferredBgColor = rawCol['preferredBgColor'] is num
+            ? Color((rawCol['preferredBgColor'] as num).toInt())
+            : null
+        ..showHeader = _boolOf(rawCol['showHeader'], col.showHeader)
+        ..headerTitle = _strOf(rawCol['headerTitle'], col.headerTitle)
+        ..showNumbers = _boolOf(rawCol['showNumbers'], col.showNumbers)
+        ..showBeforeAfterLabels = _boolOf(
+          rawCol['showBeforeAfterLabels'],
+          col.showBeforeAfterLabels,
+        )
+        ..beforeLabel = _strOf(rawCol['beforeLabel'], col.beforeLabel)
+        ..afterLabel = _strOf(rawCol['afterLabel'], col.afterLabel);
       if (rawCol['cellCropAlign'] is Map) {
-        final Map<String, Offset> parsedAlign = <String, Offset>{};
+        final Map<String, Offset> parsed = <String, Offset>{};
         (rawCol['cellCropAlign'] as Map<dynamic, dynamic>).forEach((
           dynamic key,
           dynamic val,
         ) {
           if (key is String && val is List && val.length >= 2) {
-            final dynamic dx = val[0];
-            final dynamic dy = val[1];
-            if (dx is num && dy is num) {
-              parsedAlign[key] = Offset(dx.toDouble(), dy.toDouble());
+            if (val[0] is num && val[1] is num) {
+              parsed[key] = Offset(
+                (val[0] as num).toDouble(),
+                (val[1] as num).toDouble(),
+              );
             }
           }
         });
-        col.cellCropAlign = parsedAlign;
+        col.cellCropAlign = parsed;
       }
     }
     style.clamp();

@@ -1,15 +1,16 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/design/theme.dart';
 import 'package:gearlab/l10n/generated/app_localizations.dart';
 import 'package:gearlab/platform/app_platform.dart';
-import 'package:gearlab/platform/fake_app_platform.dart';
 import 'package:gearlab/presentation/editor/android_gallery_picker.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/import_progress_overlay.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'support/fake_app_platform.dart';
 
 // Valid 1x1 transparent PNG for widget preview tests.
 final Uint8List _tinyPngBytes = Uint8List.fromList(const <int>[
@@ -67,7 +68,7 @@ void main() {
           '/tmp/picked/MVIMG_20261207_140846.jpg',
         ];
 
-      List<String>? result;
+      GalleryPickSelection? result;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -84,7 +85,7 @@ void main() {
                 body: Center(
                   child: ElevatedButton(
                     onPressed: () async {
-                      result = await AndroidGalleryPicker.pick(
+                      result = await AndroidGalleryPicker.pickSelection(
                         context,
                         platform: fake,
                       );
@@ -156,12 +157,13 @@ void main() {
 
       await tester.tap(find.text('导入 (1)'));
       await tester.pumpAndSettle();
-      expect(result, const <String>['/tmp/picked/MVIMG_20261207_140846.jpg']);
+      expect(result, isNotNull);
+      expect(result!.assets.map((GalleryAsset a) => a.id).toList(), const <String>['102']);
     },
   );
 
   testWidgets(
-    'AndroidGalleryPicker.pick returns null when gallery permission is denied',
+    'AndroidGalleryPicker.pickSelection returns null when gallery permission is denied',
     (WidgetTester tester) async {
       final FakeAppPlatform fake = FakeAppPlatform(
         isWindows: false,
@@ -171,7 +173,9 @@ void main() {
         ..inAppGalleryEnabled = true
         ..galleryPermission = GalleryPermissionState.denied;
 
-      List<String>? result = const <String>['sentinel'];
+      GalleryPickSelection? result = const GalleryPickSelection(
+        assets: <GalleryAsset>[],
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -188,7 +192,7 @@ void main() {
                 body: Center(
                   child: ElevatedButton(
                     onPressed: () async {
-                      result = await AndroidGalleryPicker.pick(
+                      result = await AndroidGalleryPicker.pickSelection(
                         context,
                         platform: fake,
                       );
@@ -265,11 +269,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Inline Android 14+ limited-access banner is immediately visible.
       expect(find.text('仅授权访问部分照片'), findsOneWidget);
       expect(find.text('管理授权'), findsOneWidget);
 
-      // Enter selection mode and verify maxSelection = 1 triggers limit SnackBar.
       await tester.tap(find.text('选择'));
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('选择照片 IMG_01.jpg'));
@@ -280,17 +282,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('最多一次导入 1 张照片'), findsOneWidget);
 
-      // Wait for limit SnackBar to auto-dismiss so it does not cover the bottom Import button.
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
 
-      // Import returning empty paths recovers cleanly with error SnackBar instead of locking/popping.
-      await tester.tap(find.text('导入 (1)'));
-      await tester.pumpAndSettle();
-      expect(find.text('导入照片失败，请检查文件格式或访问权限。'), findsOneWidget);
-      expect(find.text('导入 (1)'), findsOneWidget);
-
-      // System Back collapses selection mode back to browse mode before popping.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('选择'), findsOneWidget);
@@ -337,7 +331,6 @@ void main() {
         ),
       );
 
-      // Fast (<120ms) import never flashes the overlay.
       progress.value = ImportProgress(
         phase: ImportPhase.reading,
         done: 0,
@@ -351,7 +344,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('正在读取原图'), findsNothing);
 
-      // Sustained import fades in after 120ms in Stage 1 (reading).
       progress.value = ImportProgress(
         phase: ImportPhase.reading,
         done: 0,
@@ -366,7 +358,6 @@ void main() {
       expect(find.text('共 9 张'), findsOneWidget);
       expect(find.text('取消'), findsOneWidget);
 
-      // Seamless switch into Stage 2 (processing 4 / 9).
       progress.value = ImportProgress(
         phase: ImportPhase.processing,
         done: 4,
@@ -379,14 +370,12 @@ void main() {
       expect(find.text('DSC_2441.jpg · 读取 EXIF 信息'), findsOneWidget);
       expect(find.text('4 / 9 张'), findsOneWidget);
 
-      // Tapping Cancel enters cancelling feedback state.
       await tester.tap(find.text('取消'));
       await tester.pump();
       expect(cancelTaps, 1);
       expect(find.text('正在取消导入'), findsOneWidget);
       expect(find.text('正在取消'), findsOneWidget);
 
-      // Clearing progress after minimum dwell hides overlay cleanly.
       await tester.pump(const Duration(milliseconds: 300));
       progress.value = null;
       await tester.pump(const Duration(milliseconds: 320));

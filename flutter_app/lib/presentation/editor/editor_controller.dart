@@ -159,15 +159,9 @@ class GearLabController extends ChangeNotifier {
   }) {
     exportWidth = kValidExportWidths.contains(width) ? width : 2160;
     exportQuality = quality.clamp(60, 100);
-    if (scope != null) {
-      exportScope = scope;
-    }
-    if (preserveMotionPhoto != null) {
-      exportPreserveMotion = preserveMotionPhoto;
-    }
-    if (keepMotionAudio != null) {
-      exportKeepMotionAudio = keepMotionAudio;
-    }
+    if (scope != null) exportScope = scope;
+    if (preserveMotionPhoto != null) exportPreserveMotion = preserveMotionPhoto;
+    if (keepMotionAudio != null) exportKeepMotionAudio = keepMotionAudio;
     notifyListeners();
   }
 
@@ -234,6 +228,27 @@ class GearLabController extends ChangeNotifier {
       unawaited(platform.cancelMotionCompose());
     }
     _notifyTransient();
+  }
+
+  void _pinAndLoadCamera(String id) {
+    CameraCatalog.pin(id);
+    if (!CameraCatalog.images.containsKey(id)) {
+      unawaited(CameraCatalog.loadOne(id));
+    }
+  }
+
+  Future<void> _deleteFileBestEffort(String path) async {
+    try {
+      final File file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // Best-effort temp/orphan cleanup.
+    }
+  }
+
+  void _mutateStyle(void Function(StyleSettings s) fn) {
+    fn(currentStyle);
+    _commitStyle();
   }
 
   CameraTemplate get template => CameraCatalog.find(currentStyle.cameraId);
@@ -420,12 +435,11 @@ class GearLabController extends ChangeNotifier {
         final String? path = rawPhoto['path'] as String?;
         if (path == null || !await File(path).exists()) continue;
         try {
-          final Uint8List rawBytes = await File(path).readAsBytes();
           final ({ui.Image image, int sourceWidth, int sourceHeight}) thumb =
-              await decodeImageWithInfo(rawBytes, maxWidth: _thumbMaxWidth);
+              await decodeImageFileWithInfo(path, maxWidth: _thumbMaxWidth);
           final PhotoExif restoredExif = rawPhoto['exif'] is Map
               ? PhotoExif.fromJson(rawPhoto['exif'])
-              : await extractPhotoExifAsync(rawBytes);
+              : await extractPhotoExifFromFile(path);
           final StyleSettings restoredStyle = syncAll
               ? currentStyle.clone()
               : (WorkspaceStore.styleFromJson(rawPhoto['style'])
@@ -468,7 +482,7 @@ class GearLabController extends ChangeNotifier {
               unawaited(_ensureStageImage(photo));
             }
             notifyListeners();
-            await Future<void>.delayed(const Duration(milliseconds: 8));
+            await Future<void>.delayed(Duration.zero);
           }
         } catch (_) {
           // Skip missing or corrupt image files.
@@ -493,13 +507,8 @@ class GearLabController extends ChangeNotifier {
       } else if (selectedPhoto != null) {
         currentStyle = selectedPhoto!.style.clone();
       }
-      CameraCatalog.pin(currentStyle.cameraId);
-      if (!CameraCatalog.images.containsKey(currentStyle.cameraId)) {
-        unawaited(CameraCatalog.loadOne(currentStyle.cameraId));
-      }
-      if (selectedPhoto != null) {
-        await _ensureStageImage(selectedPhoto!);
-      }
+      _pinAndLoadCamera(currentStyle.cameraId);
+      if (selectedPhoto != null) await _ensureStageImage(selectedPhoto!);
       if (currentStyle.mode == ComposeMode.collage &&
           !currentStyle.collage.template.isSlice) {
         _prefetchCollageStageImages();
@@ -539,9 +548,8 @@ class GearLabController extends ChangeNotifier {
     try {
       final File file = File(photo.path);
       if (!await file.exists()) return;
-      final Uint8List bytes = await file.readAsBytes();
-      final ui.Image stageImg = await decodeBoundedImage(
-        bytes,
+      final ui.Image stageImg = await decodeBoundedImageFile(
+        photo.path,
         maxWidth: _stageMaxWidth,
       );
       if (_disposed || !photos.contains(photo)) {
@@ -630,6 +638,7 @@ class GearLabController extends ChangeNotifier {
         paths,
         previewThumb: previewThumb,
         hasMotion: hasMotion,
+        moveIfTemp: true,
       );
     } finally {
       _importing = false;
@@ -668,6 +677,7 @@ class GearLabController extends ChangeNotifier {
     List<String> paths, {
     Uint8List? previewThumb,
     bool hasMotion = false,
+    bool moveIfTemp = false,
   }) async {
     final List<String> expanded = <String>[];
     for (final String path in paths) {
@@ -697,39 +707,45 @@ class GearLabController extends ChangeNotifier {
     }
     if (expanded.isEmpty) return 0;
 
-    final List<PhotoItem> added = <PhotoItem>[];
-    for (int i = 0; i < expanded.length; i++) {
-      if (_importCancelRequested || _disposed) {
-        _lastImportCancelled = _importCancelRequested;
-        await _rollbackImportedBatch(added);
-        return 0;
-      }
-      final String path = expanded[i];
+    final int total = expanded.length;
+    final List<PhotoItem?> ordered = List<PhotoItem?>.filled(total, null);
+    int completedCount = 0;
+
+    Future<PhotoItem?> importOne(int index) async {
+      if (_importCancelRequested || _disposed) return null;
+      final String path = expanded[index];
       final String fileName = p.basename(path);
-      if (!_disposed) {
-        importProgress.value = ImportProgress(
-          phase: ImportPhase.processing,
-          done: i,
-          total: expanded.length,
-          currentFile: fileName,
-          previewThumb: previewThumb,
-          hasMotion: hasMotion,
-          cancelling: _importCancelRequested,
-        );
-      }
+      String? stored;
+      ui.Image? thumbImage;
+      ui.Image? initialStage;
+      MotionPhotoData? motionData;
       try {
-        final Uint8List bytes = await File(path).readAsBytes();
+        stored = await _store.importFileToLibrary(
+          path,
+          moveIfTemp: moveIfTemp,
+        );
         if (_importCancelRequested || _disposed) {
-          _lastImportCancelled = _importCancelRequested;
-          await _rollbackImportedBatch(added);
-          return 0;
+          if (stored != null) await _deleteFileBestEffort(stored);
+          return null;
         }
-        final ({ui.Image image, int sourceWidth, int sourceHeight}) thumb =
-            await decodeImageWithInfo(bytes, maxWidth: _thumbMaxWidth);
-        final PhotoExif exif = await extractPhotoExifAsync(bytes);
-        final String? stored = await _store.writeToLibrary(path, bytes);
         final String resolvedPath = stored ?? path;
-        MotionPhotoData? motionData;
+        final Future<({ui.Image image, int sourceWidth, int sourceHeight})>
+        thumbFuture = decodeImageFileWithInfo(
+          resolvedPath,
+          maxWidth: _thumbMaxWidth,
+        );
+        final Future<PhotoExif> exifFuture = extractPhotoExifFromFile(
+          resolvedPath,
+        );
+        final ({ui.Image image, int sourceWidth, int sourceHeight}) thumb =
+            await thumbFuture;
+        thumbImage = thumb.image;
+        final PhotoExif exif = await exifFuture;
+        if (_importCancelRequested || _disposed) {
+          thumbImage.dispose();
+          if (stored != null) await _deleteFileBestEffort(stored);
+          return null;
+        }
         bool motionChecked = false;
         if (platform.supportsMotionPhoto &&
             currentStyle.mode == ComposeMode.collage &&
@@ -741,20 +757,19 @@ class GearLabController extends ChangeNotifier {
           );
           motionChecked = true;
         }
-        ui.Image? initialStage;
-        if (added.isEmpty &&
+        if (index == 0 &&
             thumb.sourceWidth > _thumbMaxWidth &&
             !_importCancelRequested) {
-          initialStage = await decodeBoundedImage(
-            bytes,
+          initialStage = await decodeBoundedImageFile(
+            resolvedPath,
             maxWidth: _stageMaxWidth,
           );
         }
         final PhotoItem item = PhotoItem(
           path: resolvedPath,
           name: fileName,
-          image: initialStage ?? thumb.image,
-          thumbnail: initialStage != null ? thumb.image : null,
+          image: initialStage ?? thumbImage,
+          thumbnail: initialStage != null ? thumbImage : null,
           style: currentStyle.clone(),
           exif: exif,
           motionPhoto: motionData,
@@ -763,29 +778,66 @@ class GearLabController extends ChangeNotifier {
           sourceHeight: thumb.sourceHeight,
         );
         item.managed = stored != null;
-        added.add(item);
+        return item;
       } catch (_) {
-        // Skip unreadable images; the UI reports the count that worked.
+        // Release any uncommitted textures or copied files on decode failure.
+        initialStage?.dispose();
+        thumbImage?.dispose();
+        if (stored != null) await _deleteFileBestEffort(stored);
+        if (motionData != null) {
+          await _deleteFileBestEffort(motionData.videoPath);
+        }
+        return null;
+      } finally {
+        completedCount += 1;
+        if (!_disposed) {
+          importProgress.value = ImportProgress(
+            phase: ImportPhase.processing,
+            done: completedCount,
+            total: total,
+            currentFile: fileName,
+            previewThumb: previewThumb,
+            hasMotion: hasMotion,
+            cancelling: _importCancelRequested,
+          );
+        }
       }
-      if (!_disposed) {
-        importProgress.value = ImportProgress(
-          phase: ImportPhase.processing,
-          done: i + 1,
-          total: expanded.length,
-          currentFile: fileName,
-          previewThumb: previewThumb,
-          hasMotion: hasMotion,
-          cancelling: _importCancelRequested,
-        );
+    }
+
+    if (!_disposed) {
+      importProgress.value = ImportProgress(
+        phase: ImportPhase.processing,
+        done: 0,
+        total: total,
+        currentFile: p.basename(expanded.first),
+        previewThumb: previewThumb,
+        hasMotion: hasMotion,
+        cancelling: _importCancelRequested,
+      );
+    }
+
+    const int concurrency = 3;
+    int nextIndex = 0;
+    Future<void> worker() async {
+      while (true) {
+        if (_importCancelRequested || _disposed) return;
+        final int idx = nextIndex;
+        if (idx >= total) return;
+        nextIndex += 1;
+        ordered[idx] = await importOne(idx);
       }
-      if (_importCancelRequested || _disposed) {
-        _lastImportCancelled = _importCancelRequested;
-        await _rollbackImportedBatch(added);
-        return 0;
-      }
-      if (i + 1 < expanded.length) {
-        await Future<void>.delayed(const Duration(milliseconds: 8));
-      }
+    }
+
+    final int workerCount = math.min(concurrency, total);
+    await Future.wait(<Future<void>>[
+      for (int w = 0; w < workerCount; w++) worker(),
+    ]);
+
+    final List<PhotoItem> added = ordered.whereType<PhotoItem>().toList();
+    if (_importCancelRequested || _disposed) {
+      _lastImportCancelled = _importCancelRequested;
+      await _rollbackImportedBatch(added);
+      return 0;
     }
     if (added.isEmpty) return 0;
     final bool wasEmpty = photos.isEmpty;
@@ -798,6 +850,8 @@ class GearLabController extends ChangeNotifier {
     if (added.first.hasStageImage) {
       _touchStageLru(added.first);
       _evictOverflowStageImages();
+    } else {
+      unawaited(_ensureStageImage(added.first));
     }
     if (!syncAll) _loadPhotoStylePreservingMode(selectedPhoto!);
     if (currentStyle.mode == ComposeMode.collage) {
@@ -817,14 +871,7 @@ class GearLabController extends ChangeNotifier {
 
   Future<void> _cleanupTempFiles(List<String> paths) async {
     for (final String path in paths) {
-      try {
-        final File file = File(path);
-        if (await file.exists()) {
-          await file.delete();
-        }
-      } catch (_) {
-        // Best-effort temp cleanup.
-      }
+      await _deleteFileBestEffort(path);
     }
   }
 
@@ -843,10 +890,7 @@ class GearLabController extends ChangeNotifier {
     selectedIndex = index;
     if (!syncAll) {
       _loadPhotoStylePreservingMode(photos[index]);
-      CameraCatalog.pin(currentStyle.cameraId);
-      if (!CameraCatalog.images.containsKey(currentStyle.cameraId)) {
-        unawaited(CameraCatalog.loadOne(currentStyle.cameraId));
-      }
+      _pinAndLoadCamera(currentStyle.cameraId);
     }
     unawaited(_ensureStageImage(photos[index]));
     notifyListeners();
@@ -897,10 +941,7 @@ class GearLabController extends ChangeNotifier {
     }
     if (!syncAll && selectedPhoto != null) {
       _loadPhotoStylePreservingMode(selectedPhoto!);
-      CameraCatalog.pin(currentStyle.cameraId);
-      if (!CameraCatalog.images.containsKey(currentStyle.cameraId)) {
-        unawaited(CameraCatalog.loadOne(currentStyle.cameraId));
-      }
+      _pinAndLoadCamera(currentStyle.cameraId);
     }
     if (selectedPhoto != null) {
       unawaited(_ensureStageImage(selectedPhoto!));
@@ -1004,10 +1045,7 @@ class GearLabController extends ChangeNotifier {
   void setCamera(String id) {
     final String resolved = CameraCatalog.find(id).id;
     currentStyle.cameraId = resolved;
-    CameraCatalog.pin(resolved);
-    if (!CameraCatalog.images.containsKey(resolved)) {
-      unawaited(CameraCatalog.loadOne(resolved));
-    }
+    _pinAndLoadCamera(resolved);
     _commitStyle();
   }
 
@@ -1030,40 +1068,13 @@ class GearLabController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setCameraScale(double value) {
-    currentStyle.cameraScale = value;
-    _commitStyle();
-  }
-
-  void setShowTitle(bool value) {
-    currentStyle.showTitle = value;
-    _commitStyle();
-  }
-
-  void setTitle(String value) {
-    currentStyle.title = value;
-    _commitStyle();
-  }
-
-  void setSubtitle(String value) {
-    currentStyle.subtitle = value;
-    _commitStyle();
-  }
-
-  void setTopColor(Color value) {
-    currentStyle.topColor = value;
-    _commitStyle();
-  }
-
-  void setScreenFit(ScreenFitMode value) {
-    currentStyle.screenFit = value;
-    _commitStyle();
-  }
-
-  void setScreenGlare(bool value) {
-    currentStyle.screenGlare = value;
-    _commitStyle();
-  }
+  void setCameraScale(double v) => _mutateStyle((StyleSettings s) => s.cameraScale = v);
+  void setShowTitle(bool v) => _mutateStyle((StyleSettings s) => s.showTitle = v);
+  void setTitle(String v) => _mutateStyle((StyleSettings s) => s.title = v);
+  void setSubtitle(String v) => _mutateStyle((StyleSettings s) => s.subtitle = v);
+  void setTopColor(Color v) => _mutateStyle((StyleSettings s) => s.topColor = v);
+  void setScreenFit(ScreenFitMode v) => _mutateStyle((StyleSettings s) => s.screenFit = v);
+  void setScreenGlare(bool v) => _mutateStyle((StyleSettings s) => s.screenGlare = v);
 
   void setComposeMode(ComposeMode value) {
     if (currentStyle.mode == value) return;
@@ -1111,14 +1122,7 @@ class GearLabController extends ChangeNotifier {
           outVideoPath: outPath,
         );
         if (_disposed || !photos.contains(item)) {
-          if (extracted != null) {
-            try {
-              final File orphan = File(extracted.videoPath);
-              if (await orphan.exists()) await orphan.delete();
-            } catch (_) {
-              // Best-effort cleanup.
-            }
-          }
+          if (extracted != null) await _deleteFileBestEffort(extracted.videoPath);
           continue;
         }
         item.motionChecked = true;
@@ -1140,87 +1144,55 @@ class GearLabController extends ChangeNotifier {
     }
   }
 
-  void setWatermarkLayout(WatermarkLayout value) {
-    if (currentStyle.watermark.layout == value) return;
-    currentStyle.watermark.layout = value;
-    _commitStyle();
+  void setWatermarkLayout(WatermarkLayout v) {
+    if (currentStyle.watermark.layout == v) return;
+    _mutateStyle((StyleSettings s) => s.watermark.layout = v);
   }
 
-  void setWatermarkFont(WatermarkFont value) {
-    if (currentStyle.watermark.font == value) return;
-    currentStyle.watermark.font = value;
-    _commitStyle();
+  void setWatermarkFont(WatermarkFont v) {
+    if (currentStyle.watermark.font == v) return;
+    _mutateStyle((StyleSettings s) => s.watermark.font = v);
   }
 
-  void setWatermarkBgStyle(WatermarkBgStyle value) {
-    currentStyle.watermark.bgStyle = value;
-    _commitStyle();
-  }
+  void setWatermarkBgStyle(WatermarkBgStyle v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.bgStyle = v);
+  void setWatermarkBgColor(Color v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.bgColor = v);
+  void setWatermarkBgBlur(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.bgBlur = v);
+  void setWatermarkAspect(WatermarkAspect v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.aspect = v);
+  void setWatermarkPhotoWidthRatio(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.photoWidthRatio = v);
+  void setWatermarkShowRadius(bool v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.showRadius = v);
+  void setWatermarkCornerRadius(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.cornerRadius = v);
+  void setWatermarkShowShadow(bool v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.showShadow = v);
+  void setWatermarkShadowBlur(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.shadowBlur = v);
 
-  void setWatermarkBgColor(Color value) {
-    currentStyle.watermark.bgColor = value;
-    _commitStyle();
-  }
-
-  void setWatermarkBgBlur(double value) {
-    currentStyle.watermark.bgBlur = value;
-    _commitStyle();
-  }
-
-  void setWatermarkAspect(WatermarkAspect value) {
-    currentStyle.watermark.aspect = value;
-    _commitStyle();
-  }
-
-  void setWatermarkPhotoWidthRatio(double value) {
-    currentStyle.watermark.photoWidthRatio = value;
-    _commitStyle();
-  }
-
-  void setWatermarkShowRadius(bool value) {
-    currentStyle.watermark.showRadius = value;
-    _commitStyle();
-  }
-
-  void setWatermarkCornerRadius(double value) {
-    currentStyle.watermark.cornerRadius = value;
-    _commitStyle();
-  }
-
-  void setWatermarkShowShadow(bool value) {
-    currentStyle.watermark.showShadow = value;
-    _commitStyle();
-  }
-
-  void setWatermarkShadowBlur(double value) {
-    currentStyle.watermark.shadowBlur = value;
-    _commitStyle();
-  }
-
-  void setWatermarkFieldEnabled(WatermarkField field, bool enabled) {
-    if (enabled) {
-      currentStyle.watermark.enabledFields.add(field);
-    } else {
-      currentStyle.watermark.enabledFields.remove(field);
-    }
-    _commitStyle();
-  }
+  void setWatermarkFieldEnabled(WatermarkField field, bool enabled) =>
+      _mutateStyle((StyleSettings s) {
+        if (enabled) {
+          s.watermark.enabledFields.add(field);
+        } else {
+          s.watermark.enabledFields.remove(field);
+        }
+      });
 
   void moveWatermarkField(WatermarkField field, int delta) {
     final List<WatermarkField> order = currentStyle.watermark.fieldOrder;
     final int idx = order.indexOf(field);
-    if (idx < 0) return;
     final int target = idx + delta;
-    if (target < 0 || target >= order.length) return;
-    final WatermarkField item = order.removeAt(idx);
-    order.insert(target, item);
+    if (idx < 0 || target < 0 || target >= order.length) return;
+    order.insert(target, order.removeAt(idx));
     _commitStyle();
   }
 
-  void setWatermarkCustomText(String value) {
-    currentStyle.watermark.customText = value;
-    _commitStyle();
-  }
+  void setWatermarkCustomText(String v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.customText = v);
 
   /// Sets or clears a manual per-photo EXIF display override for [field] on
   /// [selectedPhoto]. Passing null or whitespace restores the auto-detected EXIF.
@@ -1259,30 +1231,16 @@ class GearLabController extends ChangeNotifier {
     setSelectedPhotoExifOverride(field, null);
   }
 
-  void setWatermarkTextColor(Color? value) {
-    currentStyle.watermark.textColor = value;
-    _commitStyle();
-  }
-
-  void setWatermarkUse35mmFocal(bool value) {
-    currentStyle.watermark.use35mmFocal = value;
-    _commitStyle();
-  }
-
-  void setWatermarkTextScale(double value) {
-    currentStyle.watermark.textScale = value;
-    _commitStyle();
-  }
-
-  void setWatermarkBold(bool value) {
-    currentStyle.watermark.bold = value;
-    _commitStyle();
-  }
-
-  void setWatermarkItalic(bool value) {
-    currentStyle.watermark.italic = value;
-    _commitStyle();
-  }
+  void setWatermarkTextColor(Color? v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.textColor = v);
+  void setWatermarkUse35mmFocal(bool v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.use35mmFocal = v);
+  void setWatermarkTextScale(double v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.textScale = v);
+  void setWatermarkBold(bool v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.bold = v);
+  void setWatermarkItalic(bool v) =>
+      _mutateStyle((StyleSettings s) => s.watermark.italic = v);
 
   int? get collageMaxSlots => currentStyle.collage.template.maxSlots;
 
@@ -1441,34 +1399,28 @@ class GearLabController extends ChangeNotifier {
     _commitStyle();
   }
 
-  void setCollageAspect(CollageAspect aspect) {
-    currentStyle.collage.aspect = aspect;
-    _commitStyle();
-  }
-
-  void setCollageBgColor(Color color) {
-    currentStyle.collage.bgColor = color;
-    currentStyle.collage.preferredBgColor = color;
-    _commitStyle();
-  }
-
-  void setCollageOuterPadding(double value) {
-    currentStyle.collage.outerPadding = value;
-    currentStyle.collage.preferredOuterPadding = value;
-    _commitStyle();
-  }
-
-  void setCollageSpacing(double value) {
-    currentStyle.collage.spacing = value;
-    currentStyle.collage.preferredSpacing = value;
-    _commitStyle();
-  }
-
-  void setCollageCornerRadius(double value) {
-    currentStyle.collage.cornerRadius = value;
-    currentStyle.collage.preferredCornerRadius = value;
-    _commitStyle();
-  }
+  void setCollageAspect(CollageAspect v) =>
+      _mutateStyle((StyleSettings s) => s.collage.aspect = v);
+  void setCollageBgColor(Color v) => _mutateStyle(
+    (StyleSettings s) => s.collage
+      ..bgColor = v
+      ..preferredBgColor = v,
+  );
+  void setCollageOuterPadding(double v) => _mutateStyle(
+    (StyleSettings s) => s.collage
+      ..outerPadding = v
+      ..preferredOuterPadding = v,
+  );
+  void setCollageSpacing(double v) => _mutateStyle(
+    (StyleSettings s) => s.collage
+      ..spacing = v
+      ..preferredSpacing = v,
+  );
+  void setCollageCornerRadius(double v) => _mutateStyle(
+    (StyleSettings s) => s.collage
+      ..cornerRadius = v
+      ..preferredCornerRadius = v,
+  );
 
   bool get hasCustomCollageLayout =>
       hasCustomCollageLayoutSettings(currentStyle.collage);
@@ -1476,76 +1428,50 @@ class GearLabController extends ChangeNotifier {
   void resetCollageLayoutToDefaults() {
     final CollageSettings col = currentStyle.collage;
     final CollageSettings defaults = collageDefaultsFor(col.template);
-    col.aspect = defaults.aspect;
-    col.outerPadding = defaults.outerPadding;
-    col.spacing = defaults.spacing;
-    col.cornerRadius = defaults.cornerRadius;
-    col.preferredOuterPadding = null;
-    col.preferredSpacing = null;
-    col.preferredCornerRadius = null;
+    col
+      ..aspect = defaults.aspect
+      ..outerPadding = defaults.outerPadding
+      ..spacing = defaults.spacing
+      ..cornerRadius = defaults.cornerRadius
+      ..preferredOuterPadding = null
+      ..preferredSpacing = null
+      ..preferredCornerRadius = null;
     _commitStyle();
   }
 
-  void setCollageShowHeader(bool value) {
-    currentStyle.collage.showHeader = value;
-    _commitStyle();
-  }
-
-  void setCollageHeaderTitle(String value) {
-    currentStyle.collage.headerTitle = value;
-    _commitStyle();
-  }
-
-  void setCollageShowNumbers(bool value) {
-    currentStyle.collage.showNumbers = value;
-    _commitStyle();
-  }
-
-  void setCollageShowBeforeAfterLabels(bool value) {
-    currentStyle.collage.showBeforeAfterLabels = value;
-    _commitStyle();
-  }
-
-  void setCollageBeforeLabel(String value) {
-    currentStyle.collage.beforeLabel = value;
-    _commitStyle();
-  }
-
-  void setCollageAfterLabel(String value) {
-    currentStyle.collage.afterLabel = value;
-    _commitStyle();
-  }
+  void setCollageShowHeader(bool v) =>
+      _mutateStyle((StyleSettings s) => s.collage.showHeader = v);
+  void setCollageHeaderTitle(String v) =>
+      _mutateStyle((StyleSettings s) => s.collage.headerTitle = v);
+  void setCollageShowNumbers(bool v) =>
+      _mutateStyle((StyleSettings s) => s.collage.showNumbers = v);
+  void setCollageShowBeforeAfterLabels(bool v) =>
+      _mutateStyle((StyleSettings s) => s.collage.showBeforeAfterLabels = v);
+  void setCollageBeforeLabel(String v) =>
+      _mutateStyle((StyleSettings s) => s.collage.beforeLabel = v);
+  void setCollageAfterLabel(String v) =>
+      _mutateStyle((StyleSettings s) => s.collage.afterLabel = v);
 
   void setCollageCellCropAlign(String photoPath, Offset align) {
     final bool hadCustomBefore = currentStyle.collage.hasCustomCropAlign;
     final double dx = align.dx.clamp(-1.0, 1.0).toDouble();
     final double dy = align.dy.clamp(-1.0, 1.0).toDouble();
     final bool cleared = dx.abs() <= 0.001 && dy.abs() <= 0.001;
+    final Offset next = Offset(dx, dy);
     if (cleared) {
       if (currentStyle.collage.cellCropAlign.remove(photoPath) == null) return;
     } else {
-      final Offset next = Offset(dx, dy);
       if (currentStyle.collage.cellCropAlign[photoPath] == next) return;
       currentStyle.collage.cellCropAlign[photoPath] = next;
     }
     // Lightweight in-place sync to avoid cloning full StyleSettings graphs on
     // every pointer-move tick while dragging crop focus.
-    if (syncAll) {
-      for (final PhotoItem photo in photos) {
-        if (cleared) {
-          photo.style.collage.cellCropAlign.remove(photoPath);
-        } else {
-          photo.style.collage.cellCropAlign[photoPath] = Offset(dx, dy);
-        }
-      }
-    } else {
-      final PhotoItem? active = selectedPhoto;
-      if (active != null) {
-        if (cleared) {
-          active.style.collage.cellCropAlign.remove(photoPath);
-        } else {
-          active.style.collage.cellCropAlign[photoPath] = Offset(dx, dy);
-        }
+    final Iterable<PhotoItem> targets = syncAll ? photos : <PhotoItem>[?selectedPhoto];
+    for (final PhotoItem photo in targets) {
+      if (cleared) {
+        photo.style.collage.cellCropAlign.remove(photoPath);
+      } else {
+        photo.style.collage.cellCropAlign[photoPath] = next;
       }
     }
     stageRevision.value++;

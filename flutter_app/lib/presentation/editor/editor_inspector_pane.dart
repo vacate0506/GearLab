@@ -167,81 +167,27 @@ class _InspectorPaneState extends State<_InspectorPane> {
                   padding: const EdgeInsets.only(bottom: GlSpace.lg),
                   children: switch (mode) {
                     ComposeMode.watermark => <Widget>[
-                      WatermarkSectionContent(
-                        index: 0,
-                        controller: widget.controller,
-                        customController: widget.wmCustomController,
-                        customFocus: widget.wmCustomFocus,
-                      ),
-                      WatermarkSectionContent(
-                        index: 1,
-                        controller: widget.controller,
-                        customController: widget.wmCustomController,
-                        customFocus: widget.wmCustomFocus,
-                      ),
-                      WatermarkSectionContent(
-                        index: 2,
-                        controller: widget.controller,
-                        customController: widget.wmCustomController,
-                        customFocus: widget.wmCustomFocus,
-                      ),
+                      for (int i = 0; i < 3; i++)
+                        WatermarkSectionContent(
+                          index: i,
+                          controller: widget.controller,
+                          customController: widget.wmCustomController,
+                          customFocus: widget.wmCustomFocus,
+                        ),
                     ],
                     ComposeMode.collage => <Widget>[
-                      CollageSectionContent(
-                        index: 0,
-                        controller: widget.controller,
-                        headerController: widget.collageHeaderController,
-                        headerFocus: widget.collageHeaderFocus,
-                      ),
-                      CollageSectionContent(
-                        index: 1,
-                        controller: widget.controller,
-                        headerController: widget.collageHeaderController,
-                        headerFocus: widget.collageHeaderFocus,
-                      ),
-                      CollageSectionContent(
-                        index: 2,
-                        controller: widget.controller,
-                        headerController: widget.collageHeaderController,
-                        headerFocus: widget.collageHeaderFocus,
-                      ),
+                      for (int i = 0; i < 3; i++)
+                        CollageSectionContent(
+                          index: i,
+                          controller: widget.controller,
+                          headerController: widget.collageHeaderController,
+                          headerFocus: widget.collageHeaderFocus,
+                        ),
                     ],
                     ComposeMode.camera => <Widget>[
-                      _SectionContent(
-                        index: 0,
-                        controller: widget.controller,
-                        titleController: widget.titleController,
-                        subtitleController: widget.subtitleController,
-                        titleFocus: widget.titleFocus,
-                        subtitleFocus: widget.subtitleFocus,
-                      ),
-                      _SectionContent(
-                        index: 1,
-                        controller: widget.controller,
-                        titleController: widget.titleController,
-                        subtitleController: widget.subtitleController,
-                        titleFocus: widget.titleFocus,
-                        subtitleFocus: widget.subtitleFocus,
-                      ),
-                      _SectionContent(
-                        index: 2,
-                        controller: widget.controller,
-                        titleController: widget.titleController,
-                        subtitleController: widget.subtitleController,
-                        titleFocus: widget.titleFocus,
-                        subtitleFocus: widget.subtitleFocus,
-                      ),
-                      _SectionContent(
-                        index: 3,
-                        controller: widget.controller,
-                        titleController: widget.titleController,
-                        subtitleController: widget.subtitleController,
-                        titleFocus: widget.titleFocus,
-                        subtitleFocus: widget.subtitleFocus,
-                      ),
-                      if (hasScreen)
+                      for (int i = 0; i < (hasScreen ? 5 : 4); i++)
                         _SectionContent(
-                          index: 4,
+                          index: i,
                           controller: widget.controller,
                           titleController: widget.titleController,
                           subtitleController: widget.subtitleController,

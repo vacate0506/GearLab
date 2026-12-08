@@ -13,10 +13,31 @@ import 'app_platform.dart';
 
 /// Android implementation. Export files are staged in the app cache and then
 /// copied into the system gallery album `GearLab`.
-class AndroidAppPlatform implements AppPlatform {
+class AndroidAppPlatform extends AppPlatform {
   static const MethodChannel _platformChannel = MethodChannel(
     'gearlab/platform',
   );
+
+  Future<T?> _invokeOr<T>(
+    String method, [
+    Object? args,
+    Duration? timeout,
+  ]) async {
+    try {
+      final Future<T?> call = _platformChannel.invokeMethod<T>(method, args);
+      return timeout == null
+          ? await call
+          : await call.timeout(timeout, onTimeout: () => null);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> _invokeBool(
+    String method, [
+    Object? args,
+    Duration? timeout,
+  ]) async => await _invokeOr<bool>(method, args, timeout) == true;
 
   VoidCallback? _motionPreviewCompletedListener;
   final List<VoidCallback> _extraMotionPreviewCompletedListeners =
@@ -47,22 +68,16 @@ class AndroidAppPlatform implements AppPlatform {
   bool get isAndroid => true;
 
   @override
-  bool get isWindows => false;
-
-  @override
   bool get usesGallery => true;
 
   @override
   bool get supportsShare => true;
 
   @override
-  bool get supportsDrop => false;
-
-  @override
-  bool get supportsOpenFolder => false;
-
-  @override
   bool get supportsMotionPhoto => true;
+
+  @override
+  bool get supportsInAppGallery => true;
 
   @override
   Future<String> appDataDirectory() async {
@@ -344,28 +359,20 @@ class AndroidAppPlatform implements AppPlatform {
     required List<Map<String, Object?>> cells,
     required bool keepFirstAudio,
     required String outJpgPath,
-  }) async {
-    try {
-      final bool? ok = await _platformChannel
-          .invokeMethod<bool>(
-            'composeCollageMotionPhoto',
-            <String, Object?>{
-              'coverJpgPath': coverJpgPath,
-              'outputWidth': outputWidth,
-              'outputHeight': outputHeight,
-              'basePngPath': basePngPath,
-              'overlayPngPath': overlayPngPath,
-              'cells': cells,
-              'keepFirstAudio': keepFirstAudio,
-              'outJpgPath': outJpgPath,
-            },
-          )
-          .timeout(const Duration(seconds: 120), onTimeout: () => false);
-      return ok == true;
-    } catch (_) {
-      return false;
-    }
-  }
+  }) => _invokeBool(
+    'composeCollageMotionPhoto',
+    <String, Object?>{
+      'coverJpgPath': coverJpgPath,
+      'outputWidth': outputWidth,
+      'outputHeight': outputHeight,
+      'basePngPath': basePngPath,
+      'overlayPngPath': overlayPngPath,
+      'cells': cells,
+      'keepFirstAudio': keepFirstAudio,
+      'outJpgPath': outJpgPath,
+    },
+    const Duration(seconds: 120),
+  );
 
   @override
   Future<bool> composeSliceMotionPhoto({
@@ -383,66 +390,44 @@ class AndroidAppPlatform implements AppPlatform {
     String? overlayPngPath,
     required bool keepAudio,
     required String outJpgPath,
-  }) async {
-    try {
-      final bool? ok = await _platformChannel
-          .invokeMethod<bool>(
-            'composeSliceMotionPhoto',
-            <String, Object?>{
-              'coverJpgPath': coverJpgPath,
-              'videoPath': videoPath,
-              'outputWidth': outputWidth,
-              'outputHeight': outputHeight,
-              'fullCanvasAspect': fullCanvasAspect,
-              'cropAlignX': cropAlignX,
-              'cropAlignY': cropAlignY,
-              'col': col,
-              'row': row,
-              'cols': cols,
-              'rows': rows,
-              'overlayPngPath': overlayPngPath,
-              'keepAudio': keepAudio,
-              'outJpgPath': outJpgPath,
-            },
-          )
-          .timeout(const Duration(seconds: 60), onTimeout: () => false);
-      return ok == true;
-    } catch (_) {
-      return false;
-    }
-  }
+  }) => _invokeBool(
+    'composeSliceMotionPhoto',
+    <String, Object?>{
+      'coverJpgPath': coverJpgPath,
+      'videoPath': videoPath,
+      'outputWidth': outputWidth,
+      'outputHeight': outputHeight,
+      'fullCanvasAspect': fullCanvasAspect,
+      'cropAlignX': cropAlignX,
+      'cropAlignY': cropAlignY,
+      'col': col,
+      'row': row,
+      'cols': cols,
+      'rows': rows,
+      'overlayPngPath': overlayPngPath,
+      'keepAudio': keepAudio,
+      'outJpgPath': outJpgPath,
+    },
+    const Duration(seconds: 60),
+  );
 
   @override
-  Future<void> cancelMotionCompose() async {
-    try {
-      await _platformChannel.invokeMethod<bool>('cancelMotionCompose');
-    } catch (_) {
-      // Best-effort cancellation.
-    }
-  }
+  Future<void> cancelMotionCompose() => _invokeOr<bool>('cancelMotionCompose');
 
   @override
   Future<bool> saveMotionPhotoToGallery({
     required String path,
     required String displayName,
     String album = 'GearLab',
-  }) async {
-    try {
-      final bool? ok = await _platformChannel
-          .invokeMethod<bool>(
-            'saveMotionPhotoToGallery',
-            <String, Object>{
-              'path': path,
-              'displayName': displayName,
-              'album': album,
-            },
-          )
-          .timeout(const Duration(seconds: 20), onTimeout: () => false);
-      return ok == true;
-    } catch (_) {
-      return false;
-    }
-  }
+  }) => _invokeBool(
+    'saveMotionPhotoToGallery',
+    <String, Object>{
+      'path': path,
+      'displayName': displayName,
+      'album': album,
+    },
+    const Duration(seconds: 20),
+  );
 
   @override
   Future<MotionPreviewSession> startMotionPreview({
@@ -486,13 +471,7 @@ class AndroidAppPlatform implements AppPlatform {
   }
 
   @override
-  Future<void> stopMotionPreview() async {
-    try {
-      await _platformChannel.invokeMethod<bool>('stopMotionPreview');
-    } catch (_) {
-      // Best-effort cleanup.
-    }
-  }
+  Future<void> stopMotionPreview() => _invokeOr<bool>('stopMotionPreview');
 
   @override
   void setMotionPreviewCompletedListener(VoidCallback? listener) {
@@ -515,26 +494,15 @@ class AndroidAppPlatform implements AppPlatform {
   }
 
   @override
-  bool get supportsInAppGallery => true;
-
-  @override
   Future<GalleryPermissionState> requestGalleryPermission({
     bool forcePrompt = false,
-  }) async {
-    try {
-      final String? raw = await _platformChannel.invokeMethod<String>(
-        'requestGalleryPermission',
-        <String, Object>{'forcePrompt': forcePrompt},
-      );
-      return switch (raw) {
-        'granted' => GalleryPermissionState.granted,
-        'limited' => GalleryPermissionState.limited,
-        _ => GalleryPermissionState.denied,
-      };
-    } catch (_) {
-      return GalleryPermissionState.denied;
-    }
-  }
+  }) async => switch (await _invokeOr<String>('requestGalleryPermission', <String, Object>{
+    'forcePrompt': forcePrompt,
+  })) {
+    'granted' => GalleryPermissionState.granted,
+    'limited' => GalleryPermissionState.limited,
+    _ => GalleryPermissionState.denied,
+  };
 
   @override
   Future<List<GalleryAlbum>> listGalleryAlbums() async {
@@ -606,43 +574,25 @@ class AndroidAppPlatform implements AppPlatform {
   Future<Uint8List?> loadGalleryThumbnail(
     String assetId, {
     int size = 256,
-  }) async {
-    try {
-      return await _platformChannel.invokeMethod<Uint8List>(
-        'loadGalleryThumbnail',
-        <String, Object>{'id': assetId, 'size': size},
-      );
-    } catch (_) {
-      return null;
-    }
-  }
+  }) => _invokeOr<Uint8List>('loadGalleryThumbnail', <String, Object>{
+    'id': assetId,
+    'size': size,
+  });
 
   @override
   Future<Uint8List?> loadGalleryPreview(
     String assetId, {
     int maxEdge = 2048,
-  }) async {
-    try {
-      return await _platformChannel.invokeMethod<Uint8List>(
-        'loadGalleryPreview',
-        <String, Object>{'id': assetId, 'maxEdge': maxEdge},
-      );
-    } catch (_) {
-      return null;
-    }
-  }
+  }) => _invokeOr<Uint8List>('loadGalleryPreview', <String, Object>{
+    'id': assetId,
+    'maxEdge': maxEdge,
+  });
 
   @override
-  Future<String?> extractGalleryMotionVideo(String assetId) async {
-    try {
-      return await _platformChannel.invokeMethod<String>(
-        'extractGalleryMotionVideo',
-        <String, Object>{'id': assetId},
-      );
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<String?> extractGalleryMotionVideo(String assetId) =>
+      _invokeOr<String>('extractGalleryMotionVideo', <String, Object>{
+        'id': assetId,
+      });
 
   @override
   Future<List<String>> materializeGalleryAssets(
@@ -671,11 +621,6 @@ class AndroidAppPlatform implements AppPlatform {
   }
 
   @override
-  Future<void> cancelGalleryMaterialize() async {
-    try {
-      await _platformChannel.invokeMethod<bool>('cancelGalleryMaterialize');
-    } catch (_) {
-      // Best-effort cooperative cancellation.
-    }
-  }
+  Future<void> cancelGalleryMaterialize() =>
+      _invokeOr<bool>('cancelGalleryMaterialize');
 }

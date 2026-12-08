@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
+import 'canvas_utils.dart';
 import 'models.dart';
 
 const Color _white = Color(0xFFFFFFFF);
@@ -65,43 +66,37 @@ void paintPoster(
   final double gap = w * 0.012;
 
   final TextPainter? titlePainter = style.showTitle
-      ? (TextPainter(
-          text: TextSpan(
-            text: title,
-            style: TextStyle(
-              color: ink,
-              fontSize: titleSize,
-              height: 1.05,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -w * 0.00035,
-              fontFamily: fontFamily,
-              fontFamilyFallback: fontFamilyFallback,
-            ),
+      ? layoutSingleLine(
+          title,
+          TextStyle(
+            color: ink,
+            fontSize: titleSize,
+            height: 1.05,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -w * 0.00035,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
           ),
-          maxLines: 1,
+          maxWidth: w * 0.92,
           ellipsis: '…',
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: w * 0.92))
+        )
       : null;
 
   final TextPainter? subtitlePainter = (style.showTitle && subtitle.isNotEmpty)
-      ? (TextPainter(
-          text: TextSpan(
-            text: subtitle,
-            style: TextStyle(
-              color: mutedInkOn(background),
-              fontSize: subtitleSize,
-              height: 1.0,
-              fontWeight: FontWeight.w500,
-              letterSpacing: w * 0.0025,
-              fontFamily: fontFamily,
-              fontFamilyFallback: fontFamilyFallback,
-            ),
+      ? layoutSingleLine(
+          subtitle,
+          TextStyle(
+            color: mutedInkOn(background),
+            fontSize: subtitleSize,
+            height: 1.0,
+            fontWeight: FontWeight.w500,
+            letterSpacing: w * 0.0025,
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
           ),
-          maxLines: 1,
+          maxWidth: w * 0.9,
           ellipsis: '…',
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: w * 0.9))
+        )
       : null;
 
   try {
@@ -313,10 +308,10 @@ Future<ui.Image> renderPoster({
   required ui.Image? photo,
   String? fontFamily,
   List<String>? fontFamilyFallback,
-}) async {
-  final ui.PictureRecorder recorder = ui.PictureRecorder();
-  final Canvas canvas = Canvas(recorder);
-  paintPoster(
+}) => recordCanvasImage(
+  plan.width.round(),
+  plan.height.round(),
+  (Canvas canvas) => paintPoster(
     canvas,
     plan,
     style,
@@ -325,17 +320,8 @@ Future<ui.Image> renderPoster({
     photo,
     fontFamily: fontFamily,
     fontFamilyFallback: fontFamilyFallback,
-  );
-  final ui.Picture picture = recorder.endRecording();
-  try {
-    return await picture.toImage(
-      plan.width.round(),
-      plan.height.round(),
-    );
-  } finally {
-    picture.dispose();
-  }
-}
+  ),
+);
 
 class PosterPainter extends CustomPainter {
   PosterPainter({

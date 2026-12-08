@@ -136,62 +136,55 @@ class _ExportDialogState extends State<ExportDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (controller.currentStyle.mode != ComposeMode.collage) ...<Widget>[
-            _DialogLabel(l10n.scope),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: GlChoiceTile(
-                    label: l10n.scopeCurrent,
-                    selected: _scope == ExportScope.current,
-                    onTap: () => setState(() => _scope = ExportScope.current),
+            GlField(
+              label: l10n.scope,
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: GlChoiceTile(
+                      label: l10n.scopeCurrent,
+                      selected: _scope == ExportScope.current,
+                      onTap: () => setState(() => _scope = ExportScope.current),
+                    ),
                   ),
-                ),
-                const SizedBox(width: GlSpace.sm),
-                Expanded(
-                  child: GlChoiceTile(
-                    label: controller.photos.length == 1
-                        ? l10n.scopeAllOne
-                        : l10n.scopeAll(controller.photos.length),
-                    selected: _scope == ExportScope.all,
-                    onTap: controller.photos.isEmpty
-                        ? () {}
-                        : () => setState(() => _scope = ExportScope.all),
+                  const SizedBox(width: GlSpace.sm),
+                  Expanded(
+                    child: GlChoiceTile(
+                      label: controller.photos.length == 1
+                          ? l10n.scopeAllOne
+                          : l10n.scopeAll(controller.photos.length),
+                      selected: _scope == ExportScope.all,
+                      onTap: controller.photos.isEmpty
+                          ? () {}
+                          : () => setState(() => _scope = ExportScope.all),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: GlSpace.lg),
           ],
-          _DialogLabel(l10n.outputSize),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: GlChoiceTile(
-                  value: '1440',
-                  label: l10n.size1440,
-                  selected: _width == 1440,
-                  onTap: () => setState(() => _width = 1440),
-                ),
-              ),
-              const SizedBox(width: GlSpace.sm),
-              Expanded(
-                child: GlChoiceTile(
-                  value: '2160',
-                  label: l10n.size2160,
-                  selected: _width == 2160,
-                  onTap: () => setState(() => _width = 2160),
-                ),
-              ),
-              const SizedBox(width: GlSpace.sm),
-              Expanded(
-                child: GlChoiceTile(
-                  value: '4096',
-                  label: l10n.size4096,
-                  selected: _width == 4096,
-                  onTap: () => setState(() => _width = 4096),
-                ),
-              ),
-            ],
+          GlField(
+            label: l10n.outputSize,
+            child: Row(
+              children: <Widget>[
+                for (final (int i, (int w, String label)) in <(int, String)>[
+                  (1440, l10n.size1440),
+                  (2160, l10n.size2160),
+                  (4096, l10n.size4096),
+                ].indexed) ...<Widget>[
+                  if (i > 0) const SizedBox(width: GlSpace.sm),
+                  Expanded(
+                    child: GlChoiceTile(
+                      value: '$w',
+                      label: label,
+                      selected: _width == w,
+                      onTap: () => setState(() => _width = w),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: GlSpace.lg),
           GlSliderRow(
@@ -234,124 +227,108 @@ class _ExportDialogState extends State<ExportDialog> {
             ),
           ],
           const SizedBox(height: GlSpace.lg),
-          _DialogLabel(
-            controller.platform.usesGallery ? l10n.saveToGallery : l10n.saveTo,
-          ),
-          if (controller.platform.usesGallery) ...<Widget>[
-            Container(
-              decoration: BoxDecoration(
-                color: p.sunken,
-                borderRadius: BorderRadius.circular(GlRadius.sm),
-                border: Border.all(color: p.line),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: GlSpace.md,
-                  vertical: GlSpace.sm,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.folder_outlined, size: 15, color: p.ink3),
-                    const SizedBox(width: GlSpace.sm),
-                    Expanded(
-                      child: Text(
-                        l10n.galleryFolder,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.caption.copyWith(color: p.ink2),
+          GlField(
+            label: controller.platform.usesGallery
+                ? l10n.saveToGallery
+                : l10n.saveTo,
+            supporting: controller.platform.usesGallery
+                ? l10n.galleryNote
+                : null,
+            child: controller.platform.usesGallery
+                ? Container(
+                    decoration: BoxDecoration(
+                      color: p.sunken,
+                      borderRadius: BorderRadius.circular(GlRadius.sm),
+                      border: Border.all(color: p.line),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GlSpace.md,
+                        vertical: GlSpace.sm,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(Icons.folder_outlined, size: 15, color: p.ink3),
+                          const SizedBox(width: GlSpace.sm),
+                          Expanded(
+                            child: Text(
+                              l10n.galleryFolder,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GlType.caption.copyWith(color: p.ink2),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              l10n.galleryNote,
-              style: GlType.micro.copyWith(color: p.ink3),
-            ),
-          ] else
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Tooltip(
-                    message: controller.exportFolder,
-                    child: Container(
-                      constraints: BoxConstraints(
-                        minHeight: context.density.controlHeight,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.sunken,
-                        borderRadius: BorderRadius.circular(GlRadius.sm),
-                        border: Border.all(color: p.line),
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          mouseCursor: _pickingFolder
-                              ? SystemMouseCursors.basic
-                              : SystemMouseCursors.click,
-                          borderRadius: BorderRadius.circular(GlRadius.sm),
-                          onTap: _pickingFolder
-                              ? null
-                              : () => _pickFolder(l10n),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: GlSpace.md,
-                              vertical: GlSpace.xs,
+                  )
+                : Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Tooltip(
+                          message: controller.exportFolder,
+                          child: Container(
+                            constraints: BoxConstraints(
+                              minHeight: context.density.controlHeight,
                             ),
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.folder_outlined,
-                                  size: 15,
-                                  color: p.ink3,
+                            decoration: BoxDecoration(
+                              color: p.sunken,
+                              borderRadius: BorderRadius.circular(GlRadius.sm),
+                              border: Border.all(color: p.line),
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                mouseCursor: _pickingFolder
+                                    ? SystemMouseCursors.basic
+                                    : SystemMouseCursors.click,
+                                borderRadius: BorderRadius.circular(
+                                  GlRadius.sm,
                                 ),
-                                const SizedBox(width: GlSpace.sm),
-                                Expanded(
-                                  child: Text(
-                                    controller.exportFolder,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GlType.caption.copyWith(
-                                      color: p.ink2,
-                                    ),
+                                onTap: _pickingFolder
+                                    ? null
+                                    : () => _pickFolder(l10n),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: GlSpace.md,
+                                    vertical: GlSpace.xs,
+                                  ),
+                                  child: Row(
+                                    children: <Widget>[
+                                      Icon(
+                                        Icons.folder_outlined,
+                                        size: 15,
+                                        color: p.ink3,
+                                      ),
+                                      const SizedBox(width: GlSpace.sm),
+                                      Expanded(
+                                        child: Text(
+                                          controller.exportFolder,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GlType.caption.copyWith(
+                                            color: p.ink2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: GlSpace.sm),
+                      GlButton(
+                        label: l10n.exportChangeFolder,
+                        busy: _pickingFolder,
+                        onPressed: () => _pickFolder(l10n),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: GlSpace.sm),
-                GlButton(
-                  label: l10n.exportChangeFolder,
-                  busy: _pickingFolder,
-                  onPressed: () => _pickFolder(l10n),
-                ),
-              ],
-            ),
+          ),
         ],
-      ),
-    );
-  }
-}
-
-class _DialogLabel extends StatelessWidget {
-  const _DialogLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text,
-        style: GlType.label.copyWith(color: context.gl.ink2),
       ),
     );
   }
@@ -368,6 +345,11 @@ class ExportProgressDialog extends StatelessWidget {
     final GlPalette p = context.gl;
     return PopScope(
       canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop && !controller.exportCancelling) {
+          controller.cancelExport();
+        }
+      },
       child: Dialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 340),

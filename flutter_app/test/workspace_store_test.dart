@@ -5,7 +5,7 @@ import 'dart:ui' show Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/domain/catalog.dart';
 import 'package:gearlab/domain/models.dart';
-import 'package:gearlab/platform/fake_app_platform.dart';
+import 'support/fake_app_platform.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/workspace_store.dart';
 import 'package:image/image.dart' as img;

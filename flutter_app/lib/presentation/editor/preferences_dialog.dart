@@ -55,48 +55,53 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              _Label(l10n.theme),
-              GlSegmentedControl<GlThemePreference>(
-                value: preferences.theme,
-                options: <GlSegmentedOption<GlThemePreference>>[
-                  GlSegmentedOption<GlThemePreference>(
-                    value: GlThemePreference.system,
-                    label: l10n.themeSystem,
-                  ),
-                  GlSegmentedOption<GlThemePreference>(
-                    value: GlThemePreference.light,
-                    label: l10n.themeLight,
-                  ),
-                  GlSegmentedOption<GlThemePreference>(
-                    value: GlThemePreference.dark,
-                    label: l10n.themeDark,
-                  ),
-                ],
-                onChanged: widget.controller.setThemePreference,
+              GlField(
+                label: l10n.theme,
+                child: GlSegmentedControl<GlThemePreference>(
+                  value: preferences.theme,
+                  options: <GlSegmentedOption<GlThemePreference>>[
+                    GlSegmentedOption<GlThemePreference>(
+                      value: GlThemePreference.system,
+                      label: l10n.themeSystem,
+                    ),
+                    GlSegmentedOption<GlThemePreference>(
+                      value: GlThemePreference.light,
+                      label: l10n.themeLight,
+                    ),
+                    GlSegmentedOption<GlThemePreference>(
+                      value: GlThemePreference.dark,
+                      label: l10n.themeDark,
+                    ),
+                  ],
+                  onChanged: widget.controller.setThemePreference,
+                ),
               ),
               const SizedBox(height: GlSpace.lg),
-              _Label(l10n.language),
-              GlSegmentedControl<String?>(
-                value: preferences.localeCode,
-                options: <GlSegmentedOption<String?>>[
-                  GlSegmentedOption<String?>(
-                    value: null,
-                    label: l10n.languageSystem,
-                  ),
-                  GlSegmentedOption<String?>(
-                    value: 'zh',
-                    label: l10n.languageZh,
-                  ),
-                  GlSegmentedOption<String?>(
-                    value: 'en',
-                    label: l10n.languageEn,
-                  ),
-                ],
-                onChanged: widget.controller.setLocaleCode,
+              GlField(
+                label: l10n.language,
+                child: GlSegmentedControl<String?>(
+                  value: preferences.localeCode,
+                  options: <GlSegmentedOption<String?>>[
+                    GlSegmentedOption<String?>(
+                      value: null,
+                      label: l10n.languageSystem,
+                    ),
+                    GlSegmentedOption<String?>(
+                      value: 'zh',
+                      label: l10n.languageZh,
+                    ),
+                    GlSegmentedOption<String?>(
+                      value: 'en',
+                      label: l10n.languageEn,
+                    ),
+                  ],
+                  onChanged: widget.controller.setLocaleCode,
+                ),
               ),
               const SizedBox(height: GlSpace.lg),
-              _Label(l10n.aboutSection),
-              Container(
+              GlField(
+                label: l10n.aboutSection,
+                child: Container(
                 padding: const EdgeInsets.all(GlSpace.md),
                 decoration: BoxDecoration(
                   color: p.sunken,
@@ -210,6 +215,7 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                   ],
                 ),
               ),
+              ),
               const SizedBox(height: GlSpace.md),
               Text(
                 l10n.aboutLocal,
@@ -302,22 +308,5 @@ class _UpdateStatusRow extends StatelessWidget {
           ],
         );
     }
-  }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text,
-        style: GlType.label.copyWith(color: context.gl.ink2),
-      ),
-    );
   }
 }

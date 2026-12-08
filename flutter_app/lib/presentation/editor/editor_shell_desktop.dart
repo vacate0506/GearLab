@@ -82,9 +82,32 @@ class _TopBar extends StatelessWidget {
                 ),
               ] else
                 const Spacer(),
-              _ThemeMenu(controller: controller),
+              _IconPopupMenu<GlThemePreference>(
+                tooltip: l10n.theme,
+                icon: Theme.of(context).brightness == Brightness.dark
+                    ? Icons.dark_mode_outlined
+                    : Icons.light_mode_outlined,
+                selected: controller.preferences.value.theme,
+                items: <(GlThemePreference, String)>[
+                  (GlThemePreference.system, l10n.themeSystem),
+                  (GlThemePreference.light, l10n.themeLight),
+                  (GlThemePreference.dark, l10n.themeDark),
+                ],
+                onSelected: controller.setThemePreference,
+              ),
               const SizedBox(width: 2),
-              _LanguageMenu(controller: controller),
+              _IconPopupMenu<String>(
+                tooltip: l10n.language,
+                icon: Icons.translate,
+                selected: controller.preferences.value.localeCode ?? 'system',
+                items: <(String, String)>[
+                  ('system', l10n.languageSystem),
+                  ('zh', l10n.languageZh),
+                  ('en', l10n.languageEn),
+                ],
+                onSelected: (String v) =>
+                    controller.setLocaleCode(v == 'system' ? null : v),
+              ),
               const SizedBox(width: 2),
               GlIconButton(
                 icon: Icons.tune,
@@ -169,92 +192,41 @@ class _Brand extends StatelessWidget {
   }
 }
 
-class _ThemeMenu extends StatelessWidget {
-  const _ThemeMenu({required this.controller});
+class _IconPopupMenu<T> extends StatelessWidget {
+  const _IconPopupMenu({
+    required this.tooltip,
+    required this.icon,
+    required this.selected,
+    required this.items,
+    required this.onSelected,
+  });
 
-  final GearLabController controller;
+  final String tooltip;
+  final IconData icon;
+  final T selected;
+  final List<(T, String)> items;
+  final ValueChanged<T> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
-    return PopupMenuButton<GlThemePreference>(
-      tooltip: l10n.theme,
+    return PopupMenuButton<T>(
+      tooltip: tooltip,
       padding: EdgeInsets.zero,
-      onSelected: controller.setThemePreference,
-      itemBuilder: (BuildContext context) => <PopupMenuEntry<GlThemePreference>>[
-        CheckedPopupMenuItem<GlThemePreference>(
-          value: GlThemePreference.system,
-          checked: controller.preferences.value.theme == GlThemePreference.system,
-          child: Text(l10n.themeSystem),
-        ),
-        CheckedPopupMenuItem<GlThemePreference>(
-          value: GlThemePreference.light,
-          checked: controller.preferences.value.theme == GlThemePreference.light,
-          child: Text(l10n.themeLight),
-        ),
-        CheckedPopupMenuItem<GlThemePreference>(
-          value: GlThemePreference.dark,
-          checked: controller.preferences.value.theme == GlThemePreference.dark,
-          child: Text(l10n.themeDark),
-        ),
-      ],
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: SizedBox(
-          width: context.density.iconButtonSize,
-          height: context.density.iconButtonSize,
-          child: Icon(
-            dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-            size: 18,
-            color: p.ink2,
+      onSelected: onSelected,
+      itemBuilder: (_) => <PopupMenuEntry<T>>[
+        for (final (T value, String label) in items)
+          CheckedPopupMenuItem<T>(
+            value: value,
+            checked: value == selected,
+            child: Text(label),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LanguageMenu extends StatelessWidget {
-  const _LanguageMenu({required this.controller});
-
-  final GearLabController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    final GlPalette p = context.gl;
-    final String? code = controller.preferences.value.localeCode;
-    return PopupMenuButton<String>(
-      tooltip: l10n.language,
-      padding: EdgeInsets.zero,
-      onSelected: (String value) {
-        controller.setLocaleCode(value == 'system' ? null : value);
-      },
-      itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-        CheckedPopupMenuItem<String>(
-          value: 'system',
-          checked: code == null,
-          child: Text(l10n.languageSystem),
-        ),
-        CheckedPopupMenuItem<String>(
-          value: 'zh',
-          checked: code == 'zh',
-          child: Text(l10n.languageZh),
-        ),
-        CheckedPopupMenuItem<String>(
-          value: 'en',
-          checked: code == 'en',
-          child: Text(l10n.languageEn),
-        ),
       ],
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: SizedBox(
-          width: context.density.iconButtonSize,
-          height: context.density.iconButtonSize,
-          child: Icon(Icons.translate, size: 18, color: p.ink2),
+        child: SizedBox.square(
+          dimension: context.density.iconButtonSize,
+          child: Icon(icon, size: 18, color: p.ink2),
         ),
       ),
     );
