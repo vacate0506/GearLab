@@ -61,11 +61,16 @@ class MainActivity : FlutterActivity() {
           "loadGalleryPreview" -> handleLoadGalleryPreview(call, result)
           "extractGalleryMotionVideo" -> handleExtractGalleryMotionVideo(call, result)
           "copyGalleryAssets" -> handleCopyGalleryAssets(call, result)
+          "cancelGalleryMaterialize" -> {
+            AndroidGalleryStore.cancelActiveCopy()
+            result.success(true)
+          }
           "extractMotionPhoto" -> handleExtractMotionPhoto(call, result)
           "composeCollageMotionPhoto" -> handleComposeCollageMotion(call, result)
           "composeSliceMotionPhoto" -> handleComposeSliceMotion(call, result)
           "cancelMotionCompose" -> {
             CollageMotionComposer.cancelActive()
+    AndroidGalleryStore.cancelActiveCopy()
             result.success(true)
           }
           "saveMotionPhotoToGallery" -> handleSaveMotionPhotoToGallery(call, result)
@@ -382,27 +387,10 @@ class MainActivity : FlutterActivity() {
         return
       }
       encodeExecutor.execute {
-        val copied = mutableListOf<String>()
-        val targetDir = File(cacheDir, "picked_media").apply { mkdirs() }
-        val stamp = System.currentTimeMillis()
-        for ((index, uri) in uris.withIndex()) {
-          try {
-            val rawName = queryDisplayName(uri) ?: "photo_${stamp}_$index.jpg"
-            val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val itemDir = File(targetDir, "pick_${stamp}_$index").apply { mkdirs() }
-            val outFile = File(itemDir, safeName)
-            contentResolver.openInputStream(uri)?.use { input ->
-              BufferedOutputStream(FileOutputStream(outFile), 65536).use { output ->
-                input.copyTo(output, 65536)
-                output.flush()
-              }
-            }
-            if (outFile.exists() && outFile.length() > 0L) {
-              copied.add(outFile.absolutePath)
-            }
-          } catch (_: Throwable) {
-          }
+        val items = uris.mapIndexed { index, uri ->
+          uri to (queryDisplayName(uri) ?: "photo_$index.jpg")
         }
+        val copied = AndroidGalleryStore.copyUrisToCache(contentResolver, cacheDir, items)
         runOnUiThread {
           try {
             callback.success(copied)
@@ -754,10 +742,13 @@ class MainActivity : FlutterActivity() {
   }
 
   override fun onDestroy() {
+    pendingPickResult = null
+    pendingGalleryPermResult = null
     previewManager?.shutdown()
     previewManager = null
     platformChannel = null
     CollageMotionComposer.cancelActive()
+    AndroidGalleryStore.cancelActiveCopy()
     motionExecutor.shutdown()
     encodeExecutor.shutdown()
     galleryExecutor.shutdown()

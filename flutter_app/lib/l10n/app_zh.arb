@@ -292,5 +292,17 @@
   "galleryPickerImportSingle": "导入这张",
   "galleryPickerAddToSelection": "加入多选",
   "galleryPickerSelectPhoto": "选择照片",
-  "galleryPickerPreviewPhoto": "全屏预览"
+  "galleryPickerPreviewPhoto": "全屏预览",
+  "galleryPickerLimitedNotice": "仅授权访问部分照片",
+  "galleryPickerRemoveFromSelection": "移出已选",
+  "importReadingTitle": "正在读取原图",
+  "importReadingSubtitle": "保留拍摄参数与实况信息",
+  "importProcessingTitle": "正在导入照片",
+  "importProcessingFile": "{file} · 读取 EXIF 信息",
+  "importCancellingTitle": "正在取消导入",
+  "importCancellingSubtitle": "正在清理临时文件，不会影响已有照片",
+  "importCancellingAction": "正在取消",
+  "importCountTotal": "共 {count} 张",
+  "importProgressCount": "{done} / {total} 张",
+  "importCancelled": "已取消导入"
 }

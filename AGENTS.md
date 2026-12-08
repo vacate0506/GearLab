@@ -33,6 +33,7 @@ Check these before adding new code under `flutter_app/lib/`:
   - `GearLabController` (`editor_controller.dart`): workspace state, bounded stage-image LRU cache, undoable photo removal (`removePhotoUndoable` / `restoreRemovedPhoto` / `finalizeRemovedPhoto`), `exportProgress`, `stageRevision`, `_notifyTransient()` (no disk write).
   - `WorkspaceStore` (`workspace_store.dart`): atomic `state.json` persistence and managed `photos/` cleanup.
   - `ExportService` (`export_service.dart`): serial export pipeline, native WIC / libjpeg-turbo encoding, cooperative cancel.
+  - `AndroidGalleryPicker` (`android_gallery_picker.dart`) + `AndroidGalleryStore.kt`: direct MediaStore gallery picker (preserves full EXIF, two-mode Browse/Select, drag-select, fullscreen Live preview, Android 14+ limited-access banner).
 
 ---
 
@@ -45,10 +46,11 @@ Check these before adding new code under `flutter_app/lib/`:
 - **`material_ui` `IconButtonTheme` constraint trap:** Never set `maximumSize: null` when `minimumSize` exceeds `iconSize`; `_IconButtonM3` falls back to `iconSize` and throws non-normalized `BoxConstraints`. Always set `maximumSize: Size(density.tapTarget, density.tapTarget)`.
 - **Windows Flutter 3.50 `AccessibilityBridge` crash:** `ExcludeSemantics(excluding: isWindows)` in `gearlab_app.dart` and single-route `ExportDialog(executeInline: true)` prevent a null-parent crash in `flutter_windows.dll`. Do not remove until verified fixed in a newer Flutter engine.
 - **Responsive layout & Android platform rules:**
-  - Drive structure from `LayoutBuilder` + `GlBreakpoint` (`420` / `720` / `960` / `1100` / `1440`), never `isTouchPlatform` (tablets/foldables must unlock wide layouts and support `DisplayFeature` hinges).
+  - Drive structure from `LayoutBuilder` + `GlBreakpoint` (`420` / `520` / `680` / `720` / `960` / `1100` / `1440`), never `isTouchPlatform` (tablets/foldables must unlock wide layouts and support `DisplayFeature` hinges).
   - Wrap inline mobile sheets with `PopScope` so Android Back collapses the sheet before exiting, account for `MediaQuery.viewInsetsOf(context).bottom` when sizing sheets, protect both compact & wide views with horizontal + vertical `SafeArea` insets, keep bottom dock ≤5 items, paint `InkWell` ripples on a `Material` surface (never occluded by opaque child `AnimatedContainer`), enforce `48×48 dp` touch targets on touch density, and honor `context.glDuration(...)` for Reduce Motion.
   - Use Material icons on Android (`Icons.share_outlined`, `Icons.more_vert`, never `Icons.ios_share` or `Icons.more_horiz`).
-  - Use `p.onInverseAccent` for action text on inverted `p.ink` surfaces (`SnackBarThemeData`) so light/dark contrast stays ≥4.5:1.
+  - Use `p.onInverseAccent` for action text on inverted `p.ink` surfaces (`SnackBarThemeData`) so light/dark contrast stays ≥4.5:1; never use `p.ink` for shadows or barriers (use `p.shadow` / `p.scrim` so dark mode does not invert into a white halo).
+- **Android MediaStore sorting trap:** On Android 11+, `QUERY_ARG_SORT_COLUMNS` only appends `DESC` to the last column; always use `QUERY_ARG_SQL_SORT_ORDER` with explicit `DESC` on every column.
 - **Graphics & test traps:**
   - `HSVColor.hue` is in degrees `0..360` (not `0..1`).
   - `CustomPainter.shouldRepaint` must compare every painted property (including `border`).

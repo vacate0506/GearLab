@@ -311,8 +311,24 @@ class FakeAppPlatform implements AppPlatform {
   Future<String?> extractGalleryMotionVideo(String assetId) async =>
       galleryMotionVideos[assetId];
 
+  int cancelGalleryMaterializeCalls = 0;
+  Future<List<String>> Function(List<GalleryAsset> assets)?
+      onMaterializeGalleryAssets;
+
   @override
   Future<List<String>> materializeGalleryAssets(
     List<GalleryAsset> assets,
-  ) async => materializedGalleryPaths;
+  ) async {
+    final Future<List<String>> Function(List<GalleryAsset>)? handler =
+        onMaterializeGalleryAssets;
+    if (handler != null) {
+      return handler(assets);
+    }
+    return materializedGalleryPaths;
+  }
+
+  @override
+  Future<void> cancelGalleryMaterialize() async {
+    cancelGalleryMaterializeCalls += 1;
+  }
 }

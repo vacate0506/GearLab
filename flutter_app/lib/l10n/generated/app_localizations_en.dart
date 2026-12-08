@@ -957,4 +957,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get galleryPickerPreviewPhoto => 'Preview photo';
+
+  @override
+  String get galleryPickerLimitedNotice => 'Limited photo access';
+
+  @override
+  String get galleryPickerRemoveFromSelection => 'Remove from selection';
+
+  @override
+  String get importReadingTitle => 'Reading originals';
+
+  @override
+  String get importReadingSubtitle => 'Preserving EXIF and motion tracks';
+
+  @override
+  String get importProcessingTitle => 'Importing photos';
+
+  @override
+  String importProcessingFile(Object file) {
+    return '$file · Reading EXIF';
+  }
+
+  @override
+  String get importCancellingTitle => 'Cancelling import';
+
+  @override
+  String get importCancellingSubtitle => 'Cleaning up temporary files';
+
+  @override
+  String get importCancellingAction => 'Cancelling';
+
+  @override
+  String importCountTotal(Object count) {
+    return '$count photos';
+  }
+
+  @override
+  String importProgressCount(Object done, Object total) {
+    return '$done / $total';
+  }
+
+  @override
+  String get importCancelled => 'Import cancelled';
 }

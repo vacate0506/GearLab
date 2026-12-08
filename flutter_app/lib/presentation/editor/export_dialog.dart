@@ -371,7 +371,7 @@ class ExportProgressDialog extends StatelessWidget {
       child: Dialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 340),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(GlSpace.xl),
             child: AnimatedBuilder(
               animation: Listenable.merge(<Listenable>[

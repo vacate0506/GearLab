@@ -885,7 +885,7 @@ class GlCameraFinishBadge extends StatelessWidget {
           : null,
       color: silver ? null : const Color(0xFF232528),
       border: Border.all(
-        color: p.isLight ? const Color(0x33000000) : p.lineStrong,
+        color: p.isLight ? p.shadow : p.lineStrong,
         width: 0.8,
       ),
     );
@@ -1430,12 +1430,14 @@ class GlEmptyState extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: GlType.bodyStrong.copyWith(color: p.ink),
               ),
-              const SizedBox(height: GlSpace.xs),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: GlType.caption.copyWith(color: p.ink3),
-              ),
+              if (message.isNotEmpty) ...<Widget>[
+                const SizedBox(height: GlSpace.xs),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: GlType.caption.copyWith(color: p.ink3),
+                ),
+              ],
               if (action != null) ...<Widget>[
                 const SizedBox(height: GlSpace.md),
                 action!,
@@ -2044,12 +2046,16 @@ class GlCompactPill extends StatelessWidget {
 
     final Widget interactive = !touch
         ? pill
-        : GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: d.tapTarget),
-              child: Center(widthFactor: 1.0, child: pill),
+        : Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.circular(GlRadius.pill),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: d.tapTarget),
+                child: Center(widthFactor: 1.0, child: pill),
+              ),
             ),
           );
 

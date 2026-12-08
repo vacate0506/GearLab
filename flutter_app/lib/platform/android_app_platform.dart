@@ -669,4 +669,13 @@ class AndroidAppPlatform implements AppPlatform {
       return const <String>[];
     }
   }
+
+  @override
+  Future<void> cancelGalleryMaterialize() async {
+    try {
+      await _platformChannel.invokeMethod<bool>('cancelGalleryMaterialize');
+    } catch (_) {
+      // Best-effort cooperative cancellation.
+    }
+  }
 }

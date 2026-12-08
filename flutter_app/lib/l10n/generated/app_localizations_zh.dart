@@ -937,4 +937,46 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get galleryPickerPreviewPhoto => '全屏预览';
+
+  @override
+  String get galleryPickerLimitedNotice => '仅授权访问部分照片';
+
+  @override
+  String get galleryPickerRemoveFromSelection => '移出已选';
+
+  @override
+  String get importReadingTitle => '正在读取原图';
+
+  @override
+  String get importReadingSubtitle => '保留拍摄参数与实况信息';
+
+  @override
+  String get importProcessingTitle => '正在导入照片';
+
+  @override
+  String importProcessingFile(Object file) {
+    return '$file · 读取 EXIF 信息';
+  }
+
+  @override
+  String get importCancellingTitle => '正在取消导入';
+
+  @override
+  String get importCancellingSubtitle => '正在清理临时文件，不会影响已有照片';
+
+  @override
+  String get importCancellingAction => '正在取消';
+
+  @override
+  String importCountTotal(Object count) {
+    return '共 $count 张';
+  }
+
+  @override
+  String importProgressCount(Object done, Object total) {
+    return '$done / $total 张';
+  }
+
+  @override
+  String get importCancelled => '已取消导入';
 }

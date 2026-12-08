@@ -352,9 +352,16 @@ class _CameraPanelState extends State<CameraPanel> {
         final double textBudget =
             (showCardBrand ? 54.0 : 42.0) * math.max(1.0, textScale);
         final double mainAxisExtent = stageHeight + textBudget;
+        final double railWidth = (92.0 * textScale).clamp(92.0, 128.0);
+        final double availableGridWidth =
+            MediaQuery.sizeOf(context).width -
+            MediaQuery.paddingOf(context).horizontal -
+            railWidth;
+        final int compactCols =
+            availableGridWidth >= GlBreakpoint.contactGrid4 ? 3 : 2;
         final SliverGridDelegateWithFixedCrossAxisCount gridDelegate =
             SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
+              crossAxisCount: compactCols,
               mainAxisExtent: mainAxisExtent,
               crossAxisSpacing: GlSpace.sm,
               mainAxisSpacing: GlSpace.sm,
@@ -537,7 +544,7 @@ class _CameraPanelState extends State<CameraPanel> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
                           Container(
-                            width: 92,
+                            width: railWidth,
                             decoration: BoxDecoration(
                               color: p.sunken,
                               border: Border(right: BorderSide(color: p.lineSoft)),
@@ -1090,10 +1097,10 @@ class _PanelCardState extends State<_PanelCard> {
               child: Tooltip(
                 message: widget.favoriteTooltip,
                 waitDuration: const Duration(milliseconds: 400),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
                     onTap: widget.onToggleFavorite,
                     child: SizedBox(
                       width: touch ? 48 : 24,

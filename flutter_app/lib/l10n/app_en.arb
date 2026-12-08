@@ -292,5 +292,17 @@
   "galleryPickerImportSingle": "Import photo",
   "galleryPickerAddToSelection": "Add to selection",
   "galleryPickerSelectPhoto": "Select photo",
-  "galleryPickerPreviewPhoto": "Preview photo"
+  "galleryPickerPreviewPhoto": "Preview photo",
+  "galleryPickerLimitedNotice": "Limited photo access",
+  "galleryPickerRemoveFromSelection": "Remove from selection",
+  "importReadingTitle": "Reading originals",
+  "importReadingSubtitle": "Preserving EXIF and motion tracks",
+  "importProcessingTitle": "Importing photos",
+  "importProcessingFile": "{file} · Reading EXIF",
+  "importCancellingTitle": "Cancelling import",
+  "importCancellingSubtitle": "Cleaning up temporary files",
+  "importCancellingAction": "Cancelling",
+  "importCountTotal": "{count} photos",
+  "importProgressCount": "{done} / {total}",
+  "importCancelled": "Import cancelled"
 }

@@ -451,4 +451,7 @@ class WindowsAppPlatform implements AppPlatform {
   Future<List<String>> materializeGalleryAssets(
     List<GalleryAsset> assets,
   ) async => const <String>[];
+
+  @override
+  Future<void> cancelGalleryMaterialize() async {}
 }

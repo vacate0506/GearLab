@@ -1855,6 +1855,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'全屏预览'**
   String get galleryPickerPreviewPhoto;
+
+  /// No description provided for @galleryPickerLimitedNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅授权访问部分照片'**
+  String get galleryPickerLimitedNotice;
+
+  /// No description provided for @galleryPickerRemoveFromSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'移出已选'**
+  String get galleryPickerRemoveFromSelection;
+
+  /// No description provided for @importReadingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在读取原图'**
+  String get importReadingTitle;
+
+  /// No description provided for @importReadingSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留拍摄参数与实况信息'**
+  String get importReadingSubtitle;
+
+  /// No description provided for @importProcessingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在导入照片'**
+  String get importProcessingTitle;
+
+  /// No description provided for @importProcessingFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'{file} · 读取 EXIF 信息'**
+  String importProcessingFile(Object file);
+
+  /// No description provided for @importCancellingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在取消导入'**
+  String get importCancellingTitle;
+
+  /// No description provided for @importCancellingSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在清理临时文件，不会影响已有照片'**
+  String get importCancellingSubtitle;
+
+  /// No description provided for @importCancellingAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在取消'**
+  String get importCancellingAction;
+
+  /// No description provided for @importCountTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {count} 张'**
+  String importCountTotal(Object count);
+
+  /// No description provided for @importProgressCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{done} / {total} 张'**
+  String importProgressCount(Object done, Object total);
+
+  /// No description provided for @importCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消导入'**
+  String get importCancelled;
 }
 
 class _AppLocalizationsDelegate

@@ -176,6 +176,9 @@ abstract interface class AppPlatform {
   /// Copies the selected [assets] directly from MediaStore into cache files
   /// preserving original EXIF and Motion Photo payloads.
   Future<List<String>> materializeGalleryAssets(List<GalleryAsset> assets);
+
+  /// Cooperatively cancels an in-flight [materializeGalleryAssets] copy.
+  Future<void> cancelGalleryMaterialize();
 }
 
 enum GalleryPermissionState { granted, limited, denied }

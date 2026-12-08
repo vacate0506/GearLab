@@ -17,6 +17,57 @@ import 'export_service.dart';
 import 'recent_cameras.dart';
 import 'workspace_store.dart';
 
+/// Phase of an active workspace photo import batch.
+enum ImportPhase { reading, processing }
+
+/// Immutable progress snapshot emitted during photo import so the UI can
+/// present a single continuous darkroom progress card across MediaStore copy
+/// and EXIF/thumbnail decoding.
+@immutable
+class ImportProgress {
+  const ImportProgress({
+    required this.phase,
+    required this.done,
+    required this.total,
+    this.currentFile = '',
+    this.previewThumb,
+    this.hasMotion = false,
+    this.cancelling = false,
+  });
+
+  final ImportPhase phase;
+  final int done;
+  final int total;
+  final String currentFile;
+  final Uint8List? previewThumb;
+  final bool hasMotion;
+  final bool cancelling;
+
+  double? get value => (phase == ImportPhase.reading || total <= 0)
+      ? null
+      : (done / total).clamp(0.0, 1.0);
+
+  ImportProgress copyWith({
+    ImportPhase? phase,
+    int? done,
+    int? total,
+    String? currentFile,
+    Uint8List? previewThumb,
+    bool? hasMotion,
+    bool? cancelling,
+  }) {
+    return ImportProgress(
+      phase: phase ?? this.phase,
+      done: done ?? this.done,
+      total: total ?? this.total,
+      currentFile: currentFile ?? this.currentFile,
+      previewThumb: previewThumb ?? this.previewThumb,
+      hasMotion: hasMotion ?? this.hasMotion,
+      cancelling: cancelling ?? this.cancelling,
+    );
+  }
+}
+
 /// Snapshot of a photo removed via the UI so an Undo Snackbar can restore it
 /// intact before its GPU textures and managed file are released.
 class RemovedPhotoEntry {
@@ -64,6 +115,10 @@ class GearLabController extends ChangeNotifier {
   /// Transient export progress updates isolated from full workspace persistence.
   final ValueNotifier<ExportProgress> exportProgress =
       ValueNotifier<ExportProgress>(const ExportProgress());
+
+  /// Transient photo-import progress isolated from full workspace persistence.
+  final ValueNotifier<ImportProgress?> importProgress =
+      ValueNotifier<ImportProgress?>(null);
 
   /// Lightweight revision counter for high-frequency stage-only interactions
   /// (e.g. collage cell crop panning) that do not require rebuilding the
@@ -131,6 +186,9 @@ class GearLabController extends ChangeNotifier {
   bool _restoring = false;
   bool _disposed = false;
   bool _exportCancelRequested = false;
+  bool _importing = false;
+  bool _importCancelRequested = false;
+  bool _lastImportCancelled = false;
   bool _startingMotionPreview = false;
   int _motionPreviewSeq = 0;
 
@@ -150,6 +208,23 @@ class GearLabController extends ChangeNotifier {
       photos.where((PhotoItem item) => item.hasStageImage).length;
 
   bool get exportCancelling => _exportCancelRequested;
+  bool get importing => _importing;
+  bool get lastImportCancelled => _lastImportCancelled;
+
+  /// Signals an in-flight photo import batch to cancel cooperatively and roll
+  /// back any uncommitted files cleanly.
+  void cancelImport() {
+    if (!_importing || _importCancelRequested) return;
+    _importCancelRequested = true;
+    final ImportProgress? current = importProgress.value;
+    if (current != null && !_disposed) {
+      importProgress.value = current.copyWith(cancelling: true);
+    }
+    if (platform.supportsInAppGallery) {
+      unawaited(platform.cancelGalleryMaterialize());
+    }
+    _notifyTransient();
+  }
 
   /// Signals an in-flight export batch to stop cleanly at the next checkpoint.
   void cancelExport() {
@@ -519,9 +594,87 @@ class GearLabController extends ChangeNotifier {
     return addPaths(paths);
   }
 
-  Future<int> addPaths(List<String> paths) async {
+  /// Materializes MediaStore [assets] and imports them into the workspace as a
+  /// single continuous, cooperatively cancellable operation.
+  Future<int> importGallerySelection(
+    List<GalleryAsset> assets, {
+    Uint8List? previewThumb,
+  }) async {
+    if (assets.isEmpty || _importing || busy) return 0;
+    _importing = true;
+    _importCancelRequested = false;
+    _lastImportCancelled = false;
+    final bool hasMotion = assets.any((GalleryAsset a) => a.isMotionPhoto);
+    if (!_disposed) {
+      importProgress.value = ImportProgress(
+        phase: ImportPhase.reading,
+        done: 0,
+        total: assets.length,
+        currentFile: assets.first.name,
+        previewThumb: previewThumb,
+        hasMotion: hasMotion,
+      );
+      _notifyTransient();
+    }
+    try {
+      final List<String> paths = await platform.materializeGalleryAssets(
+        List<GalleryAsset>.unmodifiable(assets),
+      );
+      if (_disposed || _importCancelRequested) {
+        _lastImportCancelled = _importCancelRequested;
+        unawaited(_cleanupTempFiles(paths));
+        return 0;
+      }
+      if (paths.isEmpty) return 0;
+      return await _addPathsInternal(
+        paths,
+        previewThumb: previewThumb,
+        hasMotion: hasMotion,
+      );
+    } finally {
+      _importing = false;
+      _importCancelRequested = false;
+      if (!_disposed) {
+        importProgress.value = null;
+        _notifyTransient();
+      }
+    }
+  }
+
+  Future<int> addPaths(List<String> paths, {Uint8List? previewThumb}) async {
+    if (paths.isEmpty) return 0;
+    final bool ownsImportScope = !_importing;
+    if (ownsImportScope) {
+      _importing = true;
+      _importCancelRequested = false;
+      _lastImportCancelled = false;
+      if (!_disposed) _notifyTransient();
+    }
+    try {
+      return await _addPathsInternal(paths, previewThumb: previewThumb);
+    } finally {
+      if (ownsImportScope) {
+        _importing = false;
+        _importCancelRequested = false;
+        if (!_disposed) {
+          importProgress.value = null;
+          _notifyTransient();
+        }
+      }
+    }
+  }
+
+  Future<int> _addPathsInternal(
+    List<String> paths, {
+    Uint8List? previewThumb,
+    bool hasMotion = false,
+  }) async {
     final List<String> expanded = <String>[];
     for (final String path in paths) {
+      if (_importCancelRequested || _disposed) {
+        _lastImportCancelled = _importCancelRequested;
+        return 0;
+      }
       final Directory directory = Directory(path);
       if (await directory.exists()) {
         final List<File> found = <File>[];
@@ -542,11 +695,35 @@ class GearLabController extends ChangeNotifier {
         expanded.add(path);
       }
     }
+    if (expanded.isEmpty) return 0;
+
     final List<PhotoItem> added = <PhotoItem>[];
     for (int i = 0; i < expanded.length; i++) {
+      if (_importCancelRequested || _disposed) {
+        _lastImportCancelled = _importCancelRequested;
+        await _rollbackImportedBatch(added);
+        return 0;
+      }
       final String path = expanded[i];
+      final String fileName = p.basename(path);
+      if (!_disposed) {
+        importProgress.value = ImportProgress(
+          phase: ImportPhase.processing,
+          done: i,
+          total: expanded.length,
+          currentFile: fileName,
+          previewThumb: previewThumb,
+          hasMotion: hasMotion,
+          cancelling: _importCancelRequested,
+        );
+      }
       try {
         final Uint8List bytes = await File(path).readAsBytes();
+        if (_importCancelRequested || _disposed) {
+          _lastImportCancelled = _importCancelRequested;
+          await _rollbackImportedBatch(added);
+          return 0;
+        }
         final ({ui.Image image, int sourceWidth, int sourceHeight}) thumb =
             await decodeImageWithInfo(bytes, maxWidth: _thumbMaxWidth);
         final PhotoExif exif = await extractPhotoExifAsync(bytes);
@@ -555,7 +732,8 @@ class GearLabController extends ChangeNotifier {
         MotionPhotoData? motionData;
         bool motionChecked = false;
         if (platform.supportsMotionPhoto &&
-            currentStyle.mode == ComposeMode.collage) {
+            currentStyle.mode == ComposeMode.collage &&
+            !_importCancelRequested) {
           final String motionOut = await _store.allocateMotionVideoPath(path);
           motionData = await platform.extractMotionPhoto(
             sourcePath: resolvedPath,
@@ -564,7 +742,9 @@ class GearLabController extends ChangeNotifier {
           motionChecked = true;
         }
         ui.Image? initialStage;
-        if (added.isEmpty && thumb.sourceWidth > _thumbMaxWidth) {
+        if (added.isEmpty &&
+            thumb.sourceWidth > _thumbMaxWidth &&
+            !_importCancelRequested) {
           initialStage = await decodeBoundedImage(
             bytes,
             maxWidth: _stageMaxWidth,
@@ -572,7 +752,7 @@ class GearLabController extends ChangeNotifier {
         }
         final PhotoItem item = PhotoItem(
           path: resolvedPath,
-          name: p.basename(path),
+          name: fileName,
           image: initialStage ?? thumb.image,
           thumbnail: initialStage != null ? thumb.image : null,
           style: currentStyle.clone(),
@@ -587,7 +767,23 @@ class GearLabController extends ChangeNotifier {
       } catch (_) {
         // Skip unreadable images; the UI reports the count that worked.
       }
-      if (i % 2 == 1 && i + 1 < expanded.length) {
+      if (!_disposed) {
+        importProgress.value = ImportProgress(
+          phase: ImportPhase.processing,
+          done: i + 1,
+          total: expanded.length,
+          currentFile: fileName,
+          previewThumb: previewThumb,
+          hasMotion: hasMotion,
+          cancelling: _importCancelRequested,
+        );
+      }
+      if (_importCancelRequested || _disposed) {
+        _lastImportCancelled = _importCancelRequested;
+        await _rollbackImportedBatch(added);
+        return 0;
+      }
+      if (i + 1 < expanded.length) {
         await Future<void>.delayed(const Duration(milliseconds: 8));
       }
     }
@@ -609,6 +805,27 @@ class GearLabController extends ChangeNotifier {
     }
     notifyListeners();
     return added.length;
+  }
+
+  Future<void> _rollbackImportedBatch(List<PhotoItem> batch) async {
+    for (final PhotoItem item in batch) {
+      item.dispose();
+      await _store.deleteManagedFile(item);
+    }
+    batch.clear();
+  }
+
+  Future<void> _cleanupTempFiles(List<String> paths) async {
+    for (final String path in paths) {
+      try {
+        final File file = File(path);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } catch (_) {
+        // Best-effort temp cleanup.
+      }
+    }
   }
 
   /// Loads [photo]'s per-photo style without mutating the active top-level
@@ -1598,6 +1815,7 @@ class GearLabController extends ChangeNotifier {
       unawaited(platform.stopMotionPreview());
     }
     exportProgress.dispose();
+    importProgress.dispose();
     stageRevision.dispose();
     motionPreview.dispose();
     preferences.dispose();

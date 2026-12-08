@@ -22,6 +22,7 @@ import 'collage_sections.dart';
 import 'color_picker_dialog.dart';
 import 'editor_controller.dart';
 import 'export_dialog.dart';
+import 'import_progress_overlay.dart';
 import 'preferences_dialog.dart';
 import 'watermark_sections.dart';
 
@@ -142,18 +143,26 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _import() async {
-    if (controller.busy) return;
+    if (controller.busy || controller.importing) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
     try {
       int count = 0;
+      bool attempted = false;
       if (controller.platform.supportsInAppGallery) {
-        final List<String>? picked = await AndroidGalleryPicker.pick(
-          context,
-          platform: controller.platform,
-        );
+        final GalleryPickSelection? selection =
+            await AndroidGalleryPicker.pickSelection(
+              context,
+              platform: controller.platform,
+            );
         if (!mounted) return;
-        if (picked != null) {
-          count = picked.isEmpty ? 0 : await controller.addPaths(picked);
+        if (selection != null) {
+          if (!selection.isEmpty) {
+            attempted = true;
+            count = await controller.importGallerySelection(
+              selection.assets,
+              previewThumb: selection.previewThumb,
+            );
+          }
         } else {
           // Permission denied: gracefully fall back to system picker.
           count = await controller.pickImages(dialogTitle: l10n.importPhotos);
@@ -161,7 +170,17 @@ class _EditorPageState extends State<EditorPage> {
       } else {
         count = await controller.pickImages(dialogTitle: l10n.importPhotos);
       }
-      if (!mounted || count <= 0) return;
+      if (!mounted) return;
+      if (controller.lastImportCancelled) {
+        _announce(l10n.importCancelled);
+        return;
+      }
+      if (count <= 0) {
+        if (attempted) {
+          _announce(l10n.importFailed);
+        }
+        return;
+      }
       _announce(
         count == 1
             ? l10n.importedCountOne
@@ -174,7 +193,7 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _openExport(ExportScope? scope) async {
-    if (controller.busy) return;
+    if (controller.busy || controller.importing) return;
     if (controller.photos.isEmpty) {
       _announce(AppLocalizations.of(context).emptyExport);
       return;
@@ -376,63 +395,26 @@ class _EditorPageState extends State<EditorPage> {
       onKeyEvent: _handleKeyEvent,
       child: Scaffold(
         backgroundColor: p.canvas,
-        body: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final double width = constraints.maxWidth;
-            final bool compact = width < GlBreakpoint.compact;
-            final bool medium = width < GlBreakpoint.medium;
-            if (compact) {
-              return PopScope(
-                canPop: activeSheet == null,
-                onPopInvokedWithResult: (bool didPop, Object? _) {
-                  if (!didPop && activeSheet != null) {
-                    setState(() => _mobileSheet = null);
-                  }
-                },
-                child: _AndroidScheme2Shell(
-                  controller: controller,
-                  titleController: _titleController,
-                  subtitleController: _subtitleController,
-                  titleFocus: _titleFocus,
-                  subtitleFocus: _subtitleFocus,
-                  wmCustomController: _wmCustomController,
-                  wmCustomFocus: _wmCustomFocus,
-                  collageHeaderController: _collageHeaderController,
-                  collageHeaderFocus: _collageHeaderFocus,
-                  activeSheet: activeSheet,
-                  onToggleSheet: (int index) {
-                    setState(() {
-                      _mobileSheet = _mobileSheet == index ? null : index;
-                    });
-                  },
-                  onCollapseSheet: () => setState(() => _mobileSheet = null),
-                  onImport: _import,
-                  onExport: _openExport,
-                  onReset: _confirmReset,
-                  onClear: _confirmClear,
-                  onRemovePhoto: _removePhotoWithUndo,
-                  onPreferences: _showPreferences,
-                ),
-              );
-            }
-            return Column(
-              children: <Widget>[
-                ColoredBox(
-                  color: p.surface,
-                  child: SafeArea(
-                    bottom: false,
-                    child: _TopBar(
-                      controller: controller,
-                      onImport: _import,
-                      onExport: _openExport,
-                      onPreferences: _showPreferences,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: SafeArea(
-                    top: false,
-                    child: _DesktopLayout(
+        body: Stack(
+          children: <Widget>[
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final double width = constraints.maxWidth;
+                final bool compact = width < GlBreakpoint.compact;
+                final bool medium = width < GlBreakpoint.medium;
+                if (compact) {
+                  return PopScope(
+                    canPop: activeSheet == null && !controller.importing,
+                    onPopInvokedWithResult: (bool didPop, Object? _) {
+                      if (!didPop) {
+                        if (controller.importing) {
+                          controller.cancelImport();
+                        } else if (activeSheet != null) {
+                          setState(() => _mobileSheet = null);
+                        }
+                      }
+                    },
+                    child: _AndroidScheme2Shell(
                       controller: controller,
                       titleController: _titleController,
                       subtitleController: _subtitleController,
@@ -442,18 +424,70 @@ class _EditorPageState extends State<EditorPage> {
                       wmCustomFocus: _wmCustomFocus,
                       collageHeaderController: _collageHeaderController,
                       collageHeaderFocus: _collageHeaderFocus,
-                      medium: medium,
+                      activeSheet: activeSheet,
+                      onToggleSheet: (int index) {
+                        setState(() {
+                          _mobileSheet = _mobileSheet == index ? null : index;
+                        });
+                      },
+                      onCollapseSheet: () =>
+                          setState(() => _mobileSheet = null),
                       onImport: _import,
                       onExport: _openExport,
                       onReset: _confirmReset,
                       onClear: _confirmClear,
                       onRemovePhoto: _removePhotoWithUndo,
+                      onPreferences: _showPreferences,
                     ),
-                  ),
-                ),
-              ],
-            );
-          },
+                  );
+                }
+                return Column(
+                  children: <Widget>[
+                    ColoredBox(
+                      color: p.surface,
+                      child: SafeArea(
+                        bottom: false,
+                        child: _TopBar(
+                          controller: controller,
+                          onImport: _import,
+                          onExport: _openExport,
+                          onPreferences: _showPreferences,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: SafeArea(
+                        top: false,
+                        child: _DesktopLayout(
+                          controller: controller,
+                          titleController: _titleController,
+                          subtitleController: _subtitleController,
+                          titleFocus: _titleFocus,
+                          subtitleFocus: _subtitleFocus,
+                          wmCustomController: _wmCustomController,
+                          wmCustomFocus: _wmCustomFocus,
+                          collageHeaderController: _collageHeaderController,
+                          collageHeaderFocus: _collageHeaderFocus,
+                          medium: medium,
+                          onImport: _import,
+                          onExport: _openExport,
+                          onReset: _confirmReset,
+                          onClear: _confirmClear,
+                          onRemovePhoto: _removePhotoWithUndo,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            Positioned.fill(
+              child: ImportProgressOverlay(
+                progressListenable: controller.importProgress,
+                onCancel: controller.cancelImport,
+              ),
+            ),
+          ],
         ),
       ),
     );

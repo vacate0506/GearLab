@@ -492,7 +492,7 @@ class _AlphaPainter extends CustomPainter {
     const double cell = 7;
     final Paint check = Paint()..color = Colors.white;
     canvas.drawRect(rect, check);
-    check.color = const Color(0xFFBFBFBF);
+    check.color = GlPalette.light.line;
     for (double y = 0; y < size.height; y += cell) {
       for (double x = 0; x < size.width; x += cell) {
         final int ix = (x / cell).floor();

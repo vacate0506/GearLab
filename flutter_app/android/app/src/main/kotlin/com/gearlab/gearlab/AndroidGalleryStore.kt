@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -15,7 +16,7 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Direct MediaStore gallery reader for Android. Reads original image bytes
@@ -26,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap
 object AndroidGalleryStore {
   private const val THUMB_CACHE_MAX_BYTES = 16 * 1024 * 1024 // 16 MB
   private const val PREVIEW_CACHE_MAX_BYTES = 20 * 1024 * 1024 // 20 MB
+  private const val MOTION_FLAG_CACHE_MAX_ENTRIES = 16_384
   private const val MOTION_PROBE_HEADER_BYTES = 32 * 1024
   private const val MOTION_MIN_FILE_BYTES = 1_200_000L
 
@@ -37,8 +39,15 @@ object AndroidGalleryStore {
     override fun sizeOf(key: String, value: ByteArray): Int = value.size
   }
 
-  // Bounded cache of mediaKey ("id:modified:size") -> isMotionPhoto.
-  private val motionFlagCache = ConcurrentHashMap<String, Boolean>()
+  // Bounded LRU cache of mediaKey ("id:modified:size") -> isMotionPhoto.
+  // Thread-safe via android.util.LruCache; avoids O(N^2) disk re-probing across pages.
+  private val motionFlagCache = LruCache<String, Boolean>(MOTION_FLAG_CACHE_MAX_ENTRIES)
+
+  private val cancelCopyFlag = AtomicBoolean(false)
+
+  fun cancelActiveCopy() {
+    cancelCopyFlag.set(true)
+  }
 
   fun listAlbums(resolver: ContentResolver): List<Map<String, Any>> {
     val projection = arrayOf(
@@ -375,26 +384,62 @@ object AndroidGalleryStore {
     assets: List<Pair<Long, String>>,
   ): List<String> {
     if (assets.isEmpty()) return emptyList()
+    cancelCopyFlag.set(false)
+    val uriItems = assets.map { (mediaId, rawName) ->
+      ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId) to rawName
+    }
+    return copyUrisToCache(resolver, cacheDir, uriItems, cancellable = true)
+  }
+
+  fun copyUrisToCache(
+    resolver: ContentResolver,
+    cacheDir: File,
+    items: List<Pair<Uri, String>>,
+    cancellable: Boolean = false,
+  ): List<String> {
+    if (items.isEmpty()) return emptyList()
     val targetDir = File(cacheDir, "picked_media").apply { mkdirs() }
     val stamp = System.currentTimeMillis()
-    val copied = ArrayList<String>(assets.size)
-    for ((index, pair) in assets.withIndex()) {
-      val (mediaId, rawName) = pair
+    val copied = ArrayList<String>(items.size)
+    val createdDirs = ArrayList<File>(items.size)
+    for ((index, pair) in items.withIndex()) {
+      if (cancellable && cancelCopyFlag.get()) {
+        for (dir in createdDirs) {
+          try {
+            dir.deleteRecursively()
+          } catch (_: Throwable) {
+          }
+        }
+        return emptyList()
+      }
+      val (uri, rawName) = pair
       try {
-        val uri = ContentUris.withAppendedId(
-          MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-          mediaId,
-        )
         val safeName = rawName
           .ifBlank { "photo_${stamp}_$index.jpg" }
           .replace(Regex("[^A-Za-z0-9._-]"), "_")
         val itemDir = File(targetDir, "pick_${stamp}_$index").apply { mkdirs() }
+        createdDirs.add(itemDir)
         val outFile = File(itemDir, safeName)
         resolver.openInputStream(uri)?.use { input ->
           BufferedOutputStream(FileOutputStream(outFile), 65536).use { output ->
-            input.copyTo(output, 65536)
+            val buf = ByteArray(65536)
+            while (true) {
+              if (cancellable && cancelCopyFlag.get()) break
+              val read = input.read(buf)
+              if (read <= 0) break
+              output.write(buf, 0, read)
+            }
             output.flush()
           }
+        }
+        if (cancellable && cancelCopyFlag.get()) {
+          for (dir in createdDirs) {
+            try {
+              dir.deleteRecursively()
+            } catch (_: Throwable) {
+            }
+          }
+          return emptyList()
         }
         if (outFile.exists() && outFile.length() > 0L) {
           copied.add(outFile.absolutePath)
@@ -427,7 +472,7 @@ object AndroidGalleryStore {
     if (!isJpeg || size < MOTION_MIN_FILE_BYTES) return false
 
     val key = "$mediaId:$modified:$size"
-    motionFlagCache[key]?.let { return it }
+    motionFlagCache.get(key)?.let { return it }
 
     val detected = try {
       val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, mediaId)
@@ -453,10 +498,7 @@ object AndroidGalleryStore {
     } catch (_: Throwable) {
       false
     }
-    if (motionFlagCache.size > 4000) {
-      motionFlagCache.clear()
-    }
-    motionFlagCache[key] = detected
+    motionFlagCache.put(key, detected)
     return detected
   }
 }
