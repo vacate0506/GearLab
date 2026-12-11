@@ -176,6 +176,19 @@ class GearLabController extends ChangeNotifier {
   final ValueNotifier<List<String>> favoriteCameras =
       ValueNotifier<List<String>>(const <String>[]);
 
+  /// True while the stage photo eyedropper is active for sampling camera bg color.
+  final ValueNotifier<bool> eyedropperActive = ValueNotifier<bool>(false);
+
+  ui.Image? _cameraBgImage;
+  String _cameraBgLoadedPath = '';
+  int _cameraBgLoadSeq = 0;
+
+  ui.Image? get cameraBgImage =>
+      currentStyle.cameraBgImagePath.isNotEmpty &&
+          _cameraBgLoadedPath == currentStyle.cameraBgImagePath
+      ? _cameraBgImage
+      : null;
+
   Timer? _saveTimer;
   bool _restoring = false;
   bool _disposed = false;
@@ -278,6 +291,10 @@ class GearLabController extends ChangeNotifier {
       savedIndex: pending.savedIndex,
       progressive: backgroundCameras,
     );
+    if (currentStyle.cameraBgStyle == CameraBgStyle.image &&
+        currentStyle.cameraBgImagePath.isNotEmpty) {
+      unawaited(_ensureCameraBgImageLoaded(currentStyle.cameraBgImagePath));
+    }
 
     unawaited(platform.cleanupStaleCache());
   }
@@ -886,11 +903,16 @@ class GearLabController extends ChangeNotifier {
 
   void selectPhoto(int index) {
     if (index < 0 || index >= photos.length) return;
+    if (eyedropperActive.value) eyedropperActive.value = false;
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     selectedIndex = index;
     if (!syncAll) {
       _loadPhotoStylePreservingMode(photos[index]);
       _pinAndLoadCamera(currentStyle.cameraId);
+      if (currentStyle.cameraBgStyle == CameraBgStyle.image &&
+          currentStyle.cameraBgImagePath.isNotEmpty) {
+        unawaited(_ensureCameraBgImageLoaded(currentStyle.cameraBgImagePath));
+      }
     } else {
       // Keep per-photo film crop framing isolated when switching photos under syncAll.
       currentStyle.watermark.filmEdge.cropAlign =
@@ -910,6 +932,7 @@ class GearLabController extends ChangeNotifier {
   /// [restoreRemovedPhoto] is invoked.
   RemovedPhotoEntry? removePhotoUndoable(int index) {
     if (index < 0 || index >= photos.length) return null;
+    if (eyedropperActive.value) eyedropperActive.value = false;
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     final int previousSelected = selectedIndex;
     final int previousCollageStart = _collageStartIndex;
@@ -946,6 +969,10 @@ class GearLabController extends ChangeNotifier {
     if (!syncAll && selectedPhoto != null) {
       _loadPhotoStylePreservingMode(selectedPhoto!);
       _pinAndLoadCamera(currentStyle.cameraId);
+      if (currentStyle.cameraBgStyle == CameraBgStyle.image &&
+          currentStyle.cameraBgImagePath.isNotEmpty) {
+        unawaited(_ensureCameraBgImageLoaded(currentStyle.cameraBgImagePath));
+      }
     }
     if (selectedPhoto != null) {
       unawaited(_ensureStageImage(selectedPhoto!));
@@ -991,6 +1018,10 @@ class GearLabController extends ChangeNotifier {
     _collageManualSelection = entry.previousCollageManualSelection;
     if (!syncAll && selectedPhoto != null) {
       _loadPhotoStylePreservingMode(selectedPhoto!);
+      if (currentStyle.cameraBgStyle == CameraBgStyle.image &&
+          currentStyle.cameraBgImagePath.isNotEmpty) {
+        unawaited(_ensureCameraBgImageLoaded(currentStyle.cameraBgImagePath));
+      }
     }
     if (entry.photo.hasStageImage) {
       _touchStageLru(entry.photo);
@@ -1022,6 +1053,7 @@ class GearLabController extends ChangeNotifier {
     }
     _stageLru.clear();
     _stageLoading.clear();
+    if (eyedropperActive.value) eyedropperActive.value = false;
     _motionProbing.clear();
     currentStyle.collage.cellCropAlign.clear();
     for (final PhotoItem photo in photos) {
@@ -1076,16 +1108,128 @@ class GearLabController extends ChangeNotifier {
   void setShowTitle(bool v) => _mutateStyle((StyleSettings s) => s.showTitle = v);
   void setTitle(String v) => _mutateStyle((StyleSettings s) => s.title = v);
   void setSubtitle(String v) => _mutateStyle((StyleSettings s) => s.subtitle = v);
+  void setEyedropperActive(bool active) {
+    final bool next =
+        active &&
+        currentStyle.mode == ComposeMode.camera &&
+        selectedPhoto != null;
+    if (eyedropperActive.value == next) return;
+    if (next && currentStyle.cameraBgStyle != CameraBgStyle.solid) {
+      _mutateStyle((StyleSettings s) => s.cameraBgStyle = CameraBgStyle.solid);
+    }
+    eyedropperActive.value = next;
+  }
+
+  void setCameraBgStyle(CameraBgStyle v) {
+    if (v != CameraBgStyle.solid && eyedropperActive.value) {
+      eyedropperActive.value = false;
+    }
+    _mutateStyle((StyleSettings s) => s.cameraBgStyle = v);
+    if (v == CameraBgStyle.image && currentStyle.cameraBgImagePath.isNotEmpty) {
+      unawaited(_ensureCameraBgImageLoaded(currentStyle.cameraBgImagePath));
+    }
+  }
+
+  void setCameraBgBlur(double v) =>
+      _mutateStyle((StyleSettings s) => s.cameraBgBlur = v);
+
+  void setPortraitOrder(PortraitSplitOrder v) =>
+      _mutateStyle((StyleSettings s) => s.portraitOrder = v);
+
+  void setPortraitCameraOrientation(PortraitCameraOrientation v) =>
+      _mutateStyle((StyleSettings s) => s.portraitCameraOrientation = v);
+
+  Future<bool> pickCameraBgImage({String? dialogTitle}) async {
+    final List<String> paths = await platform.pickImagePaths(
+      dialogTitle: dialogTitle,
+    );
+    if (paths.isEmpty || _disposed) return false;
+    final String previousPath = currentStyle.cameraBgImagePath;
+    final String persistedPath = await _store.importBackgroundImage(paths.first);
+    if (_disposed) return false;
+    _mutateStyle((StyleSettings s) {
+      s.cameraBgImagePath = persistedPath;
+      s.cameraBgStyle = CameraBgStyle.image;
+    });
+    if (previousPath.isNotEmpty &&
+        previousPath != persistedPath &&
+        !_isBackgroundPathReferenced(previousPath)) {
+      unawaited(_store.deleteManagedBackground(previousPath));
+    }
+    await _ensureCameraBgImageLoaded(persistedPath);
+    return true;
+  }
+
+  bool _isBackgroundPathReferenced(String path) =>
+      currentStyle.cameraBgImagePath == path ||
+      photos.any((PhotoItem p) => p.style.cameraBgImagePath == path);
+
+  void clearCameraBgImage() {
+    final String previousPath = currentStyle.cameraBgImagePath;
+    _cameraBgLoadSeq++;
+    _cameraBgLoadedPath = '';
+    _cameraBgImage?.dispose();
+    _cameraBgImage = null;
+    _mutateStyle((StyleSettings s) => s.cameraBgImagePath = '');
+    if (previousPath.isNotEmpty && !_isBackgroundPathReferenced(previousPath)) {
+      unawaited(_store.deleteManagedBackground(previousPath));
+    }
+  }
+
+  Future<void> _ensureCameraBgImageLoaded(String path) async {
+    if (path.isEmpty) return;
+    if (_cameraBgLoadedPath == path && _cameraBgImage != null) return;
+    final int seq = ++_cameraBgLoadSeq;
+    try {
+      final File file = File(path);
+      if (!await file.exists()) return;
+      final ui.Image decoded = await decodeBoundedImageFile(
+        path,
+        maxWidth: _stageMaxWidth,
+      );
+      if (_disposed || seq != _cameraBgLoadSeq) {
+        decoded.dispose();
+        return;
+      }
+      final ui.Image? previous = _cameraBgImage;
+      _cameraBgImage = decoded;
+      _cameraBgLoadedPath = path;
+      previous?.dispose();
+      stageRevision.value++;
+      _notifyTransient();
+    } catch (_) {
+      // Missing or unreadable background file falls back to topColor.
+    }
+  }
+
+  /// High-frequency transient preview update for eyedropper drag: updates the
+  /// active stage color without deep-cloning every photo's style or writing
+  /// `state.json`. Commit once on release via [setTopColor].
+  void previewTopColor(Color v) {
+    if (currentStyle.topColor == v) return;
+    currentStyle.topColor = v;
+    if (!syncAll && selectedPhoto != null) {
+      selectedPhoto!.style.topColor = v;
+    }
+    stageRevision.value++;
+  }
+
   void setTopColor(Color v) => _mutateStyle((StyleSettings s) => s.topColor = v);
   void setScreenFit(ScreenFitMode v) => _mutateStyle((StyleSettings s) => s.screenFit = v);
   void setScreenGlare(bool v) => _mutateStyle((StyleSettings s) => s.screenGlare = v);
 
   void setComposeMode(ComposeMode value) {
     if (currentStyle.mode == value) return;
+    if (eyedropperActive.value) eyedropperActive.value = false;
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     currentStyle.mode = value;
     for (final PhotoItem photo in photos) {
       photo.style.mode = value;
+    }
+    if (value == ComposeMode.camera &&
+        currentStyle.cameraBgStyle == CameraBgStyle.image &&
+        currentStyle.cameraBgImagePath.isNotEmpty) {
+      unawaited(_ensureCameraBgImageLoaded(currentStyle.cameraBgImagePath));
     }
     if (value == ComposeMode.collage) {
       _prefetchCollageStageImages();
@@ -1590,6 +1734,11 @@ class GearLabController extends ChangeNotifier {
   void resetStyle() {
     final ComposeMode activeMode = currentStyle.mode;
     final WatermarkLayout activeWatermarkLayout = currentStyle.watermark.layout;
+    if (eyedropperActive.value) eyedropperActive.value = false;
+    _cameraBgLoadSeq++;
+    _cameraBgLoadedPath = '';
+    _cameraBgImage?.dispose();
+    _cameraBgImage = null;
     currentStyle = StyleSettings(mode: activeMode);
     if (activeMode == ComposeMode.watermark) {
       currentStyle.watermark.layout = activeWatermarkLayout;
@@ -1841,6 +1990,7 @@ class GearLabController extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     _saveTimer?.cancel();
     _store.writeStateSync(_stateToJson());
@@ -1849,6 +1999,9 @@ class GearLabController extends ChangeNotifier {
     }
     _stageLru.clear();
     _stageLoading.clear();
+    _cameraBgImage?.dispose();
+    _cameraBgImage = null;
+    eyedropperActive.dispose();
     _motionProbing.clear();
     for (final PhotoItem photo in photos) {
       photo.dispose();

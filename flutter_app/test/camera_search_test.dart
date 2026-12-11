@@ -64,6 +64,17 @@ void main() {
     expect(idsFor('美能达x700'), contains('minolta-x700-film'));
     expect(idsFor('contax g1'), contains('contax-g1-film'));
     expect(idsFor('康泰时g1'), contains('contax-g1-film'));
+    expect(idsFor('s5ii'), contains('lumix-s5ii'));
+    expect(idsFor('s5iix'), contains('lumix-s5iix'));
+    expect(idsFor('s1rm2'), contains('lumix-s1r2'));
+    expect(idsFor('s1rii'), contains('lumix-s1r2'));
+    expect(idsFor('rx100vii'), contains('sony-rx100m7'));
+    expect(idsFor('哈苏907x'), contains('hasselblad-907x'));
+    expect(idsFor('哈苏x2d'), contains('hasselblad-x2d-ii-100c'));
+    expect(idsFor('徕卡m11'), contains('leica-m11'));
+    expect(idsFor('奥之心om5'), contains('om-system-om5'));
+    expect(idsFor('尼康d7200'), contains('nikon-d7200'));
+    expect(idsFor('佳能r50v'), contains('canon-eos-r50-v'));
   });
 
   test('tokens may be split or reordered', () {

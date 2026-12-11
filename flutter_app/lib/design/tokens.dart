@@ -388,4 +388,5 @@ abstract final class GlBackdrops {
   static const Color finishSilverLight = Color(0xFFECE9E2);
   static const Color finishSilverDark = Color(0xFF9A978E);
   static const Color finishBlack = Color(0xFF232528);
+  static const Color finishGreen = Color(0xFF1F9D76);
 }

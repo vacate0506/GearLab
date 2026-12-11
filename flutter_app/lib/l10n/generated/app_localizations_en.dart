@@ -169,6 +169,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraFinishSilver => 'Silver';
 
   @override
+  String get cameraFinishGreen => 'Green';
+
+  @override
   String get noCameraMatch => 'No matching body';
 
   @override
@@ -217,10 +220,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backgroundLabel => 'Camera band color';
-
-  @override
-  String get backgroundNote =>
-      'Affects the top half only; the title ink adapts automatically.';
 
   @override
   String get screenFit => 'Screen fit';
@@ -1168,4 +1167,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dateBackPlacementInterFrame => 'Between frames';
+
+  @override
+  String get cameraBgSolid => 'Solid';
+
+  @override
+  String get cameraBgBlur => 'Frosted';
+
+  @override
+  String get cameraBgImage => 'Image';
+
+  @override
+  String get cameraBgBlurAmount => 'Blur amount';
+
+  @override
+  String get cameraBgPickImage => 'Choose image';
+
+  @override
+  String get cameraBgChangeImage => 'Change';
+
+  @override
+  String get cameraBgClearImage => 'Clear';
+
+  @override
+  String get cameraBgImageHint => 'Cropped to fill the camera panel';
+
+  @override
+  String get cameraEyedropper => 'Eyedropper';
+
+  @override
+  String get cameraEyedropperHint => 'Tap or drag photo to pick';
+
+  @override
+  String get cameraPortraitOrder => 'Portrait layout';
+
+  @override
+  String get cameraPortraitPhotoLeft => 'Photo left';
+
+  @override
+  String get cameraPortraitCameraLeft => 'Camera left';
+
+  @override
+  String get cameraPortraitOrientation => 'Body orientation';
+
+  @override
+  String get cameraPortraitCw90 => 'CW 90°';
+
+  @override
+  String get cameraPortraitCcw90 => 'CCW 90°';
+
+  @override
+  String get cameraPortraitHorizontal => 'Flat';
+
+  @override
+  String get splitSideBySideValue => '1:1 side-by-side';
 }

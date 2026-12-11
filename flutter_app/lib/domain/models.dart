@@ -14,7 +14,13 @@ enum ExportFormat { jpg }
 
 enum ExportScope { current, all }
 
-enum CameraFinish { black, silver }
+enum CameraFinish { black, silver, green }
+
+enum CameraBgStyle { solid, blur, image }
+
+enum PortraitSplitOrder { photoLeft, cameraLeft }
+
+enum PortraitCameraOrientation { cw90, ccw90, horizontal }
 
 enum CollageTemplate {
   grid9,
@@ -556,6 +562,11 @@ class StyleSettings {
     this.screenFit = ScreenFitMode.fill,
     this.screenGlare = false,
     this.topColor = const Color(0xFFFFFFFF),
+    this.cameraBgStyle = CameraBgStyle.solid,
+    this.cameraBgBlur = 0.70,
+    this.cameraBgImagePath = '',
+    this.portraitOrder = PortraitSplitOrder.photoLeft,
+    this.portraitCameraOrientation = PortraitCameraOrientation.cw90,
     WatermarkSettings? watermark,
     CollageSettings? collage,
   }) : watermark = watermark ?? WatermarkSettings(),
@@ -570,6 +581,11 @@ class StyleSettings {
   ScreenFitMode screenFit;
   bool screenGlare;
   Color topColor;
+  CameraBgStyle cameraBgStyle;
+  double cameraBgBlur;
+  String cameraBgImagePath;
+  PortraitSplitOrder portraitOrder;
+  PortraitCameraOrientation portraitCameraOrientation;
   WatermarkSettings watermark;
   CollageSettings collage;
 
@@ -585,12 +601,20 @@ class StyleSettings {
     screenFit = other.screenFit;
     screenGlare = other.screenGlare;
     topColor = other.topColor;
+    cameraBgStyle = other.cameraBgStyle;
+    cameraBgBlur = other.cameraBgBlur;
+    cameraBgImagePath = other.cameraBgImagePath;
+    portraitOrder = other.portraitOrder;
+    portraitCameraOrientation = other.portraitCameraOrientation;
     watermark.copyFrom(other.watermark);
     collage.copyFrom(other.collage);
   }
 
   void clamp() {
     cameraScale = cameraScale.clamp(0.34, 0.72);
+    cameraBgBlur = cameraBgBlur.isFinite
+        ? cameraBgBlur.clamp(0.15, 1.00).toDouble()
+        : 0.70;
     if (title.length > 80) title = title.substring(0, 80);
     if (subtitle.length > 120) subtitle = subtitle.substring(0, 120);
     watermark.clamp();

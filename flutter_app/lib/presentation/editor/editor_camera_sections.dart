@@ -336,6 +336,7 @@ class _CameraStripState extends State<_CameraStrip> {
                     final String? finishLabel = switch (template.finish) {
                       CameraFinish.black => l10n.cameraFinishBlack,
                       CameraFinish.silver => l10n.cameraFinishSilver,
+                      CameraFinish.green => l10n.cameraFinishGreen,
                       null => null,
                     };
                     return GlCameraCard(
@@ -351,6 +352,9 @@ class _CameraStripState extends State<_CameraStrip> {
                           : GlCameraFinishBadge(
                               label: finishLabel,
                               silver: template.finish == CameraFinish.silver,
+                              swatchColor: template.finish == CameraFinish.green
+                                  ? GlBackdrops.finishGreen
+                                  : null,
                               compact: true,
                             ),
                       onTap: () => _select(template.id),
@@ -551,6 +555,8 @@ class _LayoutSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final StyleSettings style = controller.currentStyle;
+    final PhotoItem? photo = controller.selectedPhoto;
+    final bool isPortrait = photo != null && photo.aspect < 0.99;
     return GlSection(
       title: l10n.sectionLayout,
       padding: padding,
@@ -559,7 +565,52 @@ class _LayoutSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           GlInfoRow(label: l10n.photoRatio, value: l10n.photoRatioValue),
-          GlInfoRow(label: l10n.split, value: l10n.splitValue),
+          GlInfoRow(
+            label: l10n.split,
+            value: isPortrait ? l10n.splitSideBySideValue : l10n.splitValue,
+          ),
+          if (isPortrait) ...<Widget>[
+            const SizedBox(height: GlSpace.md),
+            GlField(
+              label: l10n.cameraPortraitOrder,
+              child: GlSegmentedControl<PortraitSplitOrder>(
+                value: style.portraitOrder,
+                onChanged: controller.setPortraitOrder,
+                options: <GlSegmentedOption<PortraitSplitOrder>>[
+                  GlSegmentedOption<PortraitSplitOrder>(
+                    value: PortraitSplitOrder.photoLeft,
+                    label: l10n.cameraPortraitPhotoLeft,
+                  ),
+                  GlSegmentedOption<PortraitSplitOrder>(
+                    value: PortraitSplitOrder.cameraLeft,
+                    label: l10n.cameraPortraitCameraLeft,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: GlSpace.md),
+            GlField(
+              label: l10n.cameraPortraitOrientation,
+              child: GlSegmentedControl<PortraitCameraOrientation>(
+                value: style.portraitCameraOrientation,
+                onChanged: controller.setPortraitCameraOrientation,
+                options: <GlSegmentedOption<PortraitCameraOrientation>>[
+                  GlSegmentedOption<PortraitCameraOrientation>(
+                    value: PortraitCameraOrientation.cw90,
+                    label: l10n.cameraPortraitCw90,
+                  ),
+                  GlSegmentedOption<PortraitCameraOrientation>(
+                    value: PortraitCameraOrientation.ccw90,
+                    label: l10n.cameraPortraitCcw90,
+                  ),
+                  GlSegmentedOption<PortraitCameraOrientation>(
+                    value: PortraitCameraOrientation.horizontal,
+                    label: l10n.cameraPortraitHorizontal,
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: GlSpace.sm),
           GlSliderRow(
             label: l10n.cameraSize,
@@ -592,43 +643,164 @@ class _BackgroundSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
-    final Color color = controller.currentStyle.topColor;
+    final StyleSettings style = controller.currentStyle;
+    final CameraBgStyle bgStyle = style.cameraBgStyle;
+    final Color color = style.topColor;
+    final bool hasPhoto = controller.selectedPhoto != null;
+    final bool hasBgImage = style.cameraBgImagePath.isNotEmpty;
+
     return GlSection(
       title: l10n.sectionBackground,
       padding: padding,
       showHeader: showHeader,
-      trailing: GlColorHexBadge(
-        color: color,
-        semanticLabel: l10n.backgroundLabel,
-        onTap: () => _pickColor(context),
-      ),
+      trailing: bgStyle == CameraBgStyle.solid
+          ? GlColorHexBadge(
+              color: color,
+              semanticLabel: l10n.backgroundLabel,
+              onTap: () => _pickColor(context),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          GlColorSwatches(
-            colors: GlBackdrops.all,
-            value: color,
-            size: 24,
-            onChanged: controller.setTopColor,
+          GlSegmentedControl<CameraBgStyle>(
+            value: bgStyle,
+            onChanged: controller.setCameraBgStyle,
+            options: <GlSegmentedOption<CameraBgStyle>>[
+              GlSegmentedOption<CameraBgStyle>(
+                value: CameraBgStyle.solid,
+                label: l10n.cameraBgSolid,
+              ),
+              GlSegmentedOption<CameraBgStyle>(
+                value: CameraBgStyle.blur,
+                label: l10n.cameraBgBlur,
+              ),
+              GlSegmentedOption<CameraBgStyle>(
+                value: CameraBgStyle.image,
+                label: l10n.cameraBgImage,
+              ),
+            ],
           ),
           const SizedBox(height: GlSpace.md),
-          Row(
-            children: <Widget>[
-              GlIconButton(
-                icon: Icons.colorize_outlined,
+          if (bgStyle == CameraBgStyle.solid) ...<Widget>[
+            GlColorSwatches(
+              colors: GlBackdrops.all,
+              value: color,
+              size: 24,
+              onChanged: controller.setTopColor,
+              trailing: GlIconButton(
+                icon: Icons.palette_outlined,
                 tooltip: l10n.backgroundLabel,
                 size: 16,
                 onPressed: () => _pickColor(context),
               ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  l10n.backgroundNote,
-                  style: GlType.caption.copyWith(color: p.ink3),
+            ),
+            const SizedBox(height: GlSpace.md),
+            ValueListenableBuilder<bool>(
+              valueListenable: controller.eyedropperActive,
+              builder: (BuildContext context, bool picking, Widget? _) {
+                return Row(
+                  children: <Widget>[
+                    GlChoicePill(
+                      icon: Icons.colorize,
+                      label: l10n.cameraEyedropper,
+                      selected: picking,
+                      toggled: true,
+                      onTap: hasPhoto
+                          ? () => controller.setEyedropperActive(!picking)
+                          : null,
+                    ),
+                    const SizedBox(width: GlSpace.sm),
+                    Expanded(
+                      child: Text(
+                        picking ? l10n.cameraEyedropperHint : '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GlType.caption.copyWith(color: p.accentText),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ] else if (bgStyle == CameraBgStyle.blur) ...<Widget>[
+            GlSliderRow(
+              label: l10n.cameraBgBlurAmount,
+              value: style.cameraBgBlur,
+              min: 0.15,
+              max: 1.00,
+              divisions: 17,
+              valueLabel: '${(style.cameraBgBlur * 100).round()}%',
+              onChanged: controller.setCameraBgBlur,
+            ),
+          ] else ...<Widget>[
+            if (!hasBgImage)
+              GlButton(
+                label: l10n.cameraBgPickImage,
+                icon: Icons.add_photo_alternate_outlined,
+                onPressed: () => controller.pickCameraBgImage(
+                  dialogTitle: l10n.cameraBgPickImage,
+                ),
+              )
+            else ...<Widget>[
+              Material(
+                color: p.raised,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(GlRadius.sm),
+                  side: BorderSide(color: p.line),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(GlSpace.sm),
+                  child: Row(
+                    children: <Widget>[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(GlRadius.xs),
+                        child: SizedBox(
+                          width: GlSpace.xl + GlSpace.lg,
+                          height: GlSpace.xl + GlSpace.xs,
+                          child: controller.cameraBgImage != null
+                              ? RawImage(
+                                  image: controller.cameraBgImage,
+                                  fit: BoxFit.cover,
+                                )
+                              : ColoredBox(color: p.sunken),
+                        ),
+                      ),
+                      const SizedBox(width: GlSpace.sm),
+                      Expanded(
+                        child: Text(
+                          path_util.basename(style.cameraBgImagePath),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.caption.copyWith(color: p.ink),
+                        ),
+                      ),
+                      const SizedBox(width: GlSpace.xs),
+                      GlCompactPill(
+                        label: l10n.cameraBgChangeImage,
+                        onTap: () => controller.pickCameraBgImage(
+                          dialogTitle: l10n.cameraBgPickImage,
+                        ),
+                      ),
+                      const SizedBox(width: GlSpace.xs),
+                      GlIconButton(
+                        icon: Icons.close,
+                        tooltip: l10n.cameraBgClearImage,
+                        size: 16,
+                        onPressed: controller.clearCameraBgImage,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
-          ),
+            const SizedBox(height: GlSpace.xs),
+            Text(
+              l10n.cameraBgImageHint,
+              style: GlType.caption.copyWith(color: p.ink3),
+            ),
+          ],
         ],
       ),
     );

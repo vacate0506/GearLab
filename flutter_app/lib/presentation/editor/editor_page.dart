@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as path_util;
 
 import '../../app/app_preferences.dart';
 import '../../design/components.dart';
@@ -79,11 +80,13 @@ class _EditorPageState extends State<EditorPage> {
       text: controller.currentStyle.collage.headerTitle,
     );
     controller.addListener(_onControllerChanged);
+    controller.eyedropperActive.addListener(_onEyedropperChanged);
   }
 
   @override
   void dispose() {
     controller.removeListener(_onControllerChanged);
+    controller.eyedropperActive.removeListener(_onEyedropperChanged);
     _titleController.dispose();
     _subtitleController.dispose();
     _wmCustomController.dispose();
@@ -101,6 +104,13 @@ class _EditorPageState extends State<EditorPage> {
       ComposeMode.watermark => 2,
       ComposeMode.collage => 2,
     };
+  }
+
+  void _onEyedropperChanged() {
+    if (!mounted) return;
+    if (controller.eyedropperActive.value && _mobileSheet != null) {
+      setState(() => _mobileSheet = null);
+    }
   }
 
   void _onControllerChanged() {
@@ -364,6 +374,12 @@ class _EditorPageState extends State<EditorPage> {
       return KeyEventResult.ignored;
     }
 
+    if (key == LogicalKeyboardKey.escape &&
+        controller.eyedropperActive.value) {
+      controller.setEyedropperActive(false);
+      return KeyEventResult.handled;
+    }
+
     // Never intercept Backspace, Delete, or Arrow keys while any TextField is
     // focused; returning ignored lets EditableText handle them normally.
     if (_isEditingText) return KeyEventResult.ignored;
@@ -409,16 +425,27 @@ class _EditorPageState extends State<EditorPage> {
                 final bool compact = width < GlBreakpoint.compact;
                 final bool medium = width < GlBreakpoint.medium;
                 if (compact) {
-                  return PopScope(
-                    canPop: activeSheet == null && !controller.importing,
-                    onPopInvokedWithResult: (bool didPop, Object? _) {
-                      if (!didPop) {
-                        if (controller.importing) {
-                          controller.cancelImport();
-                        } else if (activeSheet != null) {
-                          setState(() => _mobileSheet = null);
-                        }
-                      }
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: controller.eyedropperActive,
+                    builder: (BuildContext context, bool picking, Widget? child) {
+                      return PopScope(
+                        canPop:
+                            activeSheet == null &&
+                            !controller.importing &&
+                            !picking,
+                        onPopInvokedWithResult: (bool didPop, Object? _) {
+                          if (!didPop) {
+                            if (controller.importing) {
+                              controller.cancelImport();
+                            } else if (picking) {
+                              controller.setEyedropperActive(false);
+                            } else if (activeSheet != null) {
+                              setState(() => _mobileSheet = null);
+                            }
+                          }
+                        },
+                        child: child!,
+                      );
                     },
                     child: _AndroidScheme2Shell(
                       controller: controller,

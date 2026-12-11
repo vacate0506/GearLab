@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/design/components.dart';
 import 'package:gearlab/design/theme.dart';
+import 'package:gearlab/design/tokens.dart';
 import 'package:gearlab/domain/catalog.dart';
 import 'package:gearlab/domain/models.dart';
 import 'package:gearlab/l10n/generated/app_localizations.dart';
@@ -87,6 +88,11 @@ void main() {
                           label: '银',
                           silver: true,
                         ),
+                        CameraFinish.green => const GlCameraFinishBadge(
+                          label: '绿',
+                          silver: false,
+                          swatchColor: GlBackdrops.finishGreen,
+                        ),
                         null => null,
                       },
                       onTap: () {},
@@ -107,7 +113,7 @@ void main() {
     ]) {
       _expectCenteredCardModel(tester, model, minCardWidth: 130);
     }
-    expect(find.byType(GlCameraFinishBadge), findsNWidgets(4));
+    expect(find.byType(GlCameraFinishBadge), findsNWidgets(7));
   });
 
   testWidgets('CameraPanel uses 4-col Windows / 2-col Android brand sections', (
@@ -160,6 +166,12 @@ void main() {
         'EOS R6 Mark III',
         'EOS R8 Mark II',
       ]) {
+        await tester.scrollUntilVisible(
+          find.text(model),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
         _expectCenteredCardModel(tester, model, minCardWidth: vp.minCardWidth);
       }
 
@@ -169,10 +181,10 @@ void main() {
       expect(find.text('黑'), findsOneWidget);
       expect(find.text('银'), findsOneWidget);
 
-      // Filter to LUMIX to verify S5, S5II, S1R2, S1M2 are all shown cleanly.
+      // Filter to LUMIX to verify S5, S5M2, S1RM2, S1M2 are all shown cleanly.
       await tester.tap(find.text('LUMIX').first);
       await tester.pumpAndSettle();
-      for (final String model in const <String>['S5', 'S5II', 'S1R2', 'S1M2']) {
+      for (final String model in const <String>['S5', 'S5M2', 'S1RM2', 'S1M2']) {
         expect(find.text(model), findsOneWidget);
       }
       if (vp.touch) {

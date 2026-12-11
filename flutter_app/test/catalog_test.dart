@@ -10,8 +10,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('catalog contains digital back-view and film front-view templates', () {
     final ids = CameraCatalog.all.map((template) => template.id).toSet();
-    expect(CameraCatalog.all.length, 66);
+    expect(CameraCatalog.all.length, 95);
     expect(ids.length, CameraCatalog.all.length);
+    expect(ids, contains('nikon-d7200'));
+    expect(ids, contains('fujifilm-x-t5-s'));
+    expect(ids, contains('lumix-s9-g'));
+    expect(ids, contains('lumix-s5iix'));
+    expect(ids, contains('canon-eos-r50-v'));
+    expect(ids, contains('hasselblad-x2d-ii-100c'));
+    expect(ids, contains('leica-m11'));
+    expect(ids, contains('om-system-om5'));
     expect(ids, isNot(contains('nikon-fe')));
     expect(ids, contains('ricoh-gr4'));
     expect(ids, contains('ricoh-gr3x'));
@@ -143,6 +151,20 @@ void main() {
       'olympus-mju-ii-film',
       'hasselblad-500cm-film',
       'minolta-x700-film',
+      'fujifilm-x-t5-s',
+      'lumix-s9-g',
+      'lumix-s5iix',
+      'canon-eos-1dx-mark-iii',
+      'canon-eos-r50-v',
+      'nikon-d7200',
+      'nikon-d750',
+      'nikon-d810',
+      'sony-zv-e10',
+      'sony-rx100m7',
+      'hasselblad-907x',
+      'hasselblad-x2d-ii-100c',
+      'leica-m11',
+      'om-system-om5',
     ]) {
       final CameraTemplate tpl = CameraCatalog.find(id);
       final Uint8List bytes = await File(tpl.asset).readAsBytes();

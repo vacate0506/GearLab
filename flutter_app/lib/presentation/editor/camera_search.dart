@@ -58,11 +58,13 @@ String _normalize(String value) => value
     .replaceAll(RegExp(r'[\s\-_·/.,+*:\[\]]'), '');
 
 String _romanToDigits(String value) => value
+    .replaceAll(RegExp(r'vii(?=$|\s|[^a-z])'), '7')
     .replaceAll(RegExp(r'iii(?=$|\s|[^a-z]|x(?=$|\s))'), '3')
-    .replaceAll(RegExp(r'ii(?=$|\s|[^a-z])'), '2')
+    .replaceAll(RegExp(r'ii(?=$|\s|[^a-z]|x(?=$|\s))'), '2')
     .replaceAll(RegExp(r'iv(?=$|\s|[^a-z])'), '4')
     .replaceAll(RegExp(r'vi(?=$|\s|[^a-z])'), '6')
-    .replaceAll(RegExp(r'(?:^|(?<=\s))v(?=$|\s)'), '5');
+    .replaceAll(RegExp(r'(?:^|(?<=\s))v(?=$|\s)'), '5')
+    .replaceAllMapped(RegExp(r'm(\d)'), (Match m) => m.group(1)!);
 
 bool _matches(
   CameraTemplate template,
@@ -74,9 +76,15 @@ bool _matches(
   final String haystack = _normalize(raw);
   final String digitHaystack = _normalize(_romanToDigits(raw.toLowerCase()));
   for (final String token in tokens) {
-    if (haystack.contains(token) || digitHaystack.contains(token)) continue;
+    final String digitToken = _normalize(_romanToDigits(token));
+    if (haystack.contains(token) ||
+        digitHaystack.contains(token) ||
+        digitHaystack.contains(digitToken)) {
+      continue;
+    }
     if (_isSubsequence(haystack, token) ||
-        _isSubsequence(digitHaystack, token)) {
+        _isSubsequence(digitHaystack, token) ||
+        _isSubsequence(digitHaystack, digitToken)) {
       continue;
     }
     return false;

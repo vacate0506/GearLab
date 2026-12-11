@@ -214,6 +214,7 @@ class _CameraPanelState extends State<CameraPanel> {
       finishLabel: switch (template.finish) {
         CameraFinish.black => l10n.cameraFinishBlack,
         CameraFinish.silver => l10n.cameraFinishSilver,
+        CameraFinish.green => l10n.cameraFinishGreen,
         null => null,
       },
       onTap: () {
@@ -842,6 +843,9 @@ class _PanelCardState extends State<_PanelCard> {
             : GlCameraFinishBadge(
                 label: widget.finishLabel!,
                 silver: widget.template.finish == CameraFinish.silver,
+                swatchColor: widget.template.finish == CameraFinish.green
+                    ? GlBackdrops.finishGreen
+                    : null,
               ),
         trailingOverlay: AnimatedOpacity(
           opacity: showStar

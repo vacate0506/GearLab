@@ -167,6 +167,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraFinishSilver => '银';
 
   @override
+  String get cameraFinishGreen => '绿';
+
+  @override
   String get noCameraMatch => '没有匹配的机身';
 
   @override
@@ -209,13 +212,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraSize => '相机大小';
 
   @override
-  String get layoutNote => '照片完整不裁切，隐藏标题也保持上下 1:1。';
+  String get layoutNote => '照片完整不裁切，隐藏标题也保持 1:1 平分。';
 
   @override
   String get backgroundLabel => '相机背景';
-
-  @override
-  String get backgroundNote => '只影响上半幅，标题会自动选择深色或浅色。';
 
   @override
   String get screenFit => '屏幕显示';
@@ -1147,4 +1147,58 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get dateBackPlacementInterFrame => '片间';
+
+  @override
+  String get cameraBgSolid => '纯色';
+
+  @override
+  String get cameraBgBlur => '毛玻璃';
+
+  @override
+  String get cameraBgImage => '图片';
+
+  @override
+  String get cameraBgBlurAmount => '模糊强度';
+
+  @override
+  String get cameraBgPickImage => '选择背景图';
+
+  @override
+  String get cameraBgChangeImage => '更换';
+
+  @override
+  String get cameraBgClearImage => '清除';
+
+  @override
+  String get cameraBgImageHint => '自动按画幅裁剪填充相机背景区';
+
+  @override
+  String get cameraEyedropper => '吸管取色';
+
+  @override
+  String get cameraEyedropperHint => '点击或拖动照片吸取背景色';
+
+  @override
+  String get cameraPortraitOrder => '竖版排布';
+
+  @override
+  String get cameraPortraitPhotoLeft => '左图右机';
+
+  @override
+  String get cameraPortraitCameraLeft => '左机右图';
+
+  @override
+  String get cameraPortraitOrientation => '机身方向';
+
+  @override
+  String get cameraPortraitCw90 => '顺时针 90°';
+
+  @override
+  String get cameraPortraitCcw90 => '逆时针 90°';
+
+  @override
+  String get cameraPortraitHorizontal => '横向';
+
+  @override
+  String get splitSideBySideValue => '左右 1:1';
 }

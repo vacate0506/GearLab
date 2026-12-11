@@ -21,6 +21,7 @@ class WorkspaceStore {
   File? _stateFile;
   Directory? _libraryDir;
   Directory? _motionDir;
+  Directory? _backgroundsDir;
   bool _writingState = false;
   bool _stateDirty = false;
   Map<String, dynamic> Function()? _pendingStateProvider;
@@ -37,6 +38,7 @@ class WorkspaceStore {
     _stateFile = File(p.join(support.path, 'state.json'));
     _libraryDir = Directory(p.join(support.path, 'photos'));
     _motionDir = Directory(p.join(support.path, 'motion'));
+    _backgroundsDir = Directory(p.join(support.path, 'backgrounds'));
     debugPrint('GEARLAB state file: ${_stateFile!.path}');
     if (!await _stateFile!.exists()) return null;
     final dynamic decoded = jsonDecode(await _stateFile!.readAsString());
@@ -117,6 +119,12 @@ class WorkspaceStore {
   Future<Directory> _motionDirectory() =>
       _ensureSubDir('motion', _motionDir, (Directory d) => _motionDir = d);
 
+  Future<Directory> _backgroundsDirectory() => _ensureSubDir(
+    'backgrounds',
+    _backgroundsDir,
+    (Directory d) => _backgroundsDir = d,
+  );
+
   static int _pathSeq = 0;
 
   String _timestampedPath(Directory dir, String source, String ext) {
@@ -163,6 +171,33 @@ class WorkspaceStore {
 
   Future<String> allocateMotionVideoPath(String source) async =>
       _timestampedPath(await _motionDirectory(), source, '.mp4');
+
+  /// Copies a user-picked camera background image into persistent managed
+  /// app storage so temporary platform picker caches (e.g. Android 24h cache)
+  /// cannot evict it.
+  Future<String> importBackgroundImage(String source) async {
+    try {
+      final Directory dir = await _backgroundsDirectory();
+      final String normalizedSrc = p.normalize(source);
+      if (p.isWithin(dir.path, normalizedSrc)) return source;
+      final String ext = p.extension(source).isEmpty ? '.jpg' : p.extension(source);
+      final String destPath = _timestampedPath(dir, source, ext);
+      await File(source).copy(destPath);
+      return destPath;
+    } catch (_) {
+      return source;
+    }
+  }
+
+  Future<void> deleteManagedBackground(String path) async {
+    if (path.isEmpty) return;
+    try {
+      final Directory dir = await _backgroundsDirectory();
+      if (!p.isWithin(dir.path, p.normalize(path))) return;
+      final File file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
 
   Future<void> deleteManagedFile(PhotoItem photo) async {
     if (photo.managed) {
@@ -268,6 +303,12 @@ class WorkspaceStore {
       'screenFit': style.screenFit == ScreenFitMode.fit ? 'fit' : 'fill',
       'screenGlare': style.screenGlare,
       'topColor': style.topColor.toARGB32(),
+      'cameraBgStyle': style.cameraBgStyle.name,
+      'cameraBgBlur': style.cameraBgBlur,
+      if (style.cameraBgImagePath.isNotEmpty)
+        'cameraBgImagePath': style.cameraBgImagePath,
+      'portraitOrder': style.portraitOrder.name,
+      'portraitCameraOrientation': style.portraitCameraOrientation.name,
       'watermark': <String, dynamic>{
         'layout': wm.layout.name,
         'font': wm.font.name,
@@ -387,7 +428,27 @@ class WorkspaceStore {
       ..subtitle = _strOf(raw['subtitle'], style.subtitle)
       ..screenFit = raw['screenFit'] == 'fit' ? ScreenFitMode.fit : ScreenFitMode.fill
       ..screenGlare = _boolOf(raw['screenGlare'], style.screenGlare)
-      ..topColor = _colorOf(raw['topColor'], style.topColor);
+      ..topColor = _colorOf(raw['topColor'], style.topColor)
+      ..cameraBgStyle = _enumOf(
+        raw['cameraBgStyle'],
+        CameraBgStyle.values,
+        style.cameraBgStyle,
+      )
+      ..cameraBgBlur = _doubleOf(raw['cameraBgBlur'], style.cameraBgBlur)
+      ..cameraBgImagePath = _strOf(
+        raw['cameraBgImagePath'],
+        style.cameraBgImagePath,
+      )
+      ..portraitOrder = _enumOf(
+        raw['portraitOrder'],
+        PortraitSplitOrder.values,
+        style.portraitOrder,
+      )
+      ..portraitCameraOrientation = _enumOf(
+        raw['portraitCameraOrientation'],
+        PortraitCameraOrientation.values,
+        style.portraitCameraOrientation,
+      );
 
     final dynamic rawWm = raw['watermark'];
     if (rawWm is Map) {

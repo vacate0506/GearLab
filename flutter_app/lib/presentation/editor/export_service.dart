@@ -441,23 +441,51 @@ class ExportService {
         modelPart = lines.isNotEmpty ? lines.first : 'Watermark';
       } else {
         final double safeAspect = sourceAspect.clamp(0.35, 3.0);
-        final double maxWidthForHeight = maxEdge * safeAspect / 2.0;
-        final double targetWidth = math.min(
+        final PosterPlan probe = PosterPlan.forWidth(
           requestedWidth.toDouble(),
-          math.min(maxEdge, maxWidthForHeight),
+          safeAspect,
+          portraitOrder: job.style.portraitOrder,
         );
-        final PosterPlan plan = PosterPlan.forWidth(targetWidth, sourceAspect);
+        final double longest = math.max(probe.width, probe.height);
+        final double targetWidth = longest > maxEdge
+            ? (requestedWidth * (maxEdge / longest)).roundToDouble()
+            : requestedWidth.toDouble();
+        final PosterPlan plan = PosterPlan.forWidth(
+          targetWidth,
+          safeAspect,
+          portraitOrder: job.style.portraitOrder,
+        );
         CameraCatalog.pin(cameraTemplate.id);
         final ui.Image? cameraImage =
             CameraCatalog.images[cameraTemplate.id] ??
             await CameraCatalog.loadOne(cameraTemplate.id);
-        rendered = await renderPoster(
-          plan: plan,
-          style: job.style,
-          template: cameraTemplate,
-          camera: cameraImage,
-          photo: source.image,
-        ).timeout(_renderTimeout);
+        ui.Image? bgImage;
+        if (job.style.cameraBgStyle == CameraBgStyle.image &&
+            job.style.cameraBgImagePath.isNotEmpty) {
+          try {
+            final File bgFile = File(job.style.cameraBgImagePath);
+            if (await bgFile.exists()) {
+              bgImage = await decodeBoundedImageFile(
+                bgFile.path,
+                maxWidth: math.min(requestedWidth, maxEdge.round()),
+              );
+            }
+          } catch (_) {
+            // Fall back cleanly to topColor if background file is missing.
+          }
+        }
+        try {
+          rendered = await renderPoster(
+            plan: plan,
+            style: job.style,
+            template: cameraTemplate,
+            camera: cameraImage,
+            photo: source.image,
+            bgImage: bgImage,
+          ).timeout(_renderTimeout);
+        } finally {
+          bgImage?.dispose();
+        }
         modelPart = cameraTemplate.model;
       }
     } finally {

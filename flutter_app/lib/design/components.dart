@@ -457,7 +457,7 @@ class _GlTapSurface extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Color color;
   final Color borderColor;
   final double borderWidth;
@@ -472,6 +472,7 @@ class _GlTapSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final BorderRadius radius = BorderRadius.circular(GlRadius.sm);
+    final bool enabled = onTap != null;
     Widget surface = Material(
       color: color,
       shape: RoundedRectangleBorder(
@@ -480,7 +481,9 @@ class _GlTapSurface extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
+        mouseCursor: enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
         onTap: onTap,
         borderRadius: radius,
         child: ConstrainedBox(
@@ -489,6 +492,9 @@ class _GlTapSurface extends StatelessWidget {
         ),
       ),
     );
+    if (!enabled) {
+      surface = Opacity(opacity: 0.45, child: surface);
+    }
     if (shadow != null) {
       surface = DecoratedBox(
         decoration: BoxDecoration(borderRadius: radius, boxShadow: shadow),
@@ -497,6 +503,7 @@ class _GlTapSurface extends StatelessWidget {
     }
     return Semantics(
       button: true,
+      enabled: enabled,
       selected: selected,
       toggled: toggled,
       onTap: onTap,
@@ -533,8 +540,9 @@ class GlSegmentedControl<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     final bool touch = context.density.touch;
-    final double minInnerHeight = touch ? 44 : 28;
-    final double minOuterHeight = touch ? 48 : 32;
+    final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final double minInnerHeight = touch ? context.density.tapTarget : 28;
+    final double minOuterHeight = touch ? context.density.tapTarget + 4 : 32;
     final Widget row = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       children: options.map((GlSegmentedOption<T> option) {
@@ -547,8 +555,8 @@ class GlSegmentedControl<T> extends StatelessWidget {
           borderColor: selected ? p.line : Colors.transparent,
           minWidth: expand ? double.infinity : 0,
           minHeight: minInnerHeight,
-          padding: const EdgeInsets.symmetric(
-            horizontal: GlSpace.sm,
+          padding: EdgeInsets.symmetric(
+            horizontal: options.length >= 3 ? GlSpace.xs : GlSpace.sm,
             vertical: 4,
           ),
           child: Row(
@@ -566,7 +574,8 @@ class GlSegmentedControl<T> extends StatelessWidget {
               Flexible(
                 child: Text(
                   option.label,
-                  maxLines: 1,
+                  maxLines: textScale > 1.2 ? 2 : 1,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: GlType.label.copyWith(
                     color: selected ? p.ink : p.ink3,
@@ -877,11 +886,13 @@ class GlCameraFinishBadge extends StatelessWidget {
     super.key,
     required this.label,
     required this.silver,
+    this.swatchColor,
     this.compact = false,
   });
 
   final String label;
   final bool silver;
+  final Color? swatchColor;
   final bool compact;
 
   @override
@@ -889,7 +900,7 @@ class GlCameraFinishBadge extends StatelessWidget {
     final GlPalette p = context.gl;
     final BoxDecoration dotDecoration = BoxDecoration(
       shape: BoxShape.circle,
-      gradient: silver
+      gradient: silver && swatchColor == null
           ? const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -899,9 +910,9 @@ class GlCameraFinishBadge extends StatelessWidget {
               ],
             )
           : null,
-      color: silver ? null : GlBackdrops.finishBlack,
+      color: swatchColor ?? (silver ? null : GlBackdrops.finishBlack),
       border: Border.all(
-        color: p.isLight ? p.shadow : p.lineStrong,
+        color: p.lineStrong,
         width: 0.8,
       ),
     );
@@ -1795,7 +1806,7 @@ class GlChoicePill extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final IconData? icon;
   final String? fontFamily;
   final bool expand;
@@ -1982,7 +1993,10 @@ class GlCompactPill extends StatelessWidget {
               onTap: onTap,
               customBorder: const StadiumBorder(),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: d.tapTarget),
+                constraints: BoxConstraints(
+                  minWidth: d.tapTarget,
+                  minHeight: d.tapTarget,
+                ),
                 child: Center(
                   widthFactor: 1.0,
                   child: DecoratedBox(

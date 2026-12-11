@@ -404,6 +404,12 @@ abstract class AppLocalizations {
   /// **'银'**
   String get cameraFinishSilver;
 
+  /// No description provided for @cameraFinishGreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'绿'**
+  String get cameraFinishGreen;
+
   /// No description provided for @noCameraMatch.
   ///
   /// In zh, this message translates to:
@@ -491,7 +497,7 @@ abstract class AppLocalizations {
   /// No description provided for @layoutNote.
   ///
   /// In zh, this message translates to:
-  /// **'照片完整不裁切，隐藏标题也保持上下 1:1。'**
+  /// **'照片完整不裁切，隐藏标题也保持 1:1 平分。'**
   String get layoutNote;
 
   /// No description provided for @backgroundLabel.
@@ -499,12 +505,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'相机背景'**
   String get backgroundLabel;
-
-  /// No description provided for @backgroundNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'只影响上半幅，标题会自动选择深色或浅色。'**
-  String get backgroundNote;
 
   /// No description provided for @screenFit.
   ///
@@ -2263,6 +2263,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'片间'**
   String get dateBackPlacementInterFrame;
+
+  /// No description provided for @cameraBgSolid.
+  ///
+  /// In zh, this message translates to:
+  /// **'纯色'**
+  String get cameraBgSolid;
+
+  /// No description provided for @cameraBgBlur.
+  ///
+  /// In zh, this message translates to:
+  /// **'毛玻璃'**
+  String get cameraBgBlur;
+
+  /// No description provided for @cameraBgImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片'**
+  String get cameraBgImage;
+
+  /// No description provided for @cameraBgBlurAmount.
+  ///
+  /// In zh, this message translates to:
+  /// **'模糊强度'**
+  String get cameraBgBlurAmount;
+
+  /// No description provided for @cameraBgPickImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择背景图'**
+  String get cameraBgPickImage;
+
+  /// No description provided for @cameraBgChangeImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'更换'**
+  String get cameraBgChangeImage;
+
+  /// No description provided for @cameraBgClearImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除'**
+  String get cameraBgClearImage;
+
+  /// No description provided for @cameraBgImageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动按画幅裁剪填充相机背景区'**
+  String get cameraBgImageHint;
+
+  /// No description provided for @cameraEyedropper.
+  ///
+  /// In zh, this message translates to:
+  /// **'吸管取色'**
+  String get cameraEyedropper;
+
+  /// No description provided for @cameraEyedropperHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击或拖动照片吸取背景色'**
+  String get cameraEyedropperHint;
+
+  /// No description provided for @cameraPortraitOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'竖版排布'**
+  String get cameraPortraitOrder;
+
+  /// No description provided for @cameraPortraitPhotoLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'左图右机'**
+  String get cameraPortraitPhotoLeft;
+
+  /// No description provided for @cameraPortraitCameraLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'左机右图'**
+  String get cameraPortraitCameraLeft;
+
+  /// No description provided for @cameraPortraitOrientation.
+  ///
+  /// In zh, this message translates to:
+  /// **'机身方向'**
+  String get cameraPortraitOrientation;
+
+  /// No description provided for @cameraPortraitCw90.
+  ///
+  /// In zh, this message translates to:
+  /// **'顺时针 90°'**
+  String get cameraPortraitCw90;
+
+  /// No description provided for @cameraPortraitCcw90.
+  ///
+  /// In zh, this message translates to:
+  /// **'逆时针 90°'**
+  String get cameraPortraitCcw90;
+
+  /// No description provided for @cameraPortraitHorizontal.
+  ///
+  /// In zh, this message translates to:
+  /// **'横向'**
+  String get cameraPortraitHorizontal;
+
+  /// No description provided for @splitSideBySideValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右 1:1'**
+  String get splitSideBySideValue;
 }
 
 class _AppLocalizationsDelegate
