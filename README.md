@@ -44,23 +44,25 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows** �
 
 ## 作品示例
 
-### 1. 机身排版（数码背部 + 胶片正面）
+### 1. 机身排版（数码背部 + 竖图分栏 + 胶片正面）
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="docs/examples/camera-digital-GRIV.jpg" alt="Ricoh GR IV 数码机身示例" /><br /><sub><b>RICOH GRIV</b></sub></td>
-    <td width="25%" align="center"><img src="docs/examples/camera-digital-nikon-z5ii.jpg" alt="Nikon Z5II 数码机身示例" /><br /><sub><b>Nikon Z5II</b></sub></td>
-    <td width="25%" align="center"><img src="docs/examples/camera-film-nikon-fm2.jpg" alt="Nikon FM2 胶片机身示例" /><br /><sub><b>Nikon FM2</b></sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-digital-GRIV.jpg" alt="Ricoh GR IV 毛玻璃数码机身示例" /><br /><sub><b>RICOH GR IV</b>（毛玻璃 + EXIF）</sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-digital-nikon-z5ii.jpg" alt="Nikon Z5II 数码机身示例" /><br /><sub><b>Nikon Z5II</b>（纯色 + EXIF）</sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-digital-portrait.jpg" alt="Lumix GM1 橙色竖图左右分栏示例" /><br /><sub><b>LUMIX GM1 橙</b>（竖图左右分栏）</sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-film-nikon-fm2.jpg" alt="Nikon FM2 胶片机身示例" /><br /><sub><b>Nikon FM2</b>（胶片 + 复古衬线）</sub></td>
   </tr>
 </table>
 
-### 2. 照片水印（横竖图 · 毛玻璃模糊 / 纯色画廊印框）
+### 2. 照片水印（毛玻璃模糊 / 画廊印框 / 胶卷片边 + 日期后背）
 
 <table>
   <tr>
-    <td width="40%" align="center"><img src="docs/examples/watermark-landscape-blur.jpg" alt="横图毛玻璃水印示例" /><br /><sub><b>横图 · 毛玻璃模糊 + EXIF</b></sub></td>
-    <td width="30%" align="center"><img src="docs/examples/watermark-portrait-blur.jpg" alt="竖图毛玻璃水印示例" /><br /><sub><b>竖图 · 毛玻璃模糊</b></sub></td>
-    <td width="30%" align="center"><img src="docs/examples/watermark-portrait-solid.jpg" alt="竖图纯色印框示例" /><br /><sub><b>竖图 · 暖白画廊印框</b></sub></td>
+    <td width="28%" align="center"><img src="docs/examples/watermark-landscape-blur.jpg" alt="横图毛玻璃水印示例" /><br /><sub><b>横图 · 毛玻璃模糊 + EXIF</b></sub></td>
+    <td width="22%" align="center"><img src="docs/examples/watermark-portrait-blur.jpg" alt="竖图毛玻璃水印示例" /><br /><sub><b>竖图 · 毛玻璃模糊</b></sub></td>
+    <td width="22%" align="center"><img src="docs/examples/watermark-portrait-solid.jpg" alt="竖图纯色印框示例" /><br /><sub><b>竖图 · 暖白画廊印框</b></sub></td>
+    <td width="28%" align="center"><img src="docs/examples/watermark-film-edge.jpg" alt="CineStill 800T 胶卷片边与日期后背示例" /><br /><sub><b>胶卷片边 · CineStill 800T + 日期后背</b></sub></td>
   </tr>
 </table>
 

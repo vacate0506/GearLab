@@ -44,23 +44,25 @@ If you enjoy GearLab, consider giving it a ⭐ **Star** on GitHub: https://githu
 
 ## Sample Outputs
 
-### 1. Camera Framing (Digital Rear-View + Film Front-View)
+### 1. Camera Framing (Digital Rear-View + Portrait Split + Film Front-View)
 
 <table>
   <tr>
-    <td width="25%" align="center"><img src="docs/examples/camera-digital-GRIV.jpg" alt="Ricoh GR IV digital camera sample" /><br /><sub><b>RICOH GR IV</b></sub></td>
-    <td width="25%" align="center"><img src="docs/examples/camera-digital-nikon-z5ii.jpg" alt="Nikon Z5II digital camera sample" /><br /><sub><b>Nikon Z5II</b></sub></td>
-    <td width="25%" align="center"><img src="docs/examples/camera-film-nikon-fm2.jpg" alt="Nikon FM2 film camera sample" /><br /><sub><b>Nikon FM2</b></sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-digital-GRIV.jpg" alt="Ricoh GR IV frosted blur digital camera sample" /><br /><sub><b>RICOH GR IV</b> (Blur + EXIF)</sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-digital-nikon-z5ii.jpg" alt="Nikon Z5II digital camera sample" /><br /><sub><b>Nikon Z5II</b> (Clean + EXIF)</sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-digital-portrait.jpg" alt="Lumix GM1 Orange portrait side-by-side split sample" /><br /><sub><b>LUMIX GM1 Orange</b> (Portrait Split)</sub></td>
+    <td width="25%" align="center"><img src="docs/examples/camera-film-nikon-fm2.jpg" alt="Nikon FM2 film camera sample" /><br /><sub><b>Nikon FM2</b> (Film + Editorial)</sub></td>
   </tr>
 </table>
 
-### 2. Photo Watermark (Landscape & Portrait · Frosted Blur / Solid Gallery Frame)
+### 2. Photo Watermark (Frosted Blur / Gallery Frame / Film Edge + Date Back)
 
 <table>
   <tr>
-    <td width="40%" align="center"><img src="docs/examples/watermark-landscape-blur.jpg" alt="Landscape frosted blur watermark sample" /><br /><sub><b>Landscape · Frosted Blur + EXIF</b></sub></td>
-    <td width="30%" align="center"><img src="docs/examples/watermark-portrait-blur.jpg" alt="Portrait frosted blur watermark sample" /><br /><sub><b>Portrait · Frosted Blur</b></sub></td>
-    <td width="30%" align="center"><img src="docs/examples/watermark-portrait-solid.jpg" alt="Portrait solid border watermark sample" /><br /><sub><b>Portrait · Warm Gallery Frame</b></sub></td>
+    <td width="28%" align="center"><img src="docs/examples/watermark-landscape-blur.jpg" alt="Landscape frosted blur watermark sample" /><br /><sub><b>Landscape · Frosted Blur + EXIF</b></sub></td>
+    <td width="22%" align="center"><img src="docs/examples/watermark-portrait-blur.jpg" alt="Portrait frosted blur watermark sample" /><br /><sub><b>Portrait · Frosted Blur</b></sub></td>
+    <td width="22%" align="center"><img src="docs/examples/watermark-portrait-solid.jpg" alt="Portrait solid border watermark sample" /><br /><sub><b>Portrait · Warm Gallery Frame</b></sub></td>
+    <td width="28%" align="center"><img src="docs/examples/watermark-film-edge.jpg" alt="CineStill 800T film edge and quartz date back sample" /><br /><sub><b>Film Edge · CineStill 800T + Date Back</b></sub></td>
   </tr>
 </table>
 
