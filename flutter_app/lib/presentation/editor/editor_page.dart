@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -10,6 +11,8 @@ import '../../app/app_preferences.dart';
 import '../../design/components.dart';
 import '../../design/theme.dart';
 import '../../design/tokens.dart';
+import '../../domain/app_update.dart';
+import '../../domain/canvas_utils.dart' show deferDisposeImage;
 import '../../domain/catalog.dart';
 import '../../domain/collage_renderer.dart';
 import '../../domain/film_edge_renderer.dart';
@@ -24,8 +27,10 @@ import 'collage_sections.dart';
 import 'color_picker_dialog.dart';
 import 'editor_controller.dart';
 import 'export_dialog.dart';
+import 'font_picker_field.dart';
 import 'import_progress_overlay.dart';
 import 'preferences_dialog.dart';
+import 'release_notes_dialog.dart';
 import 'watermark_sections.dart';
 
 part 'editor_shell_desktop.dart';
@@ -56,6 +61,7 @@ class _EditorPageState extends State<EditorPage> {
   int? _mobileSheet;
   ComposeMode _lastMode = ComposeMode.camera;
   String? _fieldPath;
+  bool _startupDialogOpen = false;
 
   GearLabController get controller => widget.controller;
 
@@ -81,12 +87,19 @@ class _EditorPageState extends State<EditorPage> {
     );
     controller.addListener(_onControllerChanged);
     controller.eyedropperActive.addListener(_onEyedropperChanged);
+    controller.pendingReleasePrompt.addListener(_onStartupPromptsChanged);
+    controller.availableUpdate.addListener(_onStartupPromptsChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onStartupPromptsChanged();
+    });
   }
 
   @override
   void dispose() {
     controller.removeListener(_onControllerChanged);
     controller.eyedropperActive.removeListener(_onEyedropperChanged);
+    controller.pendingReleasePrompt.removeListener(_onStartupPromptsChanged);
+    controller.availableUpdate.removeListener(_onStartupPromptsChanged);
     _titleController.dispose();
     _subtitleController.dispose();
     _wmCustomController.dispose();
@@ -110,6 +123,77 @@ class _EditorPageState extends State<EditorPage> {
     if (!mounted) return;
     if (controller.eyedropperActive.value && _mobileSheet != null) {
       setState(() => _mobileSheet = null);
+    }
+  }
+
+  void _onStartupPromptsChanged() {
+    if (!mounted || _startupDialogOpen) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    if (controller.pendingReleasePrompt.value) {
+      unawaited(_presentReleaseNotesDialog());
+      return;
+    }
+    final AppUpdateResult? update = controller.availableUpdate.value;
+    if (update != null && update.status == AppUpdateStatus.available) {
+      unawaited(_presentUpdateAvailableDialog(update));
+    }
+  }
+
+  Future<void> _presentReleaseNotesDialog() async {
+    if (!mounted || _startupDialogOpen) return;
+    _startupDialogOpen = true;
+    bool clickedStar = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (BuildContext dialogContext) {
+          return ReleaseNotesDialog(
+            hasClickedStar: controller.hasClickedGitHubStar,
+            onDismiss: () => Navigator.of(dialogContext).pop(),
+            onStarGitHub: () {
+              clickedStar = true;
+              Navigator.of(dialogContext).pop();
+              unawaited(controller.openExternalUrl(kGitHubRepoUrl));
+            },
+          );
+        },
+      );
+    } finally {
+      _startupDialogOpen = false;
+      controller.markReleasePromptSeen(clickedStar: clickedStar);
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _onStartupPromptsChanged();
+        });
+      }
+    }
+  }
+
+  Future<void> _presentUpdateAvailableDialog(AppUpdateResult result) async {
+    if (!mounted || _startupDialogOpen) return;
+    _startupDialogOpen = true;
+    bool ignoreVersion = false;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (BuildContext dialogContext) {
+          return UpdateAvailableDialog(
+            result: result,
+            onDownload: () {
+              Navigator.of(dialogContext).pop();
+              unawaited(controller.openExternalUrl(result.releaseUrl));
+            },
+            onRemindLater: () => Navigator.of(dialogContext).pop(),
+            onIgnoreVersion: () {
+              ignoreVersion = true;
+              Navigator.of(dialogContext).pop();
+            },
+          );
+        },
+      );
+    } finally {
+      _startupDialogOpen = false;
+      controller.dismissAvailableUpdate(ignoreVersion: ignoreVersion);
     }
   }
 
@@ -223,6 +307,7 @@ class _EditorPageState extends State<EditorPage> {
         executeInline: true,
       ),
     );
+    _onStartupPromptsChanged();
   }
 
   Future<void> _confirmReset() async {
@@ -236,6 +321,7 @@ class _EditorPageState extends State<EditorPage> {
       ),
     );
     if (yes == true) controller.resetStyle();
+    _onStartupPromptsChanged();
   }
 
   Future<void> _confirmClear() async {
@@ -251,6 +337,7 @@ class _EditorPageState extends State<EditorPage> {
       ),
     );
     if (yes == true) controller.clearPhotos();
+    _onStartupPromptsChanged();
   }
 
   Future<void> _showPreferences() async {
@@ -259,6 +346,7 @@ class _EditorPageState extends State<EditorPage> {
       builder: (BuildContext context) =>
           PreferencesDialog(controller: controller),
     );
+    _onStartupPromptsChanged();
   }
 
   EdgeInsets? _compactSnackMargin() {
@@ -403,7 +491,7 @@ class _EditorPageState extends State<EditorPage> {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    final bool touch = context.isTouchPlatform;
+    final bool touch = context.density.touch;
     final int? activeSheet = _mobileSheet == null
         ? null
         : (_mobileSheet! < 0
@@ -424,93 +512,97 @@ class _EditorPageState extends State<EditorPage> {
                 final double width = constraints.maxWidth;
                 final bool compact = width < GlBreakpoint.compact;
                 final bool medium = width < GlBreakpoint.medium;
-                if (compact) {
-                  return ValueListenableBuilder<bool>(
-                    valueListenable: controller.eyedropperActive,
-                    builder: (BuildContext context, bool picking, Widget? child) {
-                      return PopScope(
-                        canPop:
-                            activeSheet == null &&
-                            !controller.importing &&
-                            !picking,
-                        onPopInvokedWithResult: (bool didPop, Object? _) {
-                          if (!didPop) {
-                            if (controller.importing) {
-                              controller.cancelImport();
-                            } else if (picking) {
-                              controller.setEyedropperActive(false);
-                            } else if (activeSheet != null) {
-                              setState(() => _mobileSheet = null);
-                            }
-                          }
+                final Widget layoutChild = compact
+                    ? _AndroidScheme2Shell(
+                        controller: controller,
+                        titleController: _titleController,
+                        subtitleController: _subtitleController,
+                        titleFocus: _titleFocus,
+                        subtitleFocus: _subtitleFocus,
+                        wmCustomController: _wmCustomController,
+                        wmCustomFocus: _wmCustomFocus,
+                        collageHeaderController: _collageHeaderController,
+                        collageHeaderFocus: _collageHeaderFocus,
+                        activeSheet: activeSheet,
+                        onToggleSheet: (int index) {
+                          setState(() {
+                            _mobileSheet = _mobileSheet == index ? null : index;
+                          });
                         },
-                        child: child!,
+                        onCollapseSheet: () =>
+                            setState(() => _mobileSheet = null),
+                        onImport: _import,
+                        onExport: _openExport,
+                        onReset: _confirmReset,
+                        onClear: _confirmClear,
+                        onRemovePhoto: _removePhotoWithUndo,
+                        onPreferences: _showPreferences,
+                      )
+                    : Column(
+                        children: <Widget>[
+                          ColoredBox(
+                            color: p.surface,
+                            child: SafeArea(
+                              bottom: false,
+                              child: _TopBar(
+                                controller: controller,
+                                onImport: _import,
+                                onExport: _openExport,
+                                onPreferences: _showPreferences,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: SafeArea(
+                              top: false,
+                              child: _DesktopLayout(
+                                controller: controller,
+                                titleController: _titleController,
+                                subtitleController: _subtitleController,
+                                titleFocus: _titleFocus,
+                                subtitleFocus: _subtitleFocus,
+                                wmCustomController: _wmCustomController,
+                                wmCustomFocus: _wmCustomFocus,
+                                collageHeaderController:
+                                    _collageHeaderController,
+                                collageHeaderFocus: _collageHeaderFocus,
+                                medium: medium,
+                                windowPadding: MediaQuery.paddingOf(context),
+                                onImport: _import,
+                                onExport: _openExport,
+                                onReset: _confirmReset,
+                                onClear: _confirmClear,
+                                onRemovePhoto: _removePhotoWithUndo,
+                              ),
+                            ),
+                          ),
+                        ],
                       );
-                    },
-                    child: _AndroidScheme2Shell(
-                      controller: controller,
-                      titleController: _titleController,
-                      subtitleController: _subtitleController,
-                      titleFocus: _titleFocus,
-                      subtitleFocus: _subtitleFocus,
-                      wmCustomController: _wmCustomController,
-                      wmCustomFocus: _wmCustomFocus,
-                      collageHeaderController: _collageHeaderController,
-                      collageHeaderFocus: _collageHeaderFocus,
-                      activeSheet: activeSheet,
-                      onToggleSheet: (int index) {
-                        setState(() {
-                          _mobileSheet = _mobileSheet == index ? null : index;
-                        });
+                return ValueListenableBuilder<bool>(
+                  valueListenable: controller.eyedropperActive,
+                  builder: (BuildContext context, bool picking, Widget? child) {
+                    final bool hasOpenCompactSheet =
+                        compact && activeSheet != null;
+                    return PopScope(
+                      canPop:
+                          !hasOpenCompactSheet &&
+                          !controller.importing &&
+                          !picking,
+                      onPopInvokedWithResult: (bool didPop, Object? _) {
+                        if (!didPop) {
+                          if (controller.importing) {
+                            controller.cancelImport();
+                          } else if (picking) {
+                            controller.setEyedropperActive(false);
+                          } else if (hasOpenCompactSheet) {
+                            setState(() => _mobileSheet = null);
+                          }
+                        }
                       },
-                      onCollapseSheet: () =>
-                          setState(() => _mobileSheet = null),
-                      onImport: _import,
-                      onExport: _openExport,
-                      onReset: _confirmReset,
-                      onClear: _confirmClear,
-                      onRemovePhoto: _removePhotoWithUndo,
-                      onPreferences: _showPreferences,
-                    ),
-                  );
-                }
-                return Column(
-                  children: <Widget>[
-                    ColoredBox(
-                      color: p.surface,
-                      child: SafeArea(
-                        bottom: false,
-                        child: _TopBar(
-                          controller: controller,
-                          onImport: _import,
-                          onExport: _openExport,
-                          onPreferences: _showPreferences,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: SafeArea(
-                        top: false,
-                        child: _DesktopLayout(
-                          controller: controller,
-                          titleController: _titleController,
-                          subtitleController: _subtitleController,
-                          titleFocus: _titleFocus,
-                          subtitleFocus: _subtitleFocus,
-                          wmCustomController: _wmCustomController,
-                          wmCustomFocus: _wmCustomFocus,
-                          collageHeaderController: _collageHeaderController,
-                          collageHeaderFocus: _collageHeaderFocus,
-                          medium: medium,
-                          onImport: _import,
-                          onExport: _openExport,
-                          onReset: _confirmReset,
-                          onClear: _confirmClear,
-                          onRemovePhoto: _removePhotoWithUndo,
-                        ),
-                      ),
-                    ),
-                  ],
+                      child: child!,
+                    );
+                  },
+                  child: layoutChild,
                 );
               },
             ),

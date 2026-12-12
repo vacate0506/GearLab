@@ -35,6 +35,22 @@ val hasReleaseSigning = releaseStoreFile != null &&
     !releaseKeyAlias.isNullOrEmpty() &&
     !releaseKeyPassword.isNullOrEmpty()
 
+val splitPerAbi = project.findProperty("split-per-abi")?.toString()?.toBoolean() == true
+val allKnownAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "riscv64")
+val requestedTargetAbis = project.findProperty("target-platform")?.toString()
+    ?.split(",")
+    ?.mapNotNull { platform ->
+        when (platform.trim()) {
+            "android-arm64" -> "arm64-v8a"
+            "android-arm" -> "armeabi-v7a"
+            "android-x64" -> "x86_64"
+            "android-x86" -> "x86"
+            else -> null
+        }
+    }
+    ?.distinct()
+    ?: emptyList()
+
 android {
     namespace = "com.gearlab.gearlab"
     compileSdk = flutter.compileSdkVersion
@@ -71,6 +87,20 @@ android {
             // Compress native libraries (libflutter.so / libapp.so) inside the
             // APK to substantially reduce download size.
             useLegacyPackaging = true
+            if (!splitPerAbi) {
+                // Flutter's FlutterPlugin.configureAbiWithoutSplits() runs in
+                // afterEvaluate and clears defaultConfig.ndk.abiFilters back to
+                // all default ABIs, letting third-party JNI libs (libdartjni.so)
+                // leak into non-target ABI dirs without libflutter.so. Exclude
+                // non-requested (or unsupported x86/riscv64) ABI dirs at the
+                // AGP packaging layer instead.
+                val excludedAbis = if (requestedTargetAbis.isNotEmpty()) {
+                    allKnownAbis.filterNot { it in requestedTargetAbis }
+                } else {
+                    listOf("x86", "riscv64")
+                }
+                excludes.addAll(excludedAbis.map { "lib/$it/*.so" })
+            }
         }
     }
 

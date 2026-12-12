@@ -37,6 +37,7 @@ abstract class AppPlatform {
   Future<String> defaultExportFolder();
   Future<bool> canWriteFolder(String path);
   Future<List<String>> pickImagePaths({String? dialogTitle});
+  Future<String?> pickFontPath({String? dialogTitle}) async => null;
   Future<String?> pickExportFolder({
     String? initialDirectory,
     String? dialogTitle,

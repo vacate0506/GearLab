@@ -215,8 +215,7 @@ class _CollageStartBadge extends StatelessWidget {
       ),
       child: Text(
         AppLocalizations.of(context).collageStartBadge,
-        style: GlType.caption.copyWith(
-          fontSize: 9.5,
+        style: GlType.micro.copyWith(
           height: 1.2,
           color: p.onAccent,
           fontWeight: FontWeight.w700,
@@ -299,11 +298,10 @@ class _CollagePhotoRow extends StatelessWidget {
           ),
           const SizedBox(width: GlSpace.xxs),
           Semantics(
-            button: true,
-            selected: active,
+            toggled: active,
             onTap: onToggle,
             excludeSemantics: true,
-            label: photo.name,
+            label: active ? '${photo.name} #$orderNumber' : photo.name,
             child: Material(
               type: MaterialType.transparency,
               shape: const CircleBorder(),
@@ -338,8 +336,7 @@ class _CollagePhotoRow extends StatelessWidget {
                         ),
                         child: Text(
                           active ? '$orderNumber' : '',
-                          style: GlType.numeric.copyWith(
-                            fontSize: 10.5,
+                          style: GlType.numericSmall.copyWith(
                             color: p.onAccent,
                             fontWeight: FontWeight.w700,
                           ),
@@ -351,13 +348,14 @@ class _CollagePhotoRow extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: GlSpace.sm),
           Expanded(
             child: Semantics(
               button: true,
               selected: isStart,
               onTap: onStartFromHere,
-              label: photo.name,
+              excludeSemantics: true,
+              label: '${photo.name}, ${photo.sourceWidth} × ${photo.sourceHeight}',
               child: Material(
                 type: MaterialType.transparency,
                 borderRadius: BorderRadius.circular(GlRadius.sm),
@@ -366,8 +364,14 @@ class _CollagePhotoRow extends StatelessWidget {
                   mouseCursor: SystemMouseCursors.click,
                   borderRadius: BorderRadius.circular(GlRadius.sm),
                   onTap: onStartFromHere,
-                  child: Row(
-                  children: <Widget>[
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: context.density.touch
+                          ? context.density.tapTarget
+                          : 40,
+                    ),
+                    child: Row(
+                      children: <Widget>[
                     Opacity(
                       opacity: active ? 1.0 : 0.56,
                       child: ClipRRect(
@@ -426,16 +430,14 @@ class _CollagePhotoRow extends StatelessWidget {
                           const SizedBox(height: 1),
                           Text(
                             '${photo.sourceWidth} × ${photo.sourceHeight}',
-                            style: GlType.numeric.copyWith(
-                              fontSize: 10.5,
-                              color: p.ink3,
-                            ),
+                            style: GlType.numericSmall.copyWith(color: p.ink3),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -485,11 +487,13 @@ class _PhotoStripHeader extends StatelessWidget {
         !controller.currentStyle.collage.template.isSlice;
     final bool windowMode = isMultiCollage && controller.hasCollageWindowMode;
     final bool touch = context.density.touch;
-    return Container(
-      constraints: BoxConstraints(minHeight: touch ? 48 : 38),
-      padding: const EdgeInsets.only(left: GlSpace.lg, right: GlSpace.sm),
+    return Material(
       color: p.surface,
-      child: Row(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: touch ? 48 : 38),
+        child: Padding(
+          padding: const EdgeInsets.only(left: GlSpace.lg, right: GlSpace.sm),
+          child: Row(
         children: <Widget>[
           Text(
             l10n.library,
@@ -558,6 +562,8 @@ class _PhotoStripHeader extends StatelessWidget {
             onPressed: onImport,
           ),
         ],
+          ),
+        ),
       ),
     );
   }

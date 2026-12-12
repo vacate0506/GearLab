@@ -313,6 +313,37 @@ function New-CleanWindowsZip {
     }
 }
 
+function Assert-ApkAbiIntegrity {
+    param([Parameter(Mandatory = $true)][string]$ApkPath)
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($ApkPath)
+    try {
+        $byAbi = @{}
+        foreach ($entry in $zip.Entries) {
+            if ($entry.FullName -match '^lib/([^/]+)/([^/]+\.so)$') {
+                $abi = $Matches[1]
+                $so  = $Matches[2]
+                if (-not $byAbi.ContainsKey($abi)) {
+                    $byAbi[$abi] = New-Object 'System.Collections.Generic.HashSet[string]'
+                }
+                [void]$byAbi[$abi].Add($so)
+            }
+        }
+        if ($byAbi.Count -eq 0) {
+            throw "APK '$ApkPath' contains no native ABI libraries under lib/."
+        }
+        foreach ($abi in $byAbi.Keys) {
+            $libs = $byAbi[$abi]
+            if (-not $libs.Contains('libflutter.so') -or -not $libs.Contains('libapp.so')) {
+                throw "APK '$ApkPath' leaks incomplete ABI '$abi' ($($libs -join ', ')) without libflutter.so/libapp.so."
+            }
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
 function Write-ChecksumFile {
     param(
         [Parameter(Mandatory = $true)][string]$DistDir,
@@ -385,11 +416,20 @@ try {
     }
 
     $RunnerRcPath = Join-Path $FlutterDir 'windows\runner\Runner.rc'
-    if ($BuildWindows -and (Test-Path -LiteralPath $RunnerRcPath -PathType Leaf)) {
+    if (Test-Path -LiteralPath $RunnerRcPath -PathType Leaf) {
         $rcVerMatch = Select-String -LiteralPath $RunnerRcPath -Pattern '#define\s+VERSION_AS_STRING\s+"([^"]+)"' |
             Select-Object -First 1
         if ($rcVerMatch -and $rcVerMatch.Matches[0].Groups[1].Value -ne $Version) {
             throw "windows/runner/Runner.rc VERSION_AS_STRING ($($rcVerMatch.Matches[0].Groups[1].Value)) differs from pubspec.yaml ($Version). Align versions before packaging."
+        }
+    }
+
+    $ChangelogPath = Join-Path $RepoRoot 'CHANGELOG.md'
+    if (Test-Path -LiteralPath $ChangelogPath -PathType Leaf) {
+        $changelogMatch = Select-String -LiteralPath $ChangelogPath -Pattern ("^##\s+\[" + [regex]::Escape($Version) + "\]") |
+            Select-Object -First 1
+        if (-not $changelogMatch) {
+            throw "CHANGELOG.md is missing a '## [$Version]' section. Document release changes before packaging."
         }
     }
 
@@ -495,6 +535,7 @@ try {
                     if (-not (Test-Path -LiteralPath $ApkSource -PathType Leaf)) {
                         throw "Android split release APK not found at '$ApkSource'."
                     }
+                    Assert-ApkAbiIntegrity -ApkPath $ApkSource
                     $ApkName = "GearLab-Android-$Version-$abi.apk"
                     $ApkPath = Join-Path $DistDir $ApkName
                     Write-Step "Copying $ApkName"
@@ -510,6 +551,7 @@ try {
                 if (-not (Test-Path -LiteralPath $ApkSource -PathType Leaf)) {
                     throw "Android release APK not found at '$ApkSource'."
                 }
+                Assert-ApkAbiIntegrity -ApkPath $ApkSource
                 $ApkName = "GearLab-Android-$Version.apk"
                 $ApkPath = Join-Path $DistDir $ApkName
                 Write-Step "Copying $ApkName"

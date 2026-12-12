@@ -7,7 +7,9 @@
 #include <flutter/method_channel.h>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
+#include <unordered_map>
 
 #include "win32_window.h"
 
@@ -42,6 +44,14 @@ class FlutterWindow : public Win32Window {
   // Shared liveness token for detached background WIC encode threads.
   std::shared_ptr<std::atomic<bool>> alive_ =
       std::make_shared<std::atomic<bool>>(true);
+
+  // UI-thread-owned pending WIC encode MethodResults keyed by request id so
+  // background threads never construct or destroy Flutter MethodResult objects.
+  uint64_t next_encode_id_ = 1;
+  std::unordered_map<
+      uint64_t,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>>
+      pending_encodes_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

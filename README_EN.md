@@ -4,7 +4,7 @@
 
 > Frame your photo inside the camera, print EXIF beneath the light, and bind your stories into a gallery.
 
-GearLab is a local-first photography framing and layout studio for **Windows** and **Android**. Every photo read, layout render, and export runs 100% offline on your device — no uploads, no accounts (network access is only used when you manually tap **Check updates** to query GitHub Releases).
+GearLab is a local-first photography framing and layout studio for **Windows** and **Android**. Every photo read, layout render, and export runs 100% offline on your device — no uploads, no accounts (network access is only used for manual update checks and a throttled 24-hour GitHub Releases version check).
 
 If you enjoy GearLab, consider giving it a ⭐ **Star** on GitHub: https://github.com/vacate0506/GearLab
 
@@ -12,7 +12,7 @@ If you enjoy GearLab, consider giving it a ⭐ **Star** on GitHub: https://githu
 
 ## Three Creation Modes at a Glance
 
-- **Camera Framing (Digital + Film)**: Built-in **95 lossless transparent camera body templates** (81 digital rear-view bodies + 14 classic film front-view bodies) with 1:1 top/bottom landscape splits and automatic 1:1 side-by-side portrait splits (with CW/CCW 90° vertical body rotation & order swap), live photo eyedropper, frosted-glass blur, and custom image backdrops.
+- **Camera Framing (Digital + Film)**: Built-in **119 high-resolution transparent camera body templates** (104 digital rear-view bodies + 15 classic film front-view bodies) with **4 uncropped landscape layout presets** (50:50 Balanced / 38:62 Compact / 1:1 Square / 4:5 Portrait) and automatic side-by-side portrait splits offering **4 uncropped layout presets** (50:50 Balanced / 62:38 Compact / 1:1 Square / 16:9 Widescreen), automatic EXIF shooting-parameter subtitles with independent title & subtitle toggles and font size controls, CW/CCW 90° vertical body rotation & order swap, live photo eyedropper, frosted-glass blur, and custom image backdrops.
 - **Photo Watermark (Gallery Frame / Film Edge / Date Back)**: Automatically extracts EXIF metadata with **inline per-photo editing and one-tap restore**, offering **Centered / Split Bar / Film Edge** layouts — Film Edge includes **25 classic slide/negative/B&W film stocks**, 4 formats (135 / Half-frame / XPan / 120) with in-frame crop panning, plus a **Quartz Date Back** (7-segment LCD / LED dot-matrix + independent inter-frame shooting data).
 - **Collage & Social Slicing**: Includes **9 multi-photo collage templates** (3×3 Grid, Numbered 9, 2×2 Grid, 2×3 Grid, Triptych, Vertical/Horizontal non-cropping strips, Side-by-side & Top/Bottom Before/After comparisons with customizable labels) plus **3 single-photo social slicing templates** (3×3 Slice, 1×3 Strip, 2×2 Slice exporting seamless individual JPG tiles), with **in-canvas drag-to-pan crop focus adjustment**, smart style retention across template switches with one-tap Reset Defaults, and **native Android Motion Photo (Live Photo) collage & animated social slicing**.
 
@@ -94,15 +94,15 @@ Grab the latest release from [GitHub Releases](https://github.com/vacate0506/Gea
 
 ## Feature Details
 
-### Camera Framing Mode (95 Templates)
-- **81 Digital Rear-View Bodies**: Ricoh (GR IV / GR IIIx), Fujifilm (X100VI / X-M5 / X-T5 Black/Silver / X-T50 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF), Nikon (Z5II / Z5IIC / Z6II / Z6III / Z7II / Z8 / Z9 / ZR / Z30 / Z50II / Zf / Zfc / D7000 / D7200 / D750 / D810), Sony (α7C / α7C II Black/Silver / ZV-E10 / α7 IV / α7 V / α7R / α7R II / α7R V / α6700 / FX30 / DSC-RX100M7), Lumix (S9 Black/Silver/Green / S5 / S5M2 / S5M2X / S1RM2 / S1M2 / S1H), Canon (EOS-1D X Mark III / 5D Mark IV / 6D / 7D / 60D / R5 / R5 Mark II / R5 C / R6 / R6 Mark II / R6 Mark III / R6 V / R8 / R8 Mark II / R10 / R50 V / R100 / PowerShot V1 / PowerShot SX220 HS), Leica (M Typ 240 / M11 / Q3), Hasselblad (907X / X1D II 50C / X2D 100C / X2D II 100C), Olympus (OM-D E-M5 Mark II), and OM System (OM-3 / OM-5).
-- **14 Classic Film Front-View Bodies**: Canon AE-1, Contax G1, Contax T2, Nikon F3 HP, Leica M6, Nikon FM2, Olympus OM-1, Olympus μ[mju:]-II, Nikon FE, Nikon F80, Pentax 17, Rollei 35AF, Hasselblad 500C/M, and Minolta X-700.
-- **Portrait Layout & Versatile Backdrops**: Landscape photos use 1:1 top/bottom splits; portrait photos automatically switch to 1:1 side-by-side (photo-left default, swappable) with CW 90° / CCW 90° vertical body rotation and upright LCD photo rendering; backdrops support solid colors with a **live stage photo eyedropper**, adjustable **frosted-glass blur**, and **custom background images**.
-- **Fast Camera Discovery**: Digital / Film category tabs, brand grouping, bilingual & alias-aware fuzzy search (e.g. `a6700` / `s5ii` / `rx100vii`), multi-finish badges (Black/Silver/Green), favorites, and recently exported bodies.
+### Camera Framing Mode (119 Templates)
+- **104 Digital Rear-View Bodies**: Ricoh (GR IV / GR IIIx / GX100), Fujifilm (X100VI / X-M5 / X-T4 Black/Silver / X-T5 Black/Silver / X-T6 Black/Silver / X-T50 / X-E1 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III / GFX100 II / GFX100RF), Nikon (Z5 / Z5II / Z5IIC / Z6II / Z6III / Z7II / Z8 / Z9 / ZR / Z30 / Z50 / Z50II / Z70 / Zf / Zfc / D610 / D7000 / D7200 / D750 / D810), Sony (α7 / α7C / α7C II Black/Silver / ZV-E10 / ZV-E10 II / α7 IV / α7 V / α7R / α7R II / α7R V / α6700 / NEX-7 / FX30 / DSC-RX100M7), Lumix (S9 Black/Silver/Green / S5 / S5M2 / S5M2X / S1RM2 / S1M2 / S1H / GM1 Black/Silver/Orange), Canon (EOS-1D X Mark III / 5D Mark II / 5D Mark III / 5D Mark IV / 6D / 7D / 60D / R5 / R5 Mark II / R5 C / R6 / R6 Mark II / R6 Mark III / R6 V / R7 / R8 / R8 Mark II / R10 / R50 V Black/White / R100 / PowerShot V1 / PowerShot SX220 HS), Leica (CL / M Typ 240 Black/Silver / M11 / Q3), Hasselblad (907X / X1D II 50C / X2D 100C / X2D II 100C), Olympus (OM-D E-M5 Mark II Silver/Black), and OM System (OM-3 / OM-5).
+- **15 Classic Film Front-View Bodies**: Canon AE-1, Contax G1, Contax T2, Nikon F3 HP, Leica M6, Nikon FM2, Olympus OM-1, Olympus 35 RC, Olympus μ[mju:]-II, Nikon FE, Nikon F80, Pentax 17, Rollei 35AF, Hasselblad 500C/M, and Minolta X-700.
+- **Landscape & Portrait Layout Presets + Versatile Backdrops**: Landscape photos offer 4 uncropped top/bottom presets — **50/50 Split (default), Compact Split (38:62), 1:1 Square, and 4:5 Portrait**; portrait photos offer 4 uncropped side-by-side presets — **50/50 Split (default), Compact Split (62:38), 1:1 Square, and 16:9 Wide** — with swappable left/right order, CW 90° / CCW 90° / flat body rotation, and upright LCD rendering; blank subtitles automatically display photo EXIF shooting parameters with independent title/subtitle toggles and size sliders; backdrops support solid colors with a **live stage photo eyedropper**, adjustable **frosted-glass blur**, and **custom background images**.
+- **Fast Camera Discovery**: Digital / Film category tabs, brand grouping, bilingual & alias-aware fuzzy search (e.g. `a6700` / `s5ii` / `rx100vii`), multi-finish badges (Black/Silver/White/Green/Orange), favorites, and recently exported bodies.
 
 ### Photo Watermark Mode (Gallery Frame / Film Edge / Date Back)
 - **Auto EXIF Extraction & Inline Editing**: Automatically parses camera model, exposure parameters, lens, and shooting date from JPG / TIFF files; supports per-photo inline editing, one-click restore, field toggles & reordering, and custom signature text.
-- **Centered / Split Bar / Film Edge Layouts**: Centered & Split Bar ship with System, Montserrat, Lora, and JetBrains Mono fonts; **Film Edge** models ISO 1007/732 film rebates and dual-track DX barcodes across **25 classic slide/negative/B&W film stocks**, 4 formats (135 / Half-frame / XPan / 120), light/dark sprocket backdrops, in-frame drag-to-pan cropping, and darkroom edge fog & light leak.
+- **Centered / Split Bar / Film Edge Layouts & Curated Fonts**: Ships with 8 built-in fonts (System, Montserrat, Lora, JetBrains Mono, plus 4 vintage faces: Courier Prime, Playfair Display, Caveat, and Space Mono) and **local TTF/OTF custom font import** shared across Camera, Watermark, and Collage modes (desktop anchored hover/keyboard live-preview popover; mobile native bottom sheet); **Film Edge** models ISO 1007/732 film rebates and dual-track DX barcodes across **25 classic slide/negative/B&W film stocks**, 4 formats (135 / Half-frame / XPan / 120), light/dark sprocket backdrops, in-frame drag-to-pan cropping, and darkroom edge fog & light leak.
 - **Quartz Date Back**: Supports 7-segment LCD and LED dot-matrix typography, in-frame corner or inter-frame placement, plus an independent inter-frame EXIF shooting-data imprint toggle.
 
 ### Collage & Social Slicing Mode
@@ -114,8 +114,8 @@ Grab the latest release from [GitHub Releases](https://github.com/vacate0506/Gea
 
 ### Fast Native Export & Low-Memory Stability
 - **Streaming Native JPG Encoding**: Supports `1440` (2K), `2160` (HD, default), and `4096` (4K) output widths with configurable JPG quality (default 90) and remembered export preferences.
-  - Windows uses native WIC 64-row streaming encoding; Android uses native `Bitmap.compress` (libjpeg-turbo) 64-row streaming encoding to minimize peak memory and export time.
-- **On-Demand Decoding & Bounded LRU Texture Cache**: Both camera templates and high-res stage photos use lightweight thumbnails + bounded LRU full-resolution GPU decoding for instant cold start and low memory footprint; all 95 camera assets are packaged as 100% lossless transparent WebP for zero quality loss and compact downloads.
+  - Windows uses native WIC 64-row streaming encoding; Android loads raw RGBA in 64-row strips and encodes natively via `Bitmap.compress` (libjpeg-turbo) for fast local output.
+- **On-Demand Decoding & Bounded LRU Texture Cache**: Both camera templates and high-res stage photos use lightweight thumbnails + bounded LRU full-resolution GPU decoding for instant cold start and low memory footprint; all 119 camera assets are packaged as high-quality transparent WebP (`q95` with lossless alpha, `≤960px`) alongside subsetted built-in fonts for crisp rendering and compact downloads.
 - **Serial Queue + Cooperative Cancel**: Batch exports and multi-tile slices process strictly one file at a time with immediate GPU texture disposal, and can be cancelled cleanly mid-run while keeping completed outputs.
 - **In-App Update Check**: Preferences displays the running version, links directly to GitHub, and checks for new releases on demand.
 
@@ -163,7 +163,7 @@ flutter build apk --release
 
 ```text
 GearLab/
-  flutter_app/          Flutter source, 95 lossless camera templates (81 digital + 14 film), watermark/film/collage & tests
+  flutter_app/          Flutter source, 119 transparent WebP camera templates (104 digital + 15 film), watermark/film/collage & tests
   scripts/              Release packaging script (package.ps1)
   docs/examples/        Desktop & Android UI screenshots, sample outputs, and camera lineup preview
   dist/                 Packaged artifacts (Windows ZIP, Android APK, SHA256SUMS.txt)

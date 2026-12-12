@@ -74,6 +74,16 @@ void main() {
     expect(idsFor('徕卡m11'), contains('leica-m11'));
     expect(idsFor('奥之心om5'), contains('om-system-om5'));
     expect(idsFor('尼康d7200'), contains('nikon-d7200'));
+    expect(idsFor('尼康d610'), contains('nikon-d610'));
+    expect(idsFor('富士xt4'), containsAll(<String>['fujifilm-x-t4', 'fujifilm-x-t4-s']));
+    expect(idsFor('徕卡240'), containsAll(<String>['leica-m-typ-240', 'leica-m-typ-240-s']));
+    expect(idsFor('索尼a7'), contains('sony-a7'));
+    expect(idsFor('理光gx100'), contains('ricoh-gx100'));
+    expect(idsFor('富士xe1'), contains('fujifilm-x-e1'));
+    expect(idsFor('索尼zve10ii'), contains('sony-zv-e10-ii'));
+    expect(idsFor('zv-e10 ii'), contains('sony-zv-e10-ii'));
+    expect(idsFor('松下gm1'), containsAll(<String>['lumix-gm1', 'lumix-gm1-s', 'lumix-gm1-o']));
+    expect(idsFor('lumix gm1'), containsAll(<String>['lumix-gm1', 'lumix-gm1-s', 'lumix-gm1-o']));
     expect(idsFor('佳能r50v'), contains('canon-eos-r50-v'));
   });
 

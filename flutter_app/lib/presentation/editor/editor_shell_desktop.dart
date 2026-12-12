@@ -41,22 +41,25 @@ class _TopBar extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
-        final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
-        final bool showSubtitle = width >= 880 && textScale <= 1.25;
+        final bool largeText = context.isLargeTextScale;
+        final bool showSubtitle =
+            width >= GlBreakpoint.desktopTopBarMid && !largeText;
         final bool showNote =
-            width >= GlBreakpoint.topBarBrandNote && textScale <= 1.25;
-        final bool compactButtons = width < 820 || textScale > 1.25;
-        return Container(
-          constraints: const BoxConstraints(minHeight: GlSize.topBar),
-          padding: EdgeInsets.symmetric(
-            horizontal: compactButtons ? GlSpace.md : GlSpace.xl,
-            vertical: GlSpace.xs,
-          ),
-          decoration: BoxDecoration(
-            color: p.surface,
-            border: Border(bottom: BorderSide(color: p.line)),
-          ),
-          child: Row(
+            width >= GlBreakpoint.topBarBrandNote && !largeText;
+        final bool compactButtons =
+            width < GlBreakpoint.desktopTopBarCompact || largeText;
+        return Material(
+          color: p.surface,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: GlSize.topBar),
+            padding: EdgeInsets.symmetric(
+              horizontal: compactButtons ? GlSpace.md : GlSpace.xl,
+              vertical: GlSpace.xs,
+            ),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: p.line)),
+            ),
+            child: Row(
             children: <Widget>[
               _Brand(showSubtitle: showSubtitle),
               if (showNote) ...<Widget>[
@@ -145,6 +148,7 @@ class _TopBar extends StatelessWidget {
                 ),
               ],
             ],
+          ),
           ),
         );
       },
@@ -245,6 +249,7 @@ class _DesktopLayout extends StatelessWidget {
     required this.collageHeaderController,
     required this.collageHeaderFocus,
     required this.medium,
+    required this.windowPadding,
     required this.onImport,
     required this.onExport,
     required this.onReset,
@@ -258,10 +263,11 @@ class _DesktopLayout extends StatelessWidget {
   final FocusNode titleFocus;
   final FocusNode subtitleFocus;
   final TextEditingController wmCustomController;
-  final FocusNode wmCustomFocus;
   final TextEditingController collageHeaderController;
+  final FocusNode wmCustomFocus;
   final FocusNode collageHeaderFocus;
   final bool medium;
+  final EdgeInsets windowPadding;
   final VoidCallback onImport;
   final ValueChanged<ExportScope?> onExport;
   final VoidCallback onReset;
@@ -272,9 +278,12 @@ class _DesktopLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<ui.DisplayFeature> features =
         MediaQuery.displayFeaturesOf(context);
+    final double localOriginLeft = windowPadding.left;
+    final double localOriginTop = windowPadding.top + GlSize.topBar;
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
+        final double height = constraints.maxHeight;
         final double libraryWidth = width >= GlBreakpoint.wide
             ? GlSize.libraryLarge
             : GlSize.library;
@@ -282,22 +291,35 @@ class _DesktopLayout extends StatelessWidget {
             ? GlSize.inspectorLarge
             : (medium ? GlSize.inspectorMedium : GlSize.inspector);
         // On foldable/dual-screen hardware with a vertical hinge, align the
-        // inspector split to the hinge so the preview stage avoids the crease.
+        // inspector split to the hinge (mapped from window coords into this
+        // body pane below _TopBar and inside outer SafeArea) so the preview
+        // stage avoids the crease. On half-opened horizontal folds (tabletop),
+        // split stage above the crease and controls below.
         double hingeGap = 0;
-        if (medium) {
-          for (final ui.DisplayFeature feature in features) {
-            final bool isVerticalHinge =
-                (feature.type == ui.DisplayFeatureType.hinge ||
-                    feature.type == ui.DisplayFeatureType.fold) &&
-                feature.bounds.height > feature.bounds.width &&
-                feature.bounds.left > 240 &&
-                feature.bounds.right < width - 260;
-            if (isVerticalHinge) {
+        double? tabletopStageHeight;
+        double tabletopGap = 0;
+        for (final ui.DisplayFeature feature in features) {
+          final bool isCrease =
+              feature.type == ui.DisplayFeatureType.hinge ||
+              feature.type == ui.DisplayFeatureType.fold;
+          if (!isCrease) continue;
+          if (medium && feature.bounds.height > feature.bounds.width) {
+            final double localLeft = feature.bounds.left - localOriginLeft;
+            final double localRight = feature.bounds.right - localOriginLeft;
+            if (localLeft > 240 && localRight < width - 260) {
               hingeGap = feature.bounds.width;
-              inspectorWidth = (width - feature.bounds.right).clamp(
+              inspectorWidth = (width - localRight).clamp(
                 GlSize.inspectorMedium,
                 width * 0.5,
               );
+              break;
+            }
+          } else if (feature.bounds.width > feature.bounds.height) {
+            final double localTop = feature.bounds.top - localOriginTop;
+            final double localBottom = feature.bounds.bottom - localOriginTop;
+            if (localTop > 180 && localBottom < height - 180) {
+              tabletopStageHeight = localTop;
+              tabletopGap = feature.bounds.height;
               break;
             }
           }
@@ -315,6 +337,36 @@ class _DesktopLayout extends StatelessWidget {
           onReset: onReset,
           onExport: onExport,
         );
+        if (tabletopStageHeight != null) {
+          return Column(
+            children: <Widget>[
+              SizedBox(
+                height: tabletopStageHeight,
+                child: _StagePane(
+                  controller: controller,
+                  onImport: onImport,
+                ),
+              ),
+              if (tabletopGap > 0) SizedBox(height: tabletopGap),
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    SizedBox(
+                      width: math.min(libraryWidth, width * 0.44),
+                      child: _LibraryPane(
+                        controller: controller,
+                        onImport: onImport,
+                        onClear: onClear,
+                        onRemovePhoto: onRemovePhoto,
+                      ),
+                    ),
+                    Expanded(child: inspector()),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
         if (medium) {
           return Row(
             children: <Widget>[

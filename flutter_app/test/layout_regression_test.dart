@@ -93,6 +93,16 @@ void main() {
                           silver: false,
                           swatchColor: GlBackdrops.finishGreen,
                         ),
+                        CameraFinish.white => const GlCameraFinishBadge(
+                          label: '白',
+                          silver: false,
+                          swatchColor: GlBackdrops.finishWhite,
+                        ),
+                        CameraFinish.orange => const GlCameraFinishBadge(
+                          label: '橙',
+                          silver: false,
+                          swatchColor: GlBackdrops.finishOrange,
+                        ),
                         null => null,
                       },
                       onTap: () {},
@@ -113,7 +123,7 @@ void main() {
     ]) {
       _expectCenteredCardModel(tester, model, minCardWidth: 130);
     }
-    expect(find.byType(GlCameraFinishBadge), findsNWidgets(7));
+    expect(find.byType(GlCameraFinishBadge), findsNWidgets(20));
   });
 
   testWidgets('CameraPanel uses 4-col Windows / 2-col Android brand sections', (
@@ -339,4 +349,79 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.currentStyle.watermark.customText, 'asda');
   });
+
+  testWidgets(
+    'showCameraPanel guards double-pop on desktop and uses modal sheet on touch tablets',
+    (WidgetTester tester) async {
+      // 1. Desktop (1280x800, touch: false): rapid double-tap on a card pops only the dialog, never root route.
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final FakeAppPlatform fake = FakeAppPlatform(
+        isWindows: true,
+        usesGallery: false,
+        supportsOpenFolder: true,
+      );
+      final GearLabController controller = GearLabController(fake);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapApp(
+          touch: false,
+          Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showCameraPanel(context, controller),
+                  child: const Text('OPEN_PANEL'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OPEN_PANEL'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+
+      final Finder card = find.text('GR IIIx');
+      expect(card, findsOneWidget);
+      await tester.tap(card);
+      await tester.pump(const Duration(milliseconds: 20));
+      // Second tap during dialog pop animation must be ignored by _dismissed guard.
+      await tester.tap(card, warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('OPEN_PANEL'), findsOneWidget);
+      expect(controller.currentStyle.cameraId, 'ricoh-gr3x');
+
+      // 2. Android touch tablet (1024x600 landscape, touch: true): routes to modal sheet without overflow.
+      tester.view.physicalSize = const Size(1024, 600);
+      await tester.pumpWidget(
+        _wrapApp(
+          touch: true,
+          Scaffold(
+            body: Builder(
+              builder: (BuildContext context) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showCameraPanel(context, controller),
+                  child: const Text('OPEN_PANEL_TABLET'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OPEN_PANEL_TABLET'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('GR IIIx'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

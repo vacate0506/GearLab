@@ -363,54 +363,66 @@ class ExportProgressDialog extends StatelessWidget {
               builder: (BuildContext context, Widget? child) {
                 final ExportProgress progress = controller.progress;
                 final bool cancelling = controller.exportCancelling;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Text(
-                      cancelling ? l10n.cancellingExport : l10n.exporting,
-                      style: GlType.heading.copyWith(color: p.ink),
-                    ),
-                    const SizedBox(height: GlSpace.lg),
-                    LinearProgressIndicator(
-                      value: (progress.total <= 0 || progress.done <= 0)
-                          ? null
-                          : progress.value,
-                      minHeight: 4,
-                      backgroundColor: p.sunken,
-                      color: p.accent,
-                    ),
-                    const SizedBox(height: GlSpace.md),
-                    Text(
-                      progress.currentFile.isEmpty
-                          ? (progress.total == 0 ? l10n.preparingExport : '')
-                          : progress.currentFile,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GlType.caption.copyWith(color: p.ink2),
-                    ),
-                    const SizedBox(height: GlSpace.xs),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            l10n.exportProgress(progress.done, progress.total),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GlType.numeric.copyWith(color: p.ink3),
+                final String phaseLabel = cancelling
+                    ? l10n.cancellingExport
+                    : l10n.exporting;
+                final String progressText = l10n.exportProgress(
+                  progress.done,
+                  progress.total,
+                );
+                return Semantics(
+                  liveRegion: true,
+                  container: true,
+                  label: '$phaseLabel, $progressText',
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        phaseLabel,
+                        style: GlType.heading.copyWith(color: p.ink),
+                      ),
+                      const SizedBox(height: GlSpace.lg),
+                      LinearProgressIndicator(
+                        value: (progress.total <= 0 || progress.done <= 0)
+                            ? null
+                            : progress.value,
+                        minHeight: 4,
+                        backgroundColor: p.sunken,
+                        color: p.accent,
+                      ),
+                      const SizedBox(height: GlSpace.md),
+                      Text(
+                        progress.currentFile.isEmpty
+                            ? (progress.total == 0 ? l10n.preparingExport : '')
+                            : progress.currentFile,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GlType.caption.copyWith(color: p.ink2),
+                      ),
+                      const SizedBox(height: GlSpace.xs),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              progressText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GlType.numeric.copyWith(color: p.ink3),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: GlSpace.sm),
-                        GlButton(
-                          label: cancelling
-                              ? l10n.cancellingExport
-                              : l10n.cancelExport,
-                          busy: cancelling,
-                          onPressed: cancelling ? null : controller.cancelExport,
-                        ),
-                      ],
-                    ),
-                  ],
+                          const SizedBox(width: GlSpace.sm),
+                          GlButton(
+                            label: cancelling
+                                ? l10n.cancellingExport
+                                : l10n.cancelExport,
+                            busy: cancelling,
+                            onPressed: cancelling ? null : controller.cancelExport,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 );
               },
             ),

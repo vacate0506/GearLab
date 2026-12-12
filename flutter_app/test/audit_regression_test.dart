@@ -16,6 +16,7 @@ import 'package:gearlab/presentation/editor/color_picker_dialog.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/editor_page.dart';
 import 'package:gearlab/presentation/editor/export_dialog.dart';
+import 'package:gearlab/presentation/editor/film_stock_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -360,7 +361,7 @@ void main() {
     expect(find.text('DSC_01.jpg: 保存到系统相册失败'), findsOneWidget);
   });
 
-  testWidgets('CameraPanel unlocks 4-column wide modal on Android tablet width', (
+  testWidgets('CameraPanel unlocks 4-column touch sheet on Android tablet width without IME overflow', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(960, 720);
@@ -385,8 +386,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Wide desktop/tablet modal displays the Done button inside GlDialogFrame.
-    expect(find.text('完成'), findsOneWidget);
+    // Android touch tablet routes to the native touch sheet with 4-column grid.
+    expect(find.byType(GlSheetHandle), findsOneWidget);
+    final SliverGrid firstGrid = tester.widget<SliverGrid>(
+      find.byType(SliverGrid).first,
+    );
+    final SliverGridDelegateWithFixedCrossAxisCount delegate =
+        firstGrid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+    expect(delegate.crossAxisCount, 4);
     expect(tester.takeException(), isNull);
   });
 
@@ -803,5 +810,252 @@ void main() {
     } finally {
       tmp.deleteSync(recursive: true);
     }
+  });
+
+  test('GlTheme uses PredictiveBackPageTransitionsBuilder for Android', () {
+    final ThemeData androidTheme = GlTheme.build(
+      brightness: Brightness.light,
+      touch: true,
+    );
+    expect(
+      androidTheme.pageTransitionsTheme.builders[TargetPlatform.android],
+      isA<PredictiveBackPageTransitionsBuilder>(),
+    );
+  });
+
+  testWidgets('FilmStockPicker survives 300dp split-screen height and exposes TalkBack semantics', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(520, 300);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    FilmStockId selected = FilmStockId.provia100f;
+    final SemanticsHandle sem = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        _wrapTestApp(
+          touch: true,
+          Scaffold(
+            body: Center(
+              child: FilmStockMobileTile(
+                selected: selected,
+                formatLabel: '135',
+                onSelected: (FilmStockId next) => selected = next,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tile exposes one clean semantic button node with onTap (no duplicate badge read).
+      expect(
+        tester.getSemantics(find.byType(FilmStockMobileTile)),
+        matchesSemantics(
+          isButton: true,
+          hasTapAction: true,
+          label: '选择胶卷: Fujifilm Provia 100F, 正片 · 135',
+        ),
+      );
+
+      await tester.tap(find.byType(FilmStockMobileTile));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Category headers carry Semantics(header: true) and active row exposes selected state.
+      final Finder activeRow = find.bySemanticsLabel('Fujifilm Provia 100F');
+      expect(activeRow, findsOneWidget);
+      expect(
+        tester.getSemantics(activeRow),
+        matchesSemantics(
+          isButton: true,
+          hasSelectedState: true,
+          isSelected: true,
+          hasTapAction: true,
+          label: 'Fujifilm Provia 100F',
+        ),
+      );
+    } finally {
+      sem.dispose();
+    }
+  });
+
+  testWidgets('GlSliderRow transient preview bumps stageRevision without full controller notify until onChangeEnd', (
+    WidgetTester tester,
+  ) async {
+    final GearLabController controller = GearLabController(
+      FakeAppPlatform(isWindows: true, isAndroid: false),
+    );
+    addTearDown(controller.dispose);
+
+    int controllerNotifies = 0;
+    int stageTicks = 0;
+    controller.addListener(() => controllerNotifies++);
+    controller.stageRevision.addListener(() => stageTicks++);
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        touch: false,
+        Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: GlSliderRow(
+              label: '机身比例',
+              value: controller.currentStyle.cameraScale,
+              min: 0.34,
+              max: 0.72,
+              valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.cameraScale = v,
+              ),
+              onChangeEnd: controller.setCameraScale,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final Offset center = tester.getCenter(find.byType(Slider));
+    final TestGesture gesture = await tester.startGesture(center);
+    await gesture.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(stageTicks, greaterThan(0));
+    expect(controllerNotifies, 0);
+
+    await gesture.up();
+    await tester.pump();
+    expect(controllerNotifies, 1);
+  });
+
+  testWidgets('Android top bar switches export button to icon-only on 412dp phone at 1.5x text scale', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final FakeAppPlatform fake = FakeAppPlatform(
+      isAndroid: true,
+      isWindows: false,
+      usesGallery: true,
+    );
+    final GearLabController controller = GearLabController(fake);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        touch: true,
+        mediaQuery: const MediaQueryData(
+          size: Size(412, 820),
+          textScaler: TextScaler.linear(1.5),
+        ),
+        EditorPage(controller: controller),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // Export button collapses to an Icon inside FilledButton at 1.5x on 412dp phones.
+    final Finder exportBtn = find.byType(FilledButton).first;
+    expect(
+      find.descendant(of: exportBtn, matching: find.byType(Icon)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('GlSliderRow commits non-drag keyboard/SemanticsAction adjustments immediately', (
+    WidgetTester tester,
+  ) async {
+    final FakeAppPlatform fake = FakeAppPlatform();
+    final GearLabController controller = GearLabController(fake);
+    addTearDown(controller.dispose);
+
+    int commits = 0;
+    controller.addListener(() => commits++);
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        touch: false,
+        Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: GlSliderRow(
+              label: '标题字号',
+              value: controller.currentStyle.titleScale,
+              min: StyleSettings.kMinTitleScale,
+              max: StyleSettings.kMaxTitleScale,
+              divisions: 20,
+              valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.titleScale = v,
+              ),
+              onChangeEnd: controller.setTitleScale,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Simulate a TalkBack / keyboard SemanticsAction.increase (calls Slider.onChanged
+    // without onChangeStart / onChangeEnd).
+    final SemanticsHandle handle = tester.ensureSemantics();
+    try {
+      final Slider slider = tester.widget<Slider>(find.byType(Slider));
+      slider.onChanged!(1.20);
+      await tester.pump();
+      expect(controller.currentStyle.titleScale, closeTo(1.20, 0.001));
+      expect(commits, 1);
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets('Collage slider commit via setCollageOuterPadding retains value across template switches', (
+    WidgetTester tester,
+  ) async {
+    final FakeAppPlatform fake = FakeAppPlatform();
+    final GearLabController controller = GearLabController(fake);
+    addTearDown(controller.dispose);
+    controller.setComposeMode(ComposeMode.collage);
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        touch: false,
+        Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: GlSliderRow(
+              label: '外边距',
+              value: controller.currentStyle.collage.outerPadding,
+              min: 0.0,
+              max: 0.14,
+              divisions: 28,
+              valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.collage.outerPadding = v,
+              ),
+              onChangeEnd: controller.setCollageOuterPadding,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final Offset center = tester.getCenter(find.byType(Slider));
+    final TestGesture gesture = await tester.startGesture(center);
+    await gesture.moveBy(const Offset(50, 0));
+    await gesture.up();
+    await tester.pump();
+
+    final double tuned = controller.currentStyle.collage.outerPadding;
+    expect(tuned, greaterThan(0.0));
+    expect(controller.currentStyle.collage.preferredOuterPadding, closeTo(tuned, 0.0001));
+
+    // Switching templates must retain the user's slider-tuned outer padding.
+    controller.setCollageTemplate(CollageTemplate.grid4);
+    expect(controller.currentStyle.collage.outerPadding, closeTo(tuned, 0.0001));
   });
 }

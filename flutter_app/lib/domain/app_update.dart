@@ -5,13 +5,56 @@ import 'dart:io';
 /// The default value should stay aligned with `flutter_app/pubspec.yaml`.
 const String kAppVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '1.1.7',
+  defaultValue: '1.1.8',
 );
 const String kGitHubRepoUrl = 'https://github.com/vacate0506/GearLab';
 const String kGitHubReleasesUrl =
     'https://github.com/vacate0506/GearLab/releases';
 const String kGitHubLatestApiUrl =
     'https://api.github.com/repos/vacate0506/GearLab/releases/latest';
+
+/// Minimum interval between automatic silent update checks on app startup.
+const Duration kAutoUpdateCheckInterval = Duration(hours: 24);
+
+/// Returns true when the release-notes / GitHub Star prompt should be shown
+/// for [currentVersion] (on fresh install or after upgrading to a newer version).
+bool shouldShowReleaseNotesPrompt({
+  required String? lastSeenVersion,
+  String currentVersion = kAppVersion,
+}) {
+  final String? seen = lastSeenVersion?.trim();
+  if (seen == null || seen.isEmpty) return true;
+  return compareAppVersions(currentVersion, seen) > 0;
+}
+
+/// Returns true when an automatic background update check is due.
+bool shouldRunAutoUpdateCheck({
+  required int? lastCheckEpochMs,
+  required DateTime now,
+  Duration interval = kAutoUpdateCheckInterval,
+}) {
+  if (lastCheckEpochMs == null || lastCheckEpochMs <= 0) return true;
+  final int elapsedMs = now.millisecondsSinceEpoch - lastCheckEpochMs;
+  if (elapsedMs < -interval.inMilliseconds) {
+    // Handle system clock moved far backward.
+    return true;
+  }
+  return elapsedMs >= interval.inMilliseconds;
+}
+
+/// Returns true when [result] represents a newer release that the user has not
+/// explicitly dismissed.
+bool shouldNotifyAvailableUpdate(
+  AppUpdateResult result, {
+  String? dismissedVersion,
+}) {
+  if (result.status != AppUpdateStatus.available) return false;
+  final String? latest = result.latestVersion?.trim();
+  if (latest == null || latest.isEmpty) return false;
+  final String? dismissed = dismissedVersion?.trim();
+  if (dismissed == null || dismissed.isEmpty) return true;
+  return compareAppVersions(latest, dismissed) > 0;
+}
 
 enum AppUpdateStatus { upToDate, available, failed }
 
@@ -55,8 +98,32 @@ int compareAppVersions(String a, String b) {
   return 0;
 }
 
+/// Returns a normalized safe HTTP(S) URL string, or `null` if invalid/unsafe.
+String? sanitizeExternalHttpUrl(
+  String rawUrl, {
+  bool httpsOnly = false,
+}) {
+  final String trimmed = rawUrl.trim();
+  if (trimmed.isEmpty || trimmed.length > 2048 || trimmed.endsWith(r'\')) {
+    return null;
+  }
+  for (int i = 0; i < trimmed.length; i++) {
+    final int code = trimmed.codeUnitAt(i);
+    if (code <= 0x20 || code == 0x22) return null;
+  }
+  final Uri? uri = Uri.tryParse(trimmed);
+  if (uri == null || uri.host.isEmpty) return null;
+  final String scheme = uri.scheme.toLowerCase();
+  if (httpsOnly ? scheme != 'https' : (scheme != 'https' && scheme != 'http')) {
+    return null;
+  }
+  final String normalized = uri.toString();
+  if (normalized.length > 2048 || normalized.endsWith(r'\')) return null;
+  return normalized;
+}
+
 /// Queries GitHub Releases for a newer version of GearLab.
-/// Only invoked explicitly when the user taps "Check for updates".
+/// Invoked on manual "Check for updates" and throttled 24-hour startup checks.
 Future<AppUpdateResult> checkForAppUpdate({
   String currentVersion = kAppVersion,
   String apiUrl = kGitHubLatestApiUrl,
@@ -106,10 +173,11 @@ Future<AppUpdateResult> checkForAppUpdate({
       );
     }
     final String normalizedLatest = rawTag.replaceFirst(RegExp(r'^[vV]'), '');
-    final String htmlUrl = (decoded['html_url'] as String? ?? '').trim();
-    final String releaseUrl = htmlUrl.startsWith('https://')
-        ? htmlUrl
-        : kGitHubReleasesUrl;
+    final String? safeReleaseUrl = sanitizeExternalHttpUrl(
+      decoded['html_url'] as String? ?? '',
+      httpsOnly: true,
+    );
+    final String releaseUrl = safeReleaseUrl ?? kGitHubReleasesUrl;
     if (compareAppVersions(normalizedLatest, currentVersion) > 0) {
       return AppUpdateResult(
         status: AppUpdateStatus.available,

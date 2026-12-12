@@ -118,17 +118,9 @@ class _InspectorPaneState extends State<_InspectorPane> {
                                 style: GlType.caption.copyWith(color: p.ink3),
                               ),
                               ExcludeSemantics(
-                                child: SizedBox(
-                                  height: 26,
-                                  child: FittedBox(
-                                    fit: BoxFit.contain,
-                                    child: Switch(
-                                      value: widget.controller.syncAll,
-                                      onChanged: widget.controller.setSyncAll,
-                                      materialTapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                  ),
+                                child: GlInlineSwitch(
+                                  value: widget.controller.syncAll,
+                                  onChanged: widget.controller.setSyncAll,
                                 ),
                               ),
                             ],

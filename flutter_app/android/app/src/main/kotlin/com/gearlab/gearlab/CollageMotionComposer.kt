@@ -31,6 +31,7 @@ import java.io.FileOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlin.math.min
@@ -69,14 +70,19 @@ object CollageMotionComposer {
   private val mainHandler = Handler(Looper.getMainLooper())
   private val activeTransformer = AtomicReference<Transformer?>(null)
   private val activeLatch = AtomicReference<CountDownLatch?>(null)
-  private val cancelRequested = AtomicBoolean(false)
+  private val cancelGen = AtomicLong(0L)
 
-  fun resetCancel() {
-    cancelRequested.set(false)
-  }
+  /**
+   * Captures a monotonic job generation on the caller thread before dispatching
+   * onto [motionExecutor], avoiding a race where [cancelActive] fires before the
+   * queued worker starts.
+   */
+  fun beginJob(): Long = cancelGen.incrementAndGet()
+
+  fun isCancelled(jobGen: Long): Boolean = cancelGen.get() != jobGen
 
   fun cancelActive() {
-    cancelRequested.set(true)
+    cancelGen.incrementAndGet()
     val t = activeTransformer.getAndSet(null)
     if (t != null) {
       if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -107,8 +113,9 @@ object CollageMotionComposer {
     cells: List<MotionCellSpec>,
     keepFirstAudio: Boolean,
     outMp4Path: String,
+    jobGen: Long = cancelGen.get(),
   ): Long? {
-    if (cells.isEmpty() || !File(basePngPath).exists()) return null
+    if (isCancelled(jobGen) || cells.isEmpty() || !File(basePngPath).exists()) return null
     val outW = evenDim(outputWidth)
     val outH = evenDim(outputHeight)
     val cacheRoot = File(context.cacheDir, "GearLab").apply { mkdirs() }
@@ -143,7 +150,7 @@ object CollageMotionComposer {
       var bgAlreadyHasAudio = false
 
       for (batchIdx in batches.indices) {
-        if (cancelRequested.get()) return null
+        if (isCancelled(jobGen)) return null
         val batch = batches[batchIdx]
         val isFinalPass = batchIdx == batches.lastIndex
         val passOutFile = if (isFinalPass) {
@@ -241,8 +248,8 @@ object CollageMotionComposer {
           compBuilder.setEffects(Effects(emptyList(), listOf(OverlayEffect(listOf(bmpOverlay)))))
         }
 
-        val ok = runTransformerBlocking(context, compBuilder.build(), passOutFile)
-        if (!ok || cancelRequested.get()) return null
+        val ok = runTransformerBlocking(context, compBuilder.build(), passOutFile, jobGen)
+        if (!ok || isCancelled(jobGen)) return null
 
         currentBgPath = passOutFile.absolutePath
         currentBgIsVideo = true
@@ -286,8 +293,9 @@ object CollageMotionComposer {
     overlayPngPath: String?,
     keepAudio: Boolean,
     outMp4Path: String,
+    jobGen: Long = cancelGen.get(),
   ): Long? {
-    if (!File(videoPath).exists() || cols <= 0 || rows <= 0) return null
+    if (isCancelled(jobGen) || !File(videoPath).exists() || cols <= 0 || rows <= 0) return null
     val outW = evenDim(outputWidth)
     val outH = evenDim(outputHeight)
     var overlayBitmap: Bitmap? = null
@@ -345,8 +353,8 @@ object CollageMotionComposer {
         .build()
 
       val outFile = File(outMp4Path).also { it.parentFile?.mkdirs() }
-      val ok = runTransformerBlocking(context, composition, outFile)
-      return if (ok && !cancelRequested.get()) targetDurationMs * 500L else null
+      val ok = runTransformerBlocking(context, composition, outFile, jobGen)
+      return if (ok && !isCancelled(jobGen)) targetDurationMs * 500L else null
     } catch (_: Throwable) {
       return null
     } finally {
@@ -497,15 +505,16 @@ object CollageMotionComposer {
     context: Context,
     composition: Composition,
     outFile: File,
+    jobGen: Long,
   ): Boolean {
-    if (cancelRequested.get()) return false
+    if (isCancelled(jobGen)) return false
     if (outFile.exists()) outFile.delete()
     val latch = CountDownLatch(1)
     activeLatch.set(latch)
     val succeeded = AtomicBoolean(false)
 
     mainHandler.post {
-      if (cancelRequested.get()) {
+      if (isCancelled(jobGen)) {
         activeLatch.compareAndSet(latch, null)
         latch.countDown()
         return@post
@@ -518,7 +527,7 @@ object CollageMotionComposer {
               override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                 activeTransformer.set(null)
                 activeLatch.compareAndSet(latch, null)
-                succeeded.set(!cancelRequested.get() && outFile.exists() && outFile.length() > 1024L)
+                succeeded.set(!isCancelled(jobGen) && outFile.exists() && outFile.length() > 1024L)
                 latch.countDown()
               }
 
@@ -551,10 +560,21 @@ object CollageMotionComposer {
       false
     }
     if (!completedInTime) {
-      cancelActive()
+      if (cancelGen.compareAndSet(jobGen, jobGen + 1L)) {
+        val t = activeTransformer.getAndSet(null)
+        if (t != null) {
+          mainHandler.post {
+            try {
+              t.cancel()
+            } catch (_: Throwable) {
+            }
+          }
+        }
+        activeLatch.compareAndSet(latch, null)
+      }
       return false
     }
-    if (cancelRequested.get()) {
+    if (isCancelled(jobGen)) {
       try {
         if (outFile.exists()) outFile.delete()
       } catch (_: Throwable) {

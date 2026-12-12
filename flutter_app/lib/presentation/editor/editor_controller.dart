@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'dart:ui' show Color, Offset;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app/app_preferences.dart';
+import '../../domain/app_update.dart';
+import '../../domain/canvas_utils.dart';
 import '../../domain/catalog.dart';
 import '../../domain/collage_renderer.dart';
 import '../../domain/exif_metadata.dart';
@@ -90,9 +92,14 @@ class RemovedPhotoEntry {
 }
 
 class GearLabController extends ChangeNotifier {
-  GearLabController(this.platform)
-    : _store = WorkspaceStore(platform),
-      _exporter = ExportService(platform) {
+  GearLabController(
+    this.platform, {
+    Future<AppUpdateResult> Function()? updateChecker,
+    DateTime Function()? clock,
+  }) : _store = WorkspaceStore(platform),
+       _exporter = ExportService(platform),
+       _updateChecker = updateChecker ?? checkForAppUpdate,
+       _clock = clock ?? DateTime.now {
     platform.setMotionPreviewCompletedListener(_handleMotionPreviewCompleted);
   }
 
@@ -104,6 +111,8 @@ class GearLabController extends ChangeNotifier {
   final AppPlatform platform;
   final WorkspaceStore _store;
   final ExportService _exporter;
+  final Future<AppUpdateResult> Function() _updateChecker;
+  final DateTime Function() _clock;
 
   final List<PhotoItem> photos = <PhotoItem>[];
   int selectedIndex = -1;
@@ -176,8 +185,33 @@ class GearLabController extends ChangeNotifier {
   final ValueNotifier<List<String>> favoriteCameras =
       ValueNotifier<List<String>>(const <String>[]);
 
+  /// User-imported local `.ttf` / `.otf` fonts persisted in managed storage.
+  final ValueNotifier<List<CustomFontEntry>> customFonts =
+      ValueNotifier<List<CustomFontEntry>>(const <CustomFontEntry>[]);
+  final Set<String> _loadedCustomFontFamilies = <String>{};
+
   /// True while the stage photo eyedropper is active for sampling camera bg color.
   final ValueNotifier<bool> eyedropperActive = ValueNotifier<bool>(false);
+
+  /// True when the post-install / post-upgrade release-notes & Star dialog
+  /// should be presented once the UI is ready.
+  final ValueNotifier<bool> pendingReleasePrompt = ValueNotifier<bool>(false);
+
+  /// Non-null when the background 24-hour update check discovers a newer
+  /// GitHub Release that the user has not dismissed.
+  final ValueNotifier<AppUpdateResult?> availableUpdate =
+      ValueNotifier<AppUpdateResult?>(null);
+
+  String? _lastSeenVersion;
+  bool _hasClickedGitHubStar = false;
+  int? _lastUpdateCheckMs;
+  String? _dismissedUpdateVersion;
+  Timer? _autoUpdateTimer;
+
+  bool get hasClickedGitHubStar => _hasClickedGitHubStar;
+  String? get lastSeenVersion => _lastSeenVersion;
+  int? get lastUpdateCheckMs => _lastUpdateCheckMs;
+  String? get dismissedUpdateVersion => _dismissedUpdateVersion;
 
   ui.Image? _cameraBgImage;
   String _cameraBgLoadedPath = '';
@@ -246,7 +280,7 @@ class GearLabController extends ChangeNotifier {
   void _pinAndLoadCamera(String id) {
     CameraCatalog.pin(id);
     if (!CameraCatalog.images.containsKey(id)) {
-      unawaited(CameraCatalog.loadOne(id));
+      unawaited(CameraCatalog.loadOne(id, onlyIfPinned: true));
     }
   }
 
@@ -319,6 +353,7 @@ class GearLabController extends ChangeNotifier {
   Future<void> persistNow() async {
     _saveTimer?.cancel();
     if (_restoring || _disposed) return;
+    _flushTransientStyleIfDirty(notify: false);
     await _store.writeState(_stateToJson);
   }
 
@@ -326,10 +361,14 @@ class GearLabController extends ChangeNotifier {
   void flushStateSync() {
     _saveTimer?.cancel();
     if (_restoring || _disposed) return;
+    _flushTransientStyleIfDirty(notify: false);
     _store.writeStateSync(_stateToJson());
   }
 
   Map<String, dynamic> _stateToJson() {
+    final StyleSettings persistedStyle = _transientFontOrigin == null
+        ? currentStyle
+        : _styleWithOriginFont(currentStyle.clone());
     return <String, dynamic>{
       'version': 2,
       'preferences': preferences.value.toJson(),
@@ -343,7 +382,16 @@ class GearLabController extends ChangeNotifier {
       'exportScope': exportScope.name,
       'exportPreserveMotion': exportPreserveMotion,
       'exportKeepMotionAudio': exportKeepMotionAudio,
-      'currentStyle': WorkspaceStore.styleToJson(currentStyle),
+      if (_lastSeenVersion != null && _lastSeenVersion!.isNotEmpty)
+        'lastSeenVersion': _lastSeenVersion,
+      if (_hasClickedGitHubStar) 'hasClickedGitHubStar': true,
+      if (_lastUpdateCheckMs != null) 'lastUpdateCheckMs': _lastUpdateCheckMs,
+      if (_dismissedUpdateVersion != null &&
+          _dismissedUpdateVersion!.isNotEmpty)
+        'dismissedUpdateVersion': _dismissedUpdateVersion,
+      if (customFonts.value.isNotEmpty)
+        'customFonts': WorkspaceStore.customFontsToJson(customFonts.value),
+      'currentStyle': WorkspaceStore.styleToJson(persistedStyle),
       'photos': photos
           .map(
             (PhotoItem photo) => <String, dynamic>{
@@ -376,6 +424,85 @@ class GearLabController extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const Duration kStartupUpdateCheckDelay = Duration(seconds: 2);
+
+  /// Triggers post-install / post-upgrade release-notes prompt and schedules
+  /// the 24-hour throttled silent GitHub Releases update check.
+  void scheduleStartupPrompts({
+    Duration updateDelay = kStartupUpdateCheckDelay,
+  }) {
+    if (_disposed) return;
+    if (shouldShowReleaseNotesPrompt(lastSeenVersion: _lastSeenVersion)) {
+      pendingReleasePrompt.value = true;
+    }
+    if (shouldRunAutoUpdateCheck(
+      lastCheckEpochMs: _lastUpdateCheckMs,
+      now: _clock(),
+    )) {
+      _autoUpdateTimer?.cancel();
+      if (updateDelay <= Duration.zero) {
+        unawaited(_runSilentUpdateCheck());
+      } else {
+        _autoUpdateTimer = Timer(updateDelay, () {
+          unawaited(_runSilentUpdateCheck());
+        });
+      }
+    }
+  }
+
+  Future<void> _runSilentUpdateCheck() async {
+    if (_disposed) return;
+    _lastUpdateCheckMs = _clock().millisecondsSinceEpoch;
+    _scheduleSave();
+    final AppUpdateResult result = await _updateChecker();
+    if (_disposed) return;
+    if (shouldNotifyAvailableUpdate(
+      result,
+      dismissedVersion: _dismissedUpdateVersion,
+    )) {
+      availableUpdate.value = result;
+    }
+  }
+
+  /// Records that the user saw (or acted on) the current version's release
+  /// notes / GitHub Star prompt so it never shows twice for the same version.
+  void markReleasePromptSeen({bool clickedStar = false}) {
+    if (_disposed) return;
+    _lastSeenVersion = kAppVersion;
+    if (clickedStar) {
+      _hasClickedGitHubStar = true;
+    }
+    pendingReleasePrompt.value = false;
+    notifyListeners();
+  }
+
+  /// Dismisses the background update notification. When [ignoreVersion] is
+  /// true, persists the version so the user is not reminded again until a newer
+  /// version is released.
+  void dismissAvailableUpdate({bool ignoreVersion = false}) {
+    if (_disposed) return;
+    final String? latest = availableUpdate.value?.latestVersion;
+    if (ignoreVersion && latest != null && latest.isNotEmpty) {
+      _dismissedUpdateVersion = latest;
+      _scheduleSave();
+    }
+    availableUpdate.value = null;
+  }
+
+  /// Runs an explicit user-initiated update check from Settings, bypassing the
+  /// 24-hour automatic cooldown and refreshing the saved check timestamp.
+  Future<AppUpdateResult> checkUpdateManually() async {
+    final AppUpdateResult result = await _updateChecker();
+    if (!_disposed) {
+      _lastUpdateCheckMs = _clock().millisecondsSinceEpoch;
+      if (result.status == AppUpdateStatus.upToDate) {
+        availableUpdate.value = null;
+      }
+      _scheduleSave();
+    }
+    return result;
+  }
+
   Future<({List<dynamic> rawPhotos, int savedIndex})> _restoreMetadata() async {
     _restoring = true;
     List<dynamic> rawPhotos = const <dynamic>[];
@@ -392,6 +519,17 @@ class GearLabController extends ChangeNotifier {
       favoriteCameras.value = WorkspaceStore.cameraIdsFrom(
         state['favoriteCameras'],
       );
+      final List<CustomFontEntry> savedFonts =
+          WorkspaceStore.customFontsFromJson(state['customFonts']);
+      if (savedFonts.isNotEmpty) {
+        final List<CustomFontEntry> validFonts = <CustomFontEntry>[];
+        for (final CustomFontEntry entry in savedFonts) {
+          if (await _registerCustomFont(entry)) {
+            validFonts.add(entry);
+          }
+        }
+        customFonts.value = List<CustomFontEntry>.unmodifiable(validFonts);
+      }
       syncAll = state['syncAll'] is bool ? state['syncAll'] as bool : true;
       final Object? savedFolder = state['exportFolder'];
       if (savedFolder is String &&
@@ -420,7 +558,22 @@ class GearLabController extends ChangeNotifier {
       if (state['exportKeepMotionAudio'] is bool) {
         exportKeepMotionAudio = state['exportKeepMotionAudio'] as bool;
       }
+      if (state['lastSeenVersion'] is String) {
+        final String v = (state['lastSeenVersion'] as String).trim();
+        if (v.isNotEmpty) _lastSeenVersion = v;
+      }
+      if (state['hasClickedGitHubStar'] is bool) {
+        _hasClickedGitHubStar = state['hasClickedGitHubStar'] as bool;
+      }
+      if (state['lastUpdateCheckMs'] is num) {
+        _lastUpdateCheckMs = (state['lastUpdateCheckMs'] as num).toInt();
+      }
+      if (state['dismissedUpdateVersion'] is String) {
+        final String v = (state['dismissedUpdateVersion'] as String).trim();
+        if (v.isNotEmpty) _dismissedUpdateVersion = v;
+      }
       currentStyle = WorkspaceStore.styleFromJson(state['currentStyle']);
+      _sanitizeStyleCustomFonts(currentStyle);
       if (state['photos'] is List) {
         rawPhotos = state['photos'] as List<dynamic>;
       }
@@ -461,6 +614,7 @@ class GearLabController extends ChangeNotifier {
               ? currentStyle.clone()
               : (WorkspaceStore.styleFromJson(rawPhoto['style'])
                   ..mode = currentStyle.mode);
+          _sanitizeStyleCustomFonts(restoredStyle);
           MotionPhotoData? restoredMotion = WorkspaceStore.motionPhotoFromJson(
             rawPhoto['motionPhoto'],
           );
@@ -540,6 +694,13 @@ class GearLabController extends ChangeNotifier {
       _restoring = false;
       notifyListeners();
       if (restoreSucceeded) {
+        final Set<String> activeBackgroundPaths = <String>{
+          if (currentStyle.cameraBgImagePath.isNotEmpty)
+            currentStyle.cameraBgImagePath,
+          for (final PhotoItem item in photos)
+            if (item.style.cameraBgImagePath.isNotEmpty)
+              item.style.cameraBgImagePath,
+        };
         unawaited(
           _store.cleanupOrphanPhotos(
             photos.map((PhotoItem item) => item.path).toSet(),
@@ -547,6 +708,10 @@ class GearLabController extends ChangeNotifier {
                 .map((PhotoItem item) => item.motionPhoto?.videoPath)
                 .whereType<String>()
                 .toSet(),
+            activeFontPaths: customFonts.value
+                .map((CustomFontEntry entry) => entry.path)
+                .toSet(),
+            activeBackgroundPaths: activeBackgroundPaths,
           ),
         );
       }
@@ -903,6 +1068,8 @@ class GearLabController extends ChangeNotifier {
 
   void selectPhoto(int index) {
     if (index < 0 || index >= photos.length) return;
+    _flushTransientStyleIfDirty(notify: false);
+    _revertTransientFontPreview(notify: false);
     if (eyedropperActive.value) eyedropperActive.value = false;
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     selectedIndex = index;
@@ -1018,6 +1185,7 @@ class GearLabController extends ChangeNotifier {
     _collageManualSelection = entry.previousCollageManualSelection;
     if (!syncAll && selectedPhoto != null) {
       _loadPhotoStylePreservingMode(selectedPhoto!);
+      _pinAndLoadCamera(currentStyle.cameraId);
       if (currentStyle.cameraBgStyle == CameraBgStyle.image &&
           currentStyle.cameraBgImagePath.isNotEmpty) {
         unawaited(_ensureCameraBgImageLoaded(currentStyle.cameraBgImagePath));
@@ -1069,6 +1237,7 @@ class GearLabController extends ChangeNotifier {
 
   void setSyncAll(bool value) {
     if (syncAll == value) return;
+    _flushTransientStyleIfDirty(notify: false);
     syncAll = value;
     if (value) {
       _copyStyleToAll();
@@ -1106,8 +1275,14 @@ class GearLabController extends ChangeNotifier {
 
   void setCameraScale(double v) => _mutateStyle((StyleSettings s) => s.cameraScale = v);
   void setShowTitle(bool v) => _mutateStyle((StyleSettings s) => s.showTitle = v);
+  void setShowSubtitle(bool v) =>
+      _mutateStyle((StyleSettings s) => s.showSubtitle = v);
   void setTitle(String v) => _mutateStyle((StyleSettings s) => s.title = v);
   void setSubtitle(String v) => _mutateStyle((StyleSettings s) => s.subtitle = v);
+  void setTitleScale(double v) =>
+      _mutateStyle((StyleSettings s) => s.titleScale = v);
+  void setSubtitleScale(double v) =>
+      _mutateStyle((StyleSettings s) => s.subtitleScale = v);
   void setEyedropperActive(bool active) {
     final bool next =
         active &&
@@ -1132,6 +1307,12 @@ class GearLabController extends ChangeNotifier {
 
   void setCameraBgBlur(double v) =>
       _mutateStyle((StyleSettings s) => s.cameraBgBlur = v);
+
+  void setLandscapeLayout(LandscapePosterLayout v) =>
+      _mutateStyle((StyleSettings s) => s.landscapeLayout = v);
+
+  void setPortraitLayout(PortraitPosterLayout v) =>
+      _mutateStyle((StyleSettings s) => s.portraitLayout = v);
 
   void setPortraitOrder(PortraitSplitOrder v) =>
       _mutateStyle((StyleSettings s) => s.portraitOrder = v);
@@ -1168,7 +1349,7 @@ class GearLabController extends ChangeNotifier {
     final String previousPath = currentStyle.cameraBgImagePath;
     _cameraBgLoadSeq++;
     _cameraBgLoadedPath = '';
-    _cameraBgImage?.dispose();
+    deferDisposeImage(_cameraBgImage);
     _cameraBgImage = null;
     _mutateStyle((StyleSettings s) => s.cameraBgImagePath = '');
     if (previousPath.isNotEmpty && !_isBackgroundPathReferenced(previousPath)) {
@@ -1194,7 +1375,7 @@ class GearLabController extends ChangeNotifier {
       final ui.Image? previous = _cameraBgImage;
       _cameraBgImage = decoded;
       _cameraBgLoadedPath = path;
-      previous?.dispose();
+      deferDisposeImage(previous);
       stageRevision.value++;
       _notifyTransient();
     } catch (_) {
@@ -1220,6 +1401,8 @@ class GearLabController extends ChangeNotifier {
 
   void setComposeMode(ComposeMode value) {
     if (currentStyle.mode == value) return;
+    _flushTransientStyleIfDirty(notify: false);
+    _revertTransientFontPreview(notify: false);
     if (eyedropperActive.value) eyedropperActive.value = false;
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     currentStyle.mode = value;
@@ -1297,9 +1480,301 @@ class GearLabController extends ChangeNotifier {
     _mutateStyle((StyleSettings s) => s.watermark.layout = v);
   }
 
+  Future<bool> _registerCustomFont(CustomFontEntry entry) async {
+    if (_loadedCustomFontFamilies.contains(entry.family)) return true;
+    try {
+      final File file = File(entry.path);
+      if (!await file.exists()) return false;
+      final Uint8List bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return false;
+      final FontLoader loader = FontLoader(entry.family);
+      loader.addFont(Future<ByteData>.value(ByteData.sublistView(bytes)));
+      await loader.load();
+      _loadedCustomFontFamilies.add(entry.family);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  ({
+    ComposeMode mode,
+    WatermarkFont font,
+    String customFontFamily,
+  })?
+  _transientFontOrigin;
+
+  bool get _hasTransientFontPreview => _transientFontOrigin != null;
+
+  void _sanitizeStyleCustomFonts(StyleSettings style) {
+    final Set<String> validFamilies = customFonts.value
+        .map((CustomFontEntry e) => e.family)
+        .toSet();
+    if (style.watermark.customFontFamily.isNotEmpty &&
+        !validFamilies.contains(style.watermark.customFontFamily)) {
+      style.watermark.customFontFamily = '';
+    }
+    if (style.cameraCustomFontFamily.isNotEmpty &&
+        !validFamilies.contains(style.cameraCustomFontFamily)) {
+      style.cameraCustomFontFamily = '';
+    }
+    if (style.collage.customFontFamily.isNotEmpty &&
+        !validFamilies.contains(style.collage.customFontFamily)) {
+      style.collage.customFontFamily = '';
+    }
+  }
+
+  ({WatermarkFont font, String customFontFamily}) _readFontForMode(
+    StyleSettings style,
+    ComposeMode mode,
+  ) {
+    switch (mode) {
+      case ComposeMode.camera:
+        return (
+          font: style.cameraFont,
+          customFontFamily: style.cameraCustomFontFamily,
+        );
+      case ComposeMode.collage:
+        return (
+          font: style.collage.font,
+          customFontFamily: style.collage.customFontFamily,
+        );
+      case ComposeMode.watermark:
+        return (
+          font: style.watermark.font,
+          customFontFamily: style.watermark.customFontFamily,
+        );
+    }
+  }
+
+  void _writeFontForMode(
+    StyleSettings style,
+    ComposeMode mode,
+    WatermarkFont font,
+    String customFontFamily,
+  ) {
+    switch (mode) {
+      case ComposeMode.camera:
+        style.cameraFont = font;
+        style.cameraCustomFontFamily = customFontFamily;
+      case ComposeMode.collage:
+        style.collage.font = font;
+        style.collage.customFontFamily = customFontFamily;
+      case ComposeMode.watermark:
+        style.watermark.font = font;
+        style.watermark.customFontFamily = customFontFamily;
+    }
+  }
+
+  StyleSettings _styleWithOriginFont(StyleSettings target) {
+    final origin = _transientFontOrigin;
+    if (origin == null) return target;
+    final String restoredCustom =
+        origin.customFontFamily.isEmpty ||
+            customFonts.value.any(
+              (CustomFontEntry f) => f.family == origin.customFontFamily,
+            )
+        ? origin.customFontFamily
+        : '';
+    _writeFontForMode(target, origin.mode, origin.font, restoredCustom);
+    return target;
+  }
+
+  void _revertTransientFontPreview({bool notify = true}) {
+    final origin = _transientFontOrigin;
+    if (origin == null) return;
+    _styleWithOriginFont(currentStyle);
+    _transientFontOrigin = null;
+    if (notify && !_disposed) {
+      stageRevision.value++;
+    }
+  }
+
+  /// Temporarily previews a font on the active canvas without syncing all
+  /// photos, rebuilding the whole editor tree, or writing `state.json`.
+  /// Call [clearTransientFontPreview] to restore or a normal `set*Font`
+  /// setter to commit.
+  void previewFontTransient({
+    required ComposeMode mode,
+    required WatermarkFont font,
+    required String customFontFamily,
+  }) {
+    if (_disposed) return;
+    if (_transientFontOrigin != null && _transientFontOrigin!.mode != mode) {
+      _revertTransientFontPreview(notify: false);
+    }
+    if (_transientFontOrigin == null) {
+      final current = _readFontForMode(currentStyle, mode);
+      _transientFontOrigin = (
+        mode: mode,
+        font: current.font,
+        customFontFamily: current.customFontFamily,
+      );
+    }
+    _writeFontForMode(currentStyle, mode, font, customFontFamily);
+    stageRevision.value++;
+  }
+
+  /// Restores the previously committed font after cancelling a hover/keyboard
+  /// preview in the desktop font popover. Pass [notify] = false when called
+  /// from a widget's `dispose()` so no listener runs mid-teardown.
+  void clearTransientFontPreview({
+    ComposeMode? mode,
+    WatermarkFont? font,
+    String? customFontFamily,
+    bool notify = true,
+  }) {
+    if (_disposed || _transientFontOrigin == null) return;
+    if (mode != null && font != null && customFontFamily != null) {
+      final String safeCustom =
+          customFontFamily.isEmpty ||
+              customFonts.value.any(
+                (CustomFontEntry f) => f.family == customFontFamily,
+              )
+          ? customFontFamily
+          : '';
+      _transientFontOrigin = (
+        mode: mode,
+        font: font,
+        customFontFamily: safeCustom,
+      );
+    }
+    _revertTransientFontPreview(notify: notify);
+  }
+
   void setWatermarkFont(WatermarkFont v) {
-    if (currentStyle.watermark.font == v) return;
-    _mutateStyle((StyleSettings s) => s.watermark.font = v);
+    if (!_hasTransientFontPreview &&
+        currentStyle.watermark.font == v &&
+        currentStyle.watermark.customFontFamily.isEmpty) {
+      return;
+    }
+    _transientFontOrigin = null;
+    _mutateStyle((StyleSettings s) {
+      s.watermark.font = v;
+      s.watermark.customFontFamily = '';
+    });
+  }
+
+  void setWatermarkCustomFont(String family) {
+    if (!_hasTransientFontPreview &&
+        currentStyle.watermark.customFontFamily == family) {
+      return;
+    }
+    _transientFontOrigin = null;
+    _mutateStyle((StyleSettings s) => s.watermark.customFontFamily = family);
+  }
+
+  void setCameraFont(WatermarkFont v) {
+    if (!_hasTransientFontPreview &&
+        currentStyle.cameraFont == v &&
+        currentStyle.cameraCustomFontFamily.isEmpty) {
+      return;
+    }
+    _transientFontOrigin = null;
+    _mutateStyle((StyleSettings s) {
+      s.cameraFont = v;
+      s.cameraCustomFontFamily = '';
+    });
+  }
+
+  void setCameraCustomFont(String family) {
+    if (!_hasTransientFontPreview &&
+        currentStyle.cameraCustomFontFamily == family) {
+      return;
+    }
+    _transientFontOrigin = null;
+    _mutateStyle((StyleSettings s) => s.cameraCustomFontFamily = family);
+  }
+
+  void setCollageFont(WatermarkFont v) {
+    if (!_hasTransientFontPreview &&
+        currentStyle.collage.font == v &&
+        currentStyle.collage.customFontFamily.isEmpty) {
+      return;
+    }
+    _transientFontOrigin = null;
+    _mutateStyle((StyleSettings s) {
+      s.collage.font = v;
+      s.collage.customFontFamily = '';
+    });
+  }
+
+  void setCollageCustomFont(String family) {
+    if (!_hasTransientFontPreview &&
+        currentStyle.collage.customFontFamily == family) {
+      return;
+    }
+    _transientFontOrigin = null;
+    _mutateStyle((StyleSettings s) => s.collage.customFontFamily = family);
+  }
+
+  Future<bool> importCustomFont({
+    String? dialogTitle,
+    ComposeMode? applyToMode,
+  }) async {
+    final String? pickedPath = await platform.pickFontPath(
+      dialogTitle: dialogTitle,
+    );
+    if (pickedPath == null || pickedPath.isEmpty || _disposed) return false;
+    final CustomFontEntry? entry = await _store.importFontFile(pickedPath);
+    if (entry == null || _disposed) return false;
+    final bool loaded = await _registerCustomFont(entry);
+    if (!loaded || _disposed) {
+      unawaited(_store.deleteManagedFont(entry.path));
+      return false;
+    }
+    customFonts.value = List<CustomFontEntry>.unmodifiable(<CustomFontEntry>[
+      ...customFonts.value,
+      entry,
+    ]);
+    _transientFontOrigin = null;
+    final ComposeMode targetMode = applyToMode ?? ComposeMode.watermark;
+    _mutateStyle((StyleSettings s) {
+      switch (targetMode) {
+        case ComposeMode.camera:
+          s.cameraCustomFontFamily = entry.family;
+        case ComposeMode.collage:
+          s.collage.customFontFamily = entry.family;
+        case ComposeMode.watermark:
+          s.watermark.customFontFamily = entry.family;
+      }
+    });
+    return true;
+  }
+
+  void removeCustomFont(String id) {
+    final List<CustomFontEntry> list = customFonts.value;
+    final int idx = list.indexWhere((CustomFontEntry f) => f.id == id);
+    if (idx < 0) return;
+    final CustomFontEntry removed = list[idx];
+    final List<CustomFontEntry> next = List<CustomFontEntry>.of(list)
+      ..removeAt(idx);
+    customFonts.value = List<CustomFontEntry>.unmodifiable(next);
+    void clearFamily(StyleSettings s) {
+      if (s.watermark.customFontFamily == removed.family) {
+        s.watermark.customFontFamily = '';
+      }
+      if (s.cameraCustomFontFamily == removed.family) {
+        s.cameraCustomFontFamily = '';
+      }
+      if (s.collage.customFontFamily == removed.family) {
+        s.collage.customFontFamily = '';
+      }
+    }
+
+    clearFamily(currentStyle);
+    if (_transientFontOrigin?.customFontFamily == removed.family) {
+      _transientFontOrigin = (
+        mode: _transientFontOrigin!.mode,
+        font: _transientFontOrigin!.font,
+        customFontFamily: '',
+      );
+    }
+    for (final PhotoItem photo in photos) {
+      clearFamily(photo.style);
+    }
+    unawaited(_store.deleteManagedFont(removed.path));
+    notifyListeners();
   }
 
   void setWatermarkBgStyle(WatermarkBgStyle v) =>
@@ -1732,18 +2207,20 @@ class GearLabController extends ChangeNotifier {
   }
 
   void resetStyle() {
+    _transientFontOrigin = null;
     final ComposeMode activeMode = currentStyle.mode;
     final WatermarkLayout activeWatermarkLayout = currentStyle.watermark.layout;
     if (eyedropperActive.value) eyedropperActive.value = false;
     _cameraBgLoadSeq++;
     _cameraBgLoadedPath = '';
-    _cameraBgImage?.dispose();
+    deferDisposeImage(_cameraBgImage);
     _cameraBgImage = null;
     currentStyle = StyleSettings(mode: activeMode);
     if (activeMode == ComposeMode.watermark) {
       currentStyle.watermark.layout = activeWatermarkLayout;
     }
     currentStyle.clamp();
+    _pinAndLoadCamera(currentStyle.cameraId);
     if (syncAll) {
       _copyStyleToAll(preservePerPhotoFilmCrop: false);
     } else {
@@ -1768,7 +2245,32 @@ class GearLabController extends ChangeNotifier {
     if (photo != null) photo.style.copyFrom(currentStyle);
   }
 
+  bool _transientStyleDirty = false;
+
+  /// Updates [currentStyle] and bumps [stageRevision] during continuous slider
+  /// drags without cloning styles across every photo or rebuilding the full
+  /// editor tree. Commit via the matching `set*` setter on `onChangeEnd`.
+  void previewStyleTransient(void Function(StyleSettings style) mutate) {
+    mutate(currentStyle);
+    currentStyle.clamp();
+    _transientStyleDirty = true;
+    stageRevision.value++;
+  }
+
+  void _flushTransientStyleIfDirty({bool notify = true}) {
+    if (!_transientStyleDirty) return;
+    _transientStyleDirty = false;
+    currentStyle.clamp();
+    if (syncAll) {
+      _copyStyleToAll();
+    } else {
+      _copyStyleToSelected();
+    }
+    if (notify) notifyListeners();
+  }
+
   void _commitStyle() {
+    _transientStyleDirty = false;
     currentStyle.clamp();
     if (syncAll) {
       _copyStyleToAll();
@@ -1852,6 +2354,7 @@ class GearLabController extends ChangeNotifier {
   }
 
   Future<ExportResult> export(ExportOptions options) async {
+    _revertTransientFontPreview(notify: false);
     if (isMotionPreviewPlaying || _startingMotionPreview) {
       await stopMotionPreview();
     }
@@ -1862,6 +2365,7 @@ class GearLabController extends ChangeNotifier {
         errors: const <String>['export already in progress'],
       );
     }
+    _flushTransientStyleIfDirty(notify: false);
     if (currentStyle.mode == ComposeMode.collage) {
       return _exportCollage(options);
     }
@@ -1993,15 +2497,19 @@ class GearLabController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _saveTimer?.cancel();
+    _autoUpdateTimer?.cancel();
+    _flushTransientStyleIfDirty(notify: false);
     _store.writeStateSync(_stateToJson());
     for (final RemovedPhotoEntry entry in _pendingRemoved.toList()) {
       finalizeRemovedPhoto(entry);
     }
     _stageLru.clear();
     _stageLoading.clear();
-    _cameraBgImage?.dispose();
+    deferDisposeImage(_cameraBgImage);
     _cameraBgImage = null;
     eyedropperActive.dispose();
+    pendingReleasePrompt.dispose();
+    availableUpdate.dispose();
     _motionProbing.clear();
     for (final PhotoItem photo in photos) {
       photo.dispose();
@@ -2018,6 +2526,7 @@ class GearLabController extends ChangeNotifier {
     preferences.dispose();
     recentCameras.dispose();
     favoriteCameras.dispose();
+    customFonts.dispose();
     super.dispose();
   }
 }

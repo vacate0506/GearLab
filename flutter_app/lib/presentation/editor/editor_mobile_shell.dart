@@ -157,10 +157,18 @@ class _AndroidTopBar extends StatelessWidget {
     final bool canExport = controller.photos.isNotEmpty;
     final EdgeInsets safe = MediaQuery.paddingOf(context);
     final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final bool iconOnlyExport =
-        textScale > 1.25 && MediaQuery.sizeOf(context).width < 400;
     final String exportLabel = _exportActionLabel(controller, l10n);
-    return Container(
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double availWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final bool iconOnlyExport =
+            (textScale > 1.25 && availWidth < GlBreakpoint.contactGrid4) ||
+            (textScale > 1.15 &&
+                availWidth < GlBreakpoint.mobileExportCompact &&
+                exportLabel.length > 8);
+        return Container(
       padding: EdgeInsets.fromLTRB(
         GlSpace.md + safe.left,
         safe.top + 6,
@@ -241,13 +249,15 @@ class _AndroidTopBar extends StatelessWidget {
                     ? Icon(_exportActionIcon(controller), size: 20)
                     : Text(
                         exportLabel,
-                        style: GlType.button.copyWith(fontSize: 12.5),
+                        style: GlType.button,
                       ),
               ),
             ),
           ),
         ],
       ),
+    );
+      },
     );
   }
 }
@@ -447,15 +457,7 @@ class _SheetHeaderChrome extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const SizedBox(height: GlSpace.sm),
-          Container(
-            width: 32,
-            height: 4,
-            decoration: BoxDecoration(
-              color: p.lineStrong.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+          const GlSheetHandle(bottomMargin: 0),
           Container(
             constraints: BoxConstraints(minHeight: context.density.tapTarget),
             padding: const EdgeInsets.only(left: GlSpace.md, right: GlSpace.xs),
@@ -630,7 +632,7 @@ class _AndroidCollageContactSheetState
                   countText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: GlType.numeric.copyWith(fontSize: 12, color: p.ink3),
+                  style: GlType.numeric.copyWith(color: p.ink3),
                 ),
               ),
             ],
@@ -750,7 +752,7 @@ class _AndroidCollageContactSheetState
                 const SizedBox(width: GlSpace.sm),
                 Text(
                   photos.length.toString().padLeft(2, '0'),
-                  style: GlType.numeric.copyWith(fontSize: 11, color: p.ink3),
+                  style: GlType.numericSmall.copyWith(color: p.ink3),
                 ),
               ],
             ),
@@ -844,11 +846,11 @@ class _ContactSheetTile extends StatelessWidget {
                               ),
                               child: Text(
                                 orderNumber!.toString().padLeft(2, '0'),
-                                style: GlType.numeric.copyWith(
-                                  fontSize: 10,
+                                style: GlType.micro.copyWith(
                                   height: 1.1,
                                   color: GlPalette.dark.ink,
                                   fontWeight: FontWeight.w600,
+                                  fontFeatures: const <FontFeature>[GlType.tabular],
                                 ),
                               ),
                             )
@@ -1058,7 +1060,10 @@ class _AndroidDock extends StatelessWidget {
                   mouseCursor: SystemMouseCursors.click,
                   onTap: () => onTapItem(item.index),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: GlSpace.xs),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: GlSpace.xxs,
+                      vertical: GlSpace.xs,
+                    ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
@@ -1087,7 +1092,7 @@ class _AndroidDock extends StatelessWidget {
                                   child: Text(
                                     item.badge!,
                                     style: GlType.micro.copyWith(
-                                      fontSize: 9,
+                                      height: 1.1,
                                       color: p.onAccent,
                                       fontFeatures: const <FontFeature>[GlType.tabular],
                                     ),
@@ -1101,8 +1106,7 @@ class _AndroidDock extends StatelessWidget {
                           item.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GlType.caption.copyWith(
-                            fontSize: 10.5,
+                          style: GlType.captionSmall.copyWith(
                             color: selected ? p.accentText : p.ink2,
                             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                           ),

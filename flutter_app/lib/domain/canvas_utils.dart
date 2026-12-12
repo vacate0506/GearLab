@@ -2,6 +2,27 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+
+/// Disposes a `dart:ui` GPU [image] safely after the current frame finishes
+/// when a frame is scheduled or active, preventing use-after-free while the
+/// raster thread still references the texture handle.
+void deferDisposeImage(ui.Image? image) {
+  if (image == null) return;
+  SchedulerBinding? binding;
+  try {
+    binding = SchedulerBinding.instance;
+  } catch (_) {
+    binding = null;
+  }
+  if (binding != null &&
+      (binding.hasScheduledFrame ||
+          binding.schedulerPhase != SchedulerPhase.idle)) {
+    binding.addPostFrameCallback((_) => image.dispose());
+  } else {
+    image.dispose();
+  }
+}
 
 /// Shared off-screen recording and single-line text helpers used across
 /// `poster_renderer`, `watermark_renderer`, `collage_renderer`, and

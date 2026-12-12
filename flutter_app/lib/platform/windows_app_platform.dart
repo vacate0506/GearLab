@@ -115,6 +115,22 @@ class WindowsAppPlatform extends AppPlatform {
         .toList(growable: false);
   }
 
+  @override
+  Future<String?> pickFontPath({String? dialogTitle}) async {
+    try {
+      final List<PlatformFile> result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const <String>['ttf', 'otf'],
+        dialogTitle: dialogTitle ?? 'Import font',
+      );
+      if (result.isEmpty) return null;
+      return result.first.path;
+    } catch (e) {
+      utils.gearlabLog('pickFontPath: error -> $e');
+      return null;
+    }
+  }
+
   String? _existingDirectoryOrParent(String? path) {
     if (path == null || path.isEmpty) return null;
     final String normalized = utils.normalizeWindowsPath(path);
@@ -220,27 +236,39 @@ class WindowsAppPlatform extends AppPlatform {
 
   @override
   Future<bool> openUrl(String url) async {
-    final Uri? uri = Uri.tryParse(url);
-    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+    final String? safeUrl = sanitizeExternalHttpUrl(url);
+    if (safeUrl == null) {
+      utils.gearlabLog('openUrl: rejected invalid url');
       return false;
     }
     try {
       final bool? opened = await _dropChannel.invokeMethod<bool>(
         'openUrl',
-        url,
+        safeUrl,
       );
-      if (opened == true) return true;
-    } catch (_) {
-      // Fall back to Windows shell start.
+      if (opened == true) {
+        utils.gearlabLog('openUrl(native): ok $safeUrl');
+        return true;
+      }
+      utils.gearlabLog('openUrl(native): returned $opened for $safeUrl');
+      return false;
+    } on MissingPluginException {
+      // Fall back to detached explorer.exe only when running against an older
+      // runner binary that does not register the native openUrl handler.
+    } catch (e) {
+      utils.gearlabLog('openUrl(native): error -> $e');
+      return false;
     }
     try {
       await Process.start(
-        'cmd',
-        <String>['/c', 'start', '', url],
+        'explorer.exe',
+        <String>[safeUrl],
         mode: ProcessStartMode.detached,
       );
+      utils.gearlabLog('openUrl(explorer): ok $safeUrl');
       return true;
-    } catch (_) {
+    } catch (e) {
+      utils.gearlabLog('openUrl(explorer): error -> $e');
       return false;
     }
   }

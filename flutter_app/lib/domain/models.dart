@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+
+import 'canvas_utils.dart';
 import 'dart:ui' show Color, Offset, Rect;
 
 import 'exif_metadata.dart';
@@ -14,9 +16,13 @@ enum ExportFormat { jpg }
 
 enum ExportScope { current, all }
 
-enum CameraFinish { black, silver, green }
+enum CameraFinish { black, silver, green, white, orange }
 
 enum CameraBgStyle { solid, blur, image }
+
+enum LandscapePosterLayout { stackBalanced, stackCompact, stackSquare, stackPortrait45 }
+
+enum PortraitPosterLayout { sideBalanced, sideCompact, sideSquare, sideWide169 }
 
 enum PortraitSplitOrder { photoLeft, cameraLeft }
 
@@ -282,7 +288,33 @@ class DateBackSettings {
   }
 }
 
-enum WatermarkFont { system, sans, serif, mono }
+enum WatermarkFont {
+  system,
+  sans,
+  serif,
+  mono,
+  typewriter,
+  editorial,
+  script,
+  retroMono,
+}
+
+/// Metadata for a user-imported local `.ttf` / `.otf` font stored under
+/// managed app storage (`appData/fonts/`).
+class CustomFontEntry {
+  const CustomFontEntry({
+    required this.id,
+    required this.name,
+    required this.path,
+  });
+
+  /// Stable family name registered with Flutter's `FontLoader`.
+  String get family => 'GearLabCustom_$id';
+
+  final String id;
+  final String name;
+  final String path;
+}
 
 enum WatermarkAspect {
   original,
@@ -341,6 +373,7 @@ class WatermarkSettings {
   WatermarkSettings({
     this.layout = WatermarkLayout.centered,
     this.font = WatermarkFont.system,
+    this.customFontFamily = '',
     this.bgStyle = WatermarkBgStyle.blur,
     this.bgColor = const Color(0xFFFFFFFF),
     this.bgBlur = 0.85,
@@ -390,6 +423,9 @@ class WatermarkSettings {
 
   WatermarkLayout layout;
   WatermarkFont font;
+
+  /// Non-empty when a user-imported custom font family is active, overriding [font].
+  String customFontFamily;
   WatermarkBgStyle bgStyle;
   Color bgColor;
   double bgBlur;
@@ -417,6 +453,7 @@ class WatermarkSettings {
   void copyFrom(WatermarkSettings other) {
     layout = other.layout;
     font = other.font;
+    customFontFamily = other.customFontFamily;
     bgStyle = other.bgStyle;
     bgColor = other.bgColor;
     bgBlur = other.bgBlur;
@@ -471,6 +508,8 @@ class CollageSettings {
     this.showBeforeAfterLabels = false,
     this.beforeLabel = 'Before',
     this.afterLabel = 'After',
+    this.font = WatermarkFont.system,
+    this.customFontFamily = '',
     Map<String, Offset>? cellCropAlign,
   }) : cellCropAlign = cellCropAlign == null
            ? <String, Offset>{}
@@ -492,6 +531,8 @@ class CollageSettings {
   bool showBeforeAfterLabels;
   String beforeLabel;
   String afterLabel;
+  WatermarkFont font;
+  String customFontFamily;
 
   /// Normalized per-photo crop focus offset in `[-1.0, 1.0]` keyed by photo path.
   /// `Offset.zero` is center; `-1` aligns to top/left; `+1` aligns to bottom/right.
@@ -522,6 +563,8 @@ class CollageSettings {
     showBeforeAfterLabels = other.showBeforeAfterLabels;
     beforeLabel = other.beforeLabel;
     afterLabel = other.afterLabel;
+    font = other.font;
+    customFontFamily = other.customFontFamily;
     cellCropAlign = Map<String, Offset>.from(other.cellCropAlign);
   }
 
@@ -552,21 +595,33 @@ class CollageSettings {
 }
 
 class StyleSettings {
+  static const double kMinTitleScale = 0.60;
+  static const double kMaxTitleScale = 1.60;
+  static const double kMinSubtitleScale = 0.60;
+  static const double kMaxSubtitleScale = 1.80;
+
   StyleSettings({
     this.mode = ComposeMode.camera,
     this.cameraId = 'ricoh-gr4',
     this.cameraScale = 0.50,
     this.showTitle = true,
+    this.showSubtitle = true,
     this.title = '',
     this.subtitle = '',
+    this.titleScale = 1.0,
+    this.subtitleScale = 1.0,
     this.screenFit = ScreenFitMode.fill,
     this.screenGlare = false,
     this.topColor = const Color(0xFFFFFFFF),
     this.cameraBgStyle = CameraBgStyle.solid,
     this.cameraBgBlur = 0.70,
     this.cameraBgImagePath = '',
+    this.landscapeLayout = LandscapePosterLayout.stackBalanced,
+    this.portraitLayout = PortraitPosterLayout.sideBalanced,
     this.portraitOrder = PortraitSplitOrder.photoLeft,
     this.portraitCameraOrientation = PortraitCameraOrientation.cw90,
+    this.cameraFont = WatermarkFont.system,
+    this.cameraCustomFontFamily = '',
     WatermarkSettings? watermark,
     CollageSettings? collage,
   }) : watermark = watermark ?? WatermarkSettings(),
@@ -576,16 +631,23 @@ class StyleSettings {
   String cameraId;
   double cameraScale;
   bool showTitle;
+  bool showSubtitle;
   String title;
   String subtitle;
+  double titleScale;
+  double subtitleScale;
   ScreenFitMode screenFit;
   bool screenGlare;
   Color topColor;
   CameraBgStyle cameraBgStyle;
   double cameraBgBlur;
   String cameraBgImagePath;
+  LandscapePosterLayout landscapeLayout;
+  PortraitPosterLayout portraitLayout;
   PortraitSplitOrder portraitOrder;
   PortraitCameraOrientation portraitCameraOrientation;
+  WatermarkFont cameraFont;
+  String cameraCustomFontFamily;
   WatermarkSettings watermark;
   CollageSettings collage;
 
@@ -596,22 +658,35 @@ class StyleSettings {
     cameraId = other.cameraId;
     cameraScale = other.cameraScale;
     showTitle = other.showTitle;
+    showSubtitle = other.showSubtitle;
     title = other.title;
     subtitle = other.subtitle;
+    titleScale = other.titleScale;
+    subtitleScale = other.subtitleScale;
     screenFit = other.screenFit;
     screenGlare = other.screenGlare;
     topColor = other.topColor;
     cameraBgStyle = other.cameraBgStyle;
     cameraBgBlur = other.cameraBgBlur;
     cameraBgImagePath = other.cameraBgImagePath;
+    landscapeLayout = other.landscapeLayout;
+    portraitLayout = other.portraitLayout;
     portraitOrder = other.portraitOrder;
     portraitCameraOrientation = other.portraitCameraOrientation;
+    cameraFont = other.cameraFont;
+    cameraCustomFontFamily = other.cameraCustomFontFamily;
     watermark.copyFrom(other.watermark);
     collage.copyFrom(other.collage);
   }
 
   void clamp() {
     cameraScale = cameraScale.clamp(0.34, 0.72);
+    titleScale = titleScale.isFinite
+        ? titleScale.clamp(kMinTitleScale, kMaxTitleScale).toDouble()
+        : 1.0;
+    subtitleScale = subtitleScale.isFinite
+        ? subtitleScale.clamp(kMinSubtitleScale, kMaxSubtitleScale).toDouble()
+        : 1.0;
     cameraBgBlur = cameraBgBlur.isFinite
         ? cameraBgBlur.clamp(0.15, 1.00).toDouble()
         : 0.70;
@@ -624,6 +699,14 @@ class StyleSettings {
   String resolvedTitle(CameraTemplate template) {
     final String value = title.trim();
     return value.isEmpty ? template.displayName : value;
+  }
+
+  String resolvedSubtitle(PhotoExif? exif) {
+    final String value = subtitle.trim();
+    if (value.isNotEmpty) return value.toUpperCase();
+    if (exif == null) return '';
+    if (exif.hasCustomParams) return exif.customParams!.trim();
+    return exif.formatExposureSummary(use35mmFocal: watermark.use35mmFocal);
   }
 }
 
@@ -695,7 +778,7 @@ class PhotoItem {
     final ui.Image? previous = _stageImage;
     _stageImage = next;
     if (previous != null && !identical(previous, _thumbnail)) {
-      previous.dispose();
+      deferDisposeImage(previous);
     }
   }
 
@@ -703,13 +786,13 @@ class PhotoItem {
     final ui.Image? previous = _stageImage;
     _stageImage = null;
     if (previous != null && !identical(previous, _thumbnail)) {
-      previous.dispose();
+      deferDisposeImage(previous);
     }
   }
 
   void dispose() {
     evictStageImage();
-    _thumbnail.dispose();
+    deferDisposeImage(_thumbnail);
   }
 }
 

@@ -7,6 +7,8 @@ import 'package:flutter/rendering.dart';
 import 'canvas_utils.dart';
 import 'models.dart';
 import 'poster_renderer.dart' show inkOn, mutedInkOn;
+import 'watermark_renderer.dart'
+    show resolveWatermarkFontFallback, resolveWatermarkFontFamily;
 
 /// Returns a fresh [CollageSettings] populated with the editorial defaults for [template].
 CollageSettings collageDefaultsFor(CollageTemplate template) {
@@ -578,14 +580,25 @@ void paintCollage({
 
   final Color ink = inkOn(settings.bgColor);
   final Color muted = mutedInkOn(settings.bgColor);
+  final String? effectiveFont = resolveWatermarkFontFamily(
+    settings.font,
+    systemFamily: fontFamily,
+    customFontFamily: settings.customFontFamily,
+  );
+  final List<String>? effectiveFallback = resolveWatermarkFontFallback(
+    settings.font,
+    systemFamily: fontFamily,
+    baseFallback: fontFamilyFallback,
+    customFontFamily: settings.customFontFamily,
+  );
 
   _paintCollageHeader(
     canvas: canvas,
     plan: plan,
     settings: settings,
     muted: muted,
-    fontFamily: fontFamily,
-    fontFamilyFallback: fontFamilyFallback,
+    fontFamily: effectiveFont,
+    fontFamilyFallback: effectiveFallback,
   );
 
   for (int i = 0; i < plan.cells.length; i++) {
@@ -597,8 +610,8 @@ void paintCollage({
       photos: photos,
       cellAlignments: cellAlignments,
       muted: muted,
-      fontFamily: fontFamily,
-      fontFamilyFallback: fontFamilyFallback,
+      fontFamily: effectiveFont,
+      fontFamilyFallback: effectiveFallback,
     );
 
     if (activeCellIndex == i) {
@@ -623,8 +636,8 @@ void paintCollage({
       cell: cell,
       numberHeight: plan.numberHeight,
       ink: ink,
-      fontFamily: fontFamily,
-      fontFamilyFallback: fontFamilyFallback,
+      fontFamily: effectiveFont,
+      fontFamilyFallback: effectiveFallback,
     );
   }
 
@@ -1036,6 +1049,17 @@ Future<({Uint8List basePng, Uint8List overlayPng})> renderCollageMotionPlates({
   final Rect bounds = Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
   final Color ink = inkOn(settings.bgColor);
   final Color muted = mutedInkOn(settings.bgColor);
+  final String? effectiveFont = resolveWatermarkFontFamily(
+    settings.font,
+    systemFamily: fontFamily,
+    customFontFamily: settings.customFontFamily,
+  );
+  final List<String>? effectiveFallback = resolveWatermarkFontFallback(
+    settings.font,
+    systemFamily: fontFamily,
+    baseFallback: fontFamilyFallback,
+    customFontFamily: settings.customFontFamily,
+  );
 
   final Uint8List basePng = await recordCanvasPng(w, h, (Canvas baseCanvas) {
     baseCanvas.clipRect(bounds);
@@ -1049,8 +1073,8 @@ Future<({Uint8List basePng, Uint8List overlayPng})> renderCollageMotionPlates({
         photos: photos,
         cellAlignments: cellAlignments,
         muted: muted,
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
+        fontFamily: effectiveFont,
+        fontFamilyFallback: effectiveFallback,
       );
     }
   }, cullRect: bounds);
@@ -1079,8 +1103,8 @@ Future<({Uint8List basePng, Uint8List overlayPng})> renderCollageMotionPlates({
           ovCanvas,
           cell.rect,
           cell.badgeLabel!,
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
+          fontFamily: effectiveFont,
+          fontFamilyFallback: effectiveFallback,
         );
         ovCanvas.restore();
       }
@@ -1090,8 +1114,8 @@ Future<({Uint8List basePng, Uint8List overlayPng})> renderCollageMotionPlates({
       plan: plan,
       settings: settings,
       muted: muted,
-      fontFamily: fontFamily,
-      fontFamilyFallback: fontFamilyFallback,
+      fontFamily: effectiveFont,
+      fontFamilyFallback: effectiveFallback,
     );
     for (final CollageCell cell in plan.cells) {
       _paintCollageNumber(
@@ -1099,8 +1123,8 @@ Future<({Uint8List basePng, Uint8List overlayPng})> renderCollageMotionPlates({
         cell: cell,
         numberHeight: plan.numberHeight,
         ink: ink,
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
+        fontFamily: effectiveFont,
+        fontFamilyFallback: effectiveFallback,
       );
     }
   }, cullRect: bounds);
@@ -1178,6 +1202,8 @@ class CollagePainter extends CustomPainter {
          settings.showBeforeAfterLabels,
          settings.beforeLabel,
          settings.afterLabel,
+         settings.font,
+         settings.customFontFamily,
          activeCellIndex,
          cellAlignments == null ? null : Object.hashAll(cellAlignments),
          Object.hashAll(photos.map(identityHashCode)),

@@ -1,7 +1,8 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/design/theme.dart';
 import 'package:gearlab/domain/catalog.dart';
@@ -15,6 +16,8 @@ import 'support/fake_app_platform.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/editor_page.dart';
 import 'package:gearlab/presentation/editor/export_dialog.dart';
+import 'package:gearlab/presentation/editor/font_picker_field.dart';
+import 'package:gearlab/presentation/editor/workspace_store.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
@@ -966,6 +969,108 @@ void main() {
         );
         expect(pChanged.shouldRepaint(p1), isTrue);
 
+        style.cameraFont = WatermarkFont.editorial;
+        final PosterPainter pFontChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(pFontChanged.shouldRepaint(pChanged), isTrue);
+
+        style.portraitLayout = PortraitPosterLayout.sideWide169;
+        final PosterPainter pPortraitLayoutChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(pPortraitLayoutChanged.shouldRepaint(pFontChanged), isTrue);
+
+        style.portraitOrder = PortraitSplitOrder.cameraLeft;
+        final PosterPainter pPortraitOrderChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(
+          pPortraitOrderChanged.shouldRepaint(pPortraitLayoutChanged),
+          isTrue,
+        );
+
+        style.portraitCameraOrientation = PortraitCameraOrientation.ccw90;
+        final PosterPainter pPortraitOrientChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(
+          pPortraitOrientChanged.shouldRepaint(pPortraitOrderChanged),
+          isTrue,
+        );
+
+        style.landscapeLayout = LandscapePosterLayout.stackPortrait45;
+        final PosterPainter pLandscapeLayoutChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(
+          pLandscapeLayoutChanged.shouldRepaint(pPortraitOrientChanged),
+          isTrue,
+        );
+
+        style.titleScale = 1.3;
+        final PosterPainter pTitleScaleChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(
+          pTitleScaleChanged.shouldRepaint(pLandscapeLayoutChanged),
+          isTrue,
+        );
+
+        style.subtitleScale = 1.4;
+        final PosterPainter pSubtitleScaleChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(
+          pSubtitleScaleChanged.shouldRepaint(pTitleScaleChanged),
+          isTrue,
+        );
+
+        style.showSubtitle = false;
+        final PosterPainter pShowSubtitleChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+        );
+        expect(
+          pShowSubtitleChanged.shouldRepaint(pSubtitleScaleChanged),
+          isTrue,
+        );
+
+        final PosterPainter pExifChanged = PosterPainter(
+          style: style,
+          template: tpl,
+          photo: photoA,
+          camera: null,
+          exif: const PhotoExif(focalLength35mm: 35, fNumber: 2.0, iso: 200),
+        );
+        expect(
+          pExifChanged.shouldRepaint(pShowSubtitleChanged),
+          isTrue,
+        );
+
         final CollageSettings col = CollageSettings();
         final CollagePainter c1 = CollagePainter(
           settings: col,
@@ -982,6 +1087,13 @@ void main() {
           photos: <ui.Image>[photoA, photoB],
         );
         expect(cChanged.shouldRepaint(c1), isTrue);
+
+        col.font = WatermarkFont.typewriter;
+        final CollagePainter cFontChanged = CollagePainter(
+          settings: col,
+          photos: <ui.Image>[photoA, photoB],
+        );
+        expect(cFontChanged.shouldRepaint(cChanged), isTrue);
       } finally {
         photoA.dispose();
         photoB.dispose();
@@ -1116,6 +1228,329 @@ void main() {
       } finally {
         tmp.deleteSync(recursive: true);
       }
+    });
+
+    test('vintage bundled fonts resolve cleanly and custom fonts import, persist, and remove', () async {
+      expect(
+        resolveWatermarkFontFamily(WatermarkFont.typewriter),
+        kFontFamilyTypewriter,
+      );
+      expect(
+        resolveWatermarkFontFamily(WatermarkFont.editorial),
+        kFontFamilyEditorial,
+      );
+      expect(
+        resolveWatermarkFontFamily(WatermarkFont.script),
+        kFontFamilyScript,
+      );
+      expect(
+        resolveWatermarkFontFamily(WatermarkFont.retroMono),
+        kFontFamilyRetroMono,
+      );
+      expect(
+        resolveWatermarkFontFamily(
+          WatermarkFont.system,
+          customFontFamily: 'GearLabCustom_42',
+        ),
+        'GearLabCustom_42',
+      );
+      expect(
+        resolveWatermarkFontFallback(
+          WatermarkFont.system,
+          systemFamily: 'Microsoft YaHei',
+          customFontFamily: 'GearLabCustom_42',
+        ),
+        contains('Microsoft YaHei'),
+      );
+
+      final Directory tmp = Directory.systemTemp.createTempSync('gearlab_font_');
+      try {
+        final File sampleFont = File('assets/fonts/CourierPrime-Regular.ttf');
+        expect(sampleFont.existsSync(), isTrue);
+        final File pickedFont = File('${tmp.path}/MyRetro.ttf')
+          ..writeAsBytesSync(sampleFont.readAsBytesSync());
+
+        final FakeAppPlatform fake = FakeAppPlatform(
+          dataDirectory: '${tmp.path}/data',
+          exportDirectory: '${tmp.path}/exports',
+        )..pickFontPathResult = pickedFont.path;
+
+        final GearLabController ctrl = GearLabController(fake);
+        await ctrl.initialize();
+        final bool ok = await ctrl.importCustomFont();
+        expect(ok, isTrue);
+        expect(ctrl.customFonts.value.length, 1);
+        final CustomFontEntry entry = ctrl.customFonts.value.first;
+        expect(entry.name, 'MyRetro');
+        expect(File(entry.path).existsSync(), isTrue);
+        expect(ctrl.currentStyle.watermark.customFontFamily, entry.family);
+        ctrl.setCameraFont(WatermarkFont.editorial);
+        ctrl.setCameraCustomFont(entry.family);
+        ctrl.setCollageFont(WatermarkFont.typewriter);
+        ctrl.setCollageCustomFont(entry.family);
+        await ctrl.persistNow();
+        ctrl.dispose();
+
+        // Reload controller from disk and verify custom font persists across all 3 modes.
+        final GearLabController reloaded = GearLabController(fake);
+        await reloaded.initialize();
+        expect(reloaded.customFonts.value.length, 1);
+        expect(reloaded.customFonts.value.first.family, entry.family);
+        expect(reloaded.currentStyle.watermark.customFontFamily, entry.family);
+        expect(reloaded.currentStyle.cameraFont, WatermarkFont.editorial);
+        expect(reloaded.currentStyle.cameraCustomFontFamily, entry.family);
+        expect(reloaded.currentStyle.collage.font, WatermarkFont.typewriter);
+        expect(reloaded.currentStyle.collage.customFontFamily, entry.family);
+
+        reloaded.removeCustomFont(entry.id);
+        expect(reloaded.customFonts.value, isEmpty);
+        expect(reloaded.currentStyle.watermark.customFontFamily, isEmpty);
+        expect(reloaded.currentStyle.cameraCustomFontFamily, isEmpty);
+        expect(reloaded.currentStyle.collage.customFontFamily, isEmpty);
+        reloaded.dispose();
+      } finally {
+        tmp.deleteSync(recursive: true);
+      }
+    });
+
+    testWidgets(
+      'FontPickerField uses anchored live-preview popover on desktop and bottom sheet on mobile',
+      (WidgetTester tester) async {
+        final Directory tmp = Directory.systemTemp.createTempSync(
+          'gearlab_font_ui_',
+        );
+        addTearDown(() {
+          if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+        });
+        final FakeAppPlatform fake = FakeAppPlatform(
+          dataDirectory: '${tmp.path}/data',
+          exportDirectory: '${tmp.path}/exports',
+        );
+        final GearLabController ctrl = GearLabController(fake);
+        addTearDown(ctrl.dispose);
+
+        // 1. Desktop (1280x800): anchored popover (no Dialog) with live hover & Esc revert.
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          _wrapApp(
+            Scaffold(
+              body: Align(
+                alignment: Alignment.topRight,
+                child: SizedBox(
+                  width: 280,
+                  child: AnimatedBuilder(
+                    animation: ctrl,
+                    builder: (BuildContext context, Widget? _) {
+                      return FontPickerField(
+                        controller: ctrl,
+                        selectedFont: ctrl.currentStyle.cameraFont,
+                        selectedCustomFontFamily:
+                            ctrl.currentStyle.cameraCustomFontFamily,
+                        onSelectFont: ctrl.setCameraFont,
+                        onSelectCustomFont: ctrl.setCameraCustomFont,
+                        applyMode: ComposeMode.camera,
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+            touch: false,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap single-row trigger -> opens anchored popover (no centered Dialog).
+        await tester.tap(find.byType(InkWell).first);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.text('基础字体'), findsOneWidget);
+        expect(find.text('复古精选'), findsOneWidget);
+        expect(find.text('悬停或按 ↑↓ 键实时预览'), findsOneWidget);
+
+        // Hover over "复古画册" -> immediately previews on canvas without committing.
+        final TestGesture mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(tester.getCenter(find.text('复古画册')));
+        await tester.pump();
+        expect(ctrl.currentStyle.cameraFont, WatermarkFont.editorial);
+
+        // Press Escape -> closes popover and reverts back to WatermarkFont.system.
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.text('基础字体'), findsNothing);
+        expect(ctrl.currentStyle.cameraFont, WatermarkFont.system);
+
+        // Move pointer off the popover area before testing pure keyboard navigation.
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+
+        // Re-open, navigate with ArrowDown + Enter to commit WatermarkFont.sans.
+        await tester.tap(find.byType(InkWell).first);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(ctrl.currentStyle.cameraFont, WatermarkFont.sans);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.text('基础字体'), findsNothing);
+        expect(ctrl.currentStyle.cameraFont, WatermarkFont.sans);
+        expect(find.text('Montserrat'), findsOneWidget);
+
+        // 2. Mobile compact (390x844): Modal Bottom Sheet with 48dp touch rows.
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpWidget(
+          _wrapApp(
+            Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 340,
+                  child: AnimatedBuilder(
+                    animation: ctrl,
+                    builder: (BuildContext context, Widget? _) {
+                      return FontPickerField(
+                        controller: ctrl,
+                        selectedFont: ctrl.currentStyle.cameraFont,
+                        selectedCustomFontFamily:
+                            ctrl.currentStyle.cameraCustomFontFamily,
+                        onSelectFont: ctrl.setCameraFont,
+                        onSelectCustomFont: ctrl.setCameraCustomFont,
+                        applyMode: ComposeMode.camera,
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+            touch: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(InkWell).first);
+        await tester.pumpAndSettle();
+        expect(find.text('选择字体'), findsOneWidget);
+        expect(find.byType(Dialog), findsNothing);
+
+        // TalkBack / SemanticsAction.tap must be exposed on both trigger & font rows.
+        final SemanticsHandle sem = tester.ensureSemantics();
+        try {
+          expect(
+            tester.getSemantics(find.bySemanticsLabel('精选字体: 无衬线')),
+            matchesSemantics(isButton: true, hasTapAction: true),
+          );
+          expect(
+            tester.getSemantics(find.bySemanticsLabel('打字机')),
+            matchesSemantics(
+              isButton: true,
+              hasSelectedState: true,
+              hasTapAction: true,
+            ),
+          );
+        } finally {
+          sem.dispose();
+        }
+
+        await tester.tap(find.text('打字机'));
+        await tester.pumpAndSettle();
+        expect(find.text('选择字体'), findsNothing);
+        expect(ctrl.currentStyle.cameraFont, WatermarkFont.typewriter);
+        expect(find.text('Courier Prime'), findsOneWidget);
+
+        // 3. Android touch tablet (1024x768, touch: true) also routes to Modal Bottom Sheet.
+        tester.view.physicalSize = const Size(1024, 768);
+        await tester.pumpWidget(
+          _wrapApp(
+            Scaffold(
+              body: Align(
+                alignment: Alignment.topRight,
+                child: SizedBox(
+                  width: 320,
+                  child: FontPickerField(
+                    controller: ctrl,
+                    selectedFont: ctrl.currentStyle.cameraFont,
+                    selectedCustomFontFamily:
+                        ctrl.currentStyle.cameraCustomFontFamily,
+                    onSelectFont: ctrl.setCameraFont,
+                    onSelectCustomFont: ctrl.setCameraCustomFont,
+                    applyMode: ComposeMode.camera,
+                  ),
+                ),
+              ),
+            ),
+            touch: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(InkWell).first);
+        await tester.pumpAndSettle();
+        expect(find.text('选择字体'), findsOneWidget);
+        expect(find.text('悬停或按 ↑↓ 键实时预览'), findsNothing);
+        await tester.tap(find.byTooltip(MaterialLocalizations.of(
+          tester.element(find.text('选择字体')),
+        ).closeButtonLabel));
+        await tester.pumpAndSettle();
+
+        // 4. Unmounting desktop popover mid-preview cleanly restores font without throwing.
+        await tester.pumpWidget(
+          _wrapApp(
+            Scaffold(
+              body: Align(
+                alignment: Alignment.topRight,
+                child: SizedBox(
+                  width: 280,
+                  child: FontPickerField(
+                    controller: ctrl,
+                    selectedFont: ctrl.currentStyle.cameraFont,
+                    selectedCustomFontFamily:
+                        ctrl.currentStyle.cameraCustomFontFamily,
+                    onSelectFont: ctrl.setCameraFont,
+                    onSelectCustomFont: ctrl.setCameraCustomFont,
+                    applyMode: ComposeMode.camera,
+                  ),
+                ),
+              ),
+            ),
+            touch: false,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(InkWell).first);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(ctrl.currentStyle.cameraFont, WatermarkFont.editorial);
+        // Unmount the entire tree while popover is open & previewing.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(ctrl.currentStyle.cameraFont, WatermarkFont.typewriter);
+      },
+    );
+
+    test('importFontFile rejects invalid non-TTF/OTF file headers', () async {
+      final Directory tmp = await Directory.systemTemp.createTemp(
+        'gearlab_bad_font_',
+      );
+      addTearDown(() async {
+        if (await tmp.exists()) await tmp.delete(recursive: true);
+      });
+      final File bogus = File('${tmp.path}/not_a_font.ttf');
+      await bogus.writeAsString('definitely not a valid sfnt font header');
+      final WorkspaceStore store = WorkspaceStore(
+        FakeAppPlatform(dataDirectory: tmp.path, exportDirectory: tmp.path),
+      );
+      expect(await store.importFontFile(bogus.path), isNull);
     });
   });
 }

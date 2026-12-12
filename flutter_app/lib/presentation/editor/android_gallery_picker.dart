@@ -1688,9 +1688,17 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
     const GlPalette dark = GlPalette.dark;
     final Duration anim = context.glDuration(GlDuration.fast);
 
-    return Theme(
-      data: _darkTheme!,
-      child: Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Theme(
+        data: _darkTheme!,
+        child: Scaffold(
         backgroundColor: _viewerBg,
         body: ValueListenableBuilder<int>(
           valueListenable: widget.assetsVersion,
@@ -1946,6 +1954,7 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
             );
           },
         ),
+      ),
       ),
     );
   }

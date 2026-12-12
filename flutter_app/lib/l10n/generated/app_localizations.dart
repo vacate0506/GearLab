@@ -410,6 +410,18 @@ abstract class AppLocalizations {
   /// **'绿'**
   String get cameraFinishGreen;
 
+  /// No description provided for @cameraFinishWhite.
+  ///
+  /// In zh, this message translates to:
+  /// **'白'**
+  String get cameraFinishWhite;
+
+  /// No description provided for @cameraFinishOrange.
+  ///
+  /// In zh, this message translates to:
+  /// **'橙'**
+  String get cameraFinishOrange;
+
   /// No description provided for @noCameraMatch.
   ///
   /// In zh, this message translates to:
@@ -437,7 +449,7 @@ abstract class AppLocalizations {
   /// No description provided for @showTitle.
   ///
   /// In zh, this message translates to:
-  /// **'显示'**
+  /// **'显示标题'**
   String get showTitle;
 
   /// No description provided for @titleHint.
@@ -446,22 +458,22 @@ abstract class AppLocalizations {
   /// **'留空则使用相机型号'**
   String get titleHint;
 
-  /// No description provided for @titleHelper.
-  ///
-  /// In zh, this message translates to:
-  /// **'留空时使用相机型号作为标题。标题最多 80 字。'**
-  String get titleHelper;
-
   /// No description provided for @subtitleLabel.
   ///
   /// In zh, this message translates to:
   /// **'副标题'**
   String get subtitleLabel;
 
+  /// No description provided for @showSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示副标题'**
+  String get showSubtitle;
+
   /// No description provided for @subtitleHint.
   ///
   /// In zh, this message translates to:
-  /// **'地点 · 日期 · 一句话（可选）'**
+  /// **'留空则自动显示拍摄参数'**
   String get subtitleHint;
 
   /// No description provided for @photoRatio.
@@ -497,7 +509,7 @@ abstract class AppLocalizations {
   /// No description provided for @layoutNote.
   ///
   /// In zh, this message translates to:
-  /// **'照片完整不裁切，隐藏标题也保持 1:1 平分。'**
+  /// **'照片完整不裁切，隐藏文字仍保持当前版面比例。'**
   String get layoutNote;
 
   /// No description provided for @backgroundLabel.
@@ -505,12 +517,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'相机背景'**
   String get backgroundLabel;
-
-  /// No description provided for @screenFit.
-  ///
-  /// In zh, this message translates to:
-  /// **'屏幕显示'**
-  String get screenFit;
 
   /// No description provided for @fill.
   ///
@@ -595,12 +601,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'4K'**
   String get size4096;
-
-  /// No description provided for @format.
-  ///
-  /// In zh, this message translates to:
-  /// **'格式'**
-  String get format;
 
   /// No description provided for @quality.
   ///
@@ -853,12 +853,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{width} × {height} · {camera}'**
   String photoMeta(Object camera, Object height, Object width);
-
-  /// No description provided for @stageFooterSplit.
-  ///
-  /// In zh, this message translates to:
-  /// **'上下 1:1'**
-  String get stageFooterSplit;
 
   /// No description provided for @stageFooterFormat.
   ///
@@ -1507,6 +1501,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'等宽'**
   String get watermarkFontMono;
+
+  /// No description provided for @watermarkFontTypewriter.
+  ///
+  /// In zh, this message translates to:
+  /// **'打字机'**
+  String get watermarkFontTypewriter;
+
+  /// No description provided for @watermarkFontEditorial.
+  ///
+  /// In zh, this message translates to:
+  /// **'复古画册'**
+  String get watermarkFontEditorial;
+
+  /// No description provided for @watermarkFontScript.
+  ///
+  /// In zh, this message translates to:
+  /// **'手写签名'**
+  String get watermarkFontScript;
+
+  /// No description provided for @watermarkFontRetroMono.
+  ///
+  /// In zh, this message translates to:
+  /// **'机械等宽'**
+  String get watermarkFontRetroMono;
+
+  /// No description provided for @watermarkFontImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入字体'**
+  String get watermarkFontImport;
+
+  /// No description provided for @watermarkFontRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除字体'**
+  String get watermarkFontRemove;
 
   /// No description provided for @collageSectionSlice.
   ///
@@ -2324,10 +2354,88 @@ abstract class AppLocalizations {
   /// **'点击或拖动照片吸取背景色'**
   String get cameraEyedropperHint;
 
+  /// No description provided for @cameraTitleScale.
+  ///
+  /// In zh, this message translates to:
+  /// **'标题字号'**
+  String get cameraTitleScale;
+
+  /// No description provided for @cameraSubtitleScale.
+  ///
+  /// In zh, this message translates to:
+  /// **'副标题字号'**
+  String get cameraSubtitleScale;
+
+  /// No description provided for @cameraLandscapeLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'横版版式'**
+  String get cameraLandscapeLayout;
+
+  /// No description provided for @cameraLandscapeLayoutBalanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下对半'**
+  String get cameraLandscapeLayoutBalanced;
+
+  /// No description provided for @cameraLandscapeLayoutCompact.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下紧凑'**
+  String get cameraLandscapeLayoutCompact;
+
+  /// No description provided for @cameraLandscapeLayoutSquare.
+  ///
+  /// In zh, this message translates to:
+  /// **'1:1 方图'**
+  String get cameraLandscapeLayoutSquare;
+
+  /// No description provided for @cameraLandscapeLayoutPortrait45.
+  ///
+  /// In zh, this message translates to:
+  /// **'4:5 竖图'**
+  String get cameraLandscapeLayoutPortrait45;
+
+  /// No description provided for @splitStackCompactValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下 38:62'**
+  String get splitStackCompactValue;
+
+  /// No description provided for @cameraPortraitLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'竖版版式'**
+  String get cameraPortraitLayout;
+
+  /// No description provided for @cameraPortraitLayoutBalanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右对半'**
+  String get cameraPortraitLayoutBalanced;
+
+  /// No description provided for @cameraPortraitLayoutCompact.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右紧凑'**
+  String get cameraPortraitLayoutCompact;
+
+  /// No description provided for @cameraPortraitLayoutSquare.
+  ///
+  /// In zh, this message translates to:
+  /// **'1:1 方图'**
+  String get cameraPortraitLayoutSquare;
+
+  /// No description provided for @cameraPortraitLayoutWide169.
+  ///
+  /// In zh, this message translates to:
+  /// **'16:9 宽屏'**
+  String get cameraPortraitLayoutWide169;
+
   /// No description provided for @cameraPortraitOrder.
   ///
   /// In zh, this message translates to:
-  /// **'竖版排布'**
+  /// **'左右顺序'**
   String get cameraPortraitOrder;
 
   /// No description provided for @cameraPortraitPhotoLeft.
@@ -2366,11 +2474,131 @@ abstract class AppLocalizations {
   /// **'横向'**
   String get cameraPortraitHorizontal;
 
+  /// No description provided for @splitSideCompactValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'左右 62:38'**
+  String get splitSideCompactValue;
+
   /// No description provided for @splitSideBySideValue.
   ///
   /// In zh, this message translates to:
   /// **'左右 1:1'**
   String get splitSideBySideValue;
+
+  /// No description provided for @releaseNotesTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新手记'**
+  String get releaseNotesTag;
+
+  /// No description provided for @releaseNotesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'GearLab 已更新至 v{version}'**
+  String releaseNotesTitle(String version);
+
+  /// No description provided for @releaseHighlight1.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增多款相机机身模板，机身库达 119 款'**
+  String get releaseHighlight1;
+
+  /// No description provided for @releaseHighlight2.
+  ///
+  /// In zh, this message translates to:
+  /// **'机身背景支持毛玻璃模糊、吸管取色与自定义背景图'**
+  String get releaseHighlight2;
+
+  /// No description provided for @releaseHighlight3.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增 4 款复古精选字体，并支持导入本地字体文件'**
+  String get releaseHighlight3;
+
+  /// No description provided for @releaseStarNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'GearLab 免费开源，如果它帮到了你的作品，欢迎在 GitHub 点一颗 Star 支持。'**
+  String get releaseStarNote;
+
+  /// No description provided for @releaseGoStar.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往 GitHub 点 Star'**
+  String get releaseGoStar;
+
+  /// No description provided for @releaseStartUsing.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始使用'**
+  String get releaseStartUsing;
+
+  /// No description provided for @updateDialogTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新版本 v{version}'**
+  String updateDialogTitle(String version);
+
+  /// No description provided for @updateDialogBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'GitHub Releases 已发布新版本，可前往下载最新安装包。'**
+  String get updateDialogBody;
+
+  /// No description provided for @updateIgnoreVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略此版本'**
+  String get updateIgnoreVersion;
+
+  /// No description provided for @updateRemindLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍后提醒'**
+  String get updateRemindLater;
+
+  /// No description provided for @fontPickerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择字体'**
+  String get fontPickerTitle;
+
+  /// No description provided for @fontGroupBasic.
+  ///
+  /// In zh, this message translates to:
+  /// **'基础字体'**
+  String get fontGroupBasic;
+
+  /// No description provided for @fontGroupVintage.
+  ///
+  /// In zh, this message translates to:
+  /// **'复古精选'**
+  String get fontGroupVintage;
+
+  /// No description provided for @fontGroupCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的字体'**
+  String get fontGroupCustom;
+
+  /// No description provided for @fontImportLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入本地字体 (.ttf / .otf)'**
+  String get fontImportLocal;
+
+  /// No description provided for @fontFamilySystemSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随系统'**
+  String get fontFamilySystemSubtitle;
+
+  /// No description provided for @fontPreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'悬停或按 ↑↓ 键实时预览'**
+  String get fontPreviewHint;
 }
 
 class _AppLocalizationsDelegate

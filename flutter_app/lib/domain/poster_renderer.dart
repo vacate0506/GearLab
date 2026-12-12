@@ -5,7 +5,10 @@ import 'package:flutter/rendering.dart';
 
 import 'canvas_utils.dart';
 import 'collage_renderer.dart';
+import 'exif_metadata.dart';
 import 'models.dart';
+import 'watermark_renderer.dart'
+    show resolveWatermarkFontFallback, resolveWatermarkFontFamily;
 
 const Color _white = Color(0xFFFFFFFF);
 const Color _black = Color(0xFF000000);
@@ -37,9 +40,22 @@ class PosterPlan {
   final Rect photoRect;
   final bool isSideBySide;
 
+  static const double kPortraitCompactPhotoShare = 0.62;
+  static const double kPortraitMinSquareCameraShare = 0.32;
+  static const double kPortraitMaxSquareCameraShare = 0.50;
+  static const double kPortraitWide169Aspect = 16.0 / 9.0;
+  static const double kLandscapeCompactCameraRatio = 0.38 / 0.62;
+  static const double kLandscapeMinSquareCameraHeightShare = 0.28;
+  static const double kLandscapeMaxSquareCameraHeightShare = 0.55;
+  static const double kLandscapePortrait45HeightRatio = 5.0 / 4.0;
+  static const double kLandscapeMinPortrait45CameraHeightShare = 0.28;
+  static const double kLandscapeMaxPortrait45CameraHeightShare = 0.72;
+
   static PosterPlan forWidth(
     double width,
     double aspect, {
+    LandscapePosterLayout landscapeLayout = LandscapePosterLayout.stackBalanced,
+    PortraitPosterLayout portraitLayout = PortraitPosterLayout.sideBalanced,
     PortraitSplitOrder portraitOrder = PortraitSplitOrder.photoLeft,
   }) {
     final int w = math.max(2, width.round());
@@ -47,37 +63,69 @@ class PosterPlan {
         .clamp(0.35, 3.0)
         .toDouble();
     if (safeAspect < 0.99) {
-      // Portrait photo: side-by-side 50/50 split (default photo left, camera right).
-      final int halfW = math.max(1, (w / 2).round());
-      final double totalW = (halfW * 2).toDouble();
-      final int h = math.max(1, (halfW / safeAspect).round());
+      final double photoShare = switch (portraitLayout) {
+        PortraitPosterLayout.sideBalanced => 0.50,
+        PortraitPosterLayout.sideCompact => kPortraitCompactPhotoShare,
+        PortraitPosterLayout.sideSquare =>
+          1.0 -
+              (1.0 - safeAspect).clamp(
+                kPortraitMinSquareCameraShare,
+                kPortraitMaxSquareCameraShare,
+              ),
+        PortraitPosterLayout.sideWide169 =>
+          (safeAspect / kPortraitWide169Aspect).clamp(0.25, 0.68),
+      };
+      final int photoW = math.max(1, math.min(w - 1, (w * photoShare).round()));
+      final int camW = math.max(1, w - photoW);
+      final double totalW = (photoW + camW).toDouble();
+      final int h = math.max(1, (photoW / safeAspect).round());
       final double totalH = h.toDouble();
-      final Rect leftRect = Rect.fromLTWH(0, 0, halfW.toDouble(), totalH);
-      final Rect rightRect = Rect.fromLTWH(
-        halfW.toDouble(),
-        0,
-        halfW.toDouble(),
-        totalH,
-      );
       final bool photoLeft = portraitOrder == PortraitSplitOrder.photoLeft;
+      final Rect photoRect = photoLeft
+          ? Rect.fromLTWH(0, 0, photoW.toDouble(), totalH)
+          : Rect.fromLTWH(camW.toDouble(), 0, photoW.toDouble(), totalH);
+      final Rect cameraRect = photoLeft
+          ? Rect.fromLTWH(photoW.toDouble(), 0, camW.toDouble(), totalH)
+          : Rect.fromLTWH(0, 0, camW.toDouble(), totalH);
       return PosterPlan(
         width: totalW,
         height: totalH,
-        band: halfW.toDouble(),
-        cameraRect: photoLeft ? rightRect : leftRect,
-        photoRect: photoLeft ? leftRect : rightRect,
+        band: camW.toDouble(),
+        cameraRect: cameraRect,
+        photoRect: photoRect,
         isSideBySide: true,
       );
     }
-    final int band = math.max(1, (w / safeAspect).round());
+    final int photoH = math.max(1, (w / safeAspect).round());
+    final int camH = switch (landscapeLayout) {
+      LandscapePosterLayout.stackBalanced => photoH,
+      LandscapePosterLayout.stackCompact => math.max(
+        1,
+        (photoH * kLandscapeCompactCameraRatio).round(),
+      ),
+      LandscapePosterLayout.stackSquare => (w - photoH)
+          .clamp(
+            math.max(1, (w * kLandscapeMinSquareCameraHeightShare).round()),
+            math.max(1, (w * kLandscapeMaxSquareCameraHeightShare).round()),
+          )
+          .toInt(),
+      LandscapePosterLayout.stackPortrait45 =>
+        ((w * kLandscapePortrait45HeightRatio).round() - photoH)
+            .clamp(
+              math.max(1, (w * kLandscapeMinPortrait45CameraHeightShare).round()),
+              math.max(1, (w * kLandscapeMaxPortrait45CameraHeightShare).round()),
+            )
+            .toInt(),
+    };
     final double totalW = w.toDouble();
-    final double bandD = band.toDouble();
+    final double camHD = camH.toDouble();
+    final double photoHD = photoH.toDouble();
     return PosterPlan(
       width: totalW,
-      height: bandD * 2,
-      band: bandD,
-      cameraRect: Rect.fromLTWH(0, 0, totalW, bandD),
-      photoRect: Rect.fromLTWH(0, bandD, totalW, bandD),
+      height: camHD + photoHD,
+      band: camHD,
+      cameraRect: Rect.fromLTWH(0, 0, totalW, camHD),
+      photoRect: Rect.fromLTWH(0, camHD, totalW, photoHD),
       isSideBySide: false,
     );
   }
@@ -92,6 +140,7 @@ void paintPoster(
   CameraTemplate template,
   ui.Image? camera,
   ui.Image? photo, {
+  PhotoExif? exif,
   ui.Image? preblurredBackdrop,
   ui.Image? bgImage,
   String? fontFamily,
@@ -176,12 +225,35 @@ void paintPoster(
 
   // 2. Camera artwork + title/subtitle inside camRect
   final String title = style.resolvedTitle(template);
-  final String subtitle = style.subtitle.trim().toUpperCase();
+  final String subtitle = style.showSubtitle ? style.resolvedSubtitle(exif) : '';
   final double refSpan = plan.isSideBySide ? cw * 1.32 : cw;
   final double margin = refSpan * 0.026;
-  final double titleSize = math.max(8, refSpan * 0.0335);
-  final double subtitleSize = math.max(5, refSpan * 0.0118);
-  final double gap = refSpan * 0.012;
+  final double titleScale = style.titleScale.isFinite
+      ? style.titleScale
+            .clamp(StyleSettings.kMinTitleScale, StyleSettings.kMaxTitleScale)
+            .toDouble()
+      : 1.0;
+  final double subtitleScale = style.subtitleScale.isFinite
+      ? style.subtitleScale
+            .clamp(
+              StyleSettings.kMinSubtitleScale,
+              StyleSettings.kMaxSubtitleScale,
+            )
+            .toDouble()
+      : 1.0;
+  final double titleSize = math.max(8, refSpan * 0.0335 * titleScale);
+  final double subtitleSize = math.max(6, refSpan * 0.0175 * subtitleScale);
+  final double captionLeadSize = style.showTitle
+      ? titleSize * 0.95
+      : subtitleSize * 1.15;
+  final double cameraToTitleGap = math.min(
+    ch * 0.085,
+    math.max(refSpan * 0.020, captionLeadSize),
+  );
+  final double titleToSubtitleGap = math.min(
+    ch * 0.045,
+    math.max(titleSize * 0.36, subtitleSize * 0.55),
+  );
 
   final List<Shadow>? textShadows = (useBlur || useImage)
       ? <Shadow>[
@@ -193,36 +265,49 @@ void paintPoster(
         ]
       : null;
 
+  final String? effectiveFont = resolveWatermarkFontFamily(
+    style.cameraFont,
+    systemFamily: fontFamily,
+    customFontFamily: style.cameraCustomFontFamily,
+  );
+  final List<String>? effectiveFallback = resolveWatermarkFontFallback(
+    style.cameraFont,
+    systemFamily: fontFamily,
+    baseFallback: fontFamilyFallback,
+    customFontFamily: style.cameraCustomFontFamily,
+  );
+
   final TextPainter? titlePainter = style.showTitle
       ? layoutSingleLine(
           title,
           TextStyle(
             color: ink,
             fontSize: titleSize,
-            height: 1.05,
+            height: 1.10,
             fontWeight: FontWeight.w700,
             letterSpacing: -refSpan * 0.00035,
             shadows: textShadows,
-            fontFamily: fontFamily,
-            fontFamilyFallback: fontFamilyFallback,
+            fontFamily: effectiveFont,
+            fontFamilyFallback: effectiveFallback,
           ),
           maxWidth: cw * 0.90,
           ellipsis: '…',
         )
       : null;
 
-  final TextPainter? subtitlePainter = (style.showTitle && subtitle.isNotEmpty)
+  final TextPainter? subtitlePainter =
+      (style.showSubtitle && subtitle.isNotEmpty)
       ? layoutSingleLine(
           subtitle,
           TextStyle(
             color: mutedInk,
             fontSize: subtitleSize,
-            height: 1.0,
+            height: 1.15,
             fontWeight: FontWeight.w500,
-            letterSpacing: refSpan * 0.0025,
+            letterSpacing: refSpan * 0.0018,
             shadows: textShadows,
-            fontFamily: fontFamily,
-            fontFamilyFallback: fontFamilyFallback,
+            fontFamily: effectiveFont,
+            fontFamilyFallback: effectiveFallback,
           ),
           maxWidth: cw * 0.88,
           ellipsis: '…',
@@ -230,15 +315,16 @@ void paintPoster(
       : null;
 
   try {
+    final bool hasCaption = titlePainter != null || subtitlePainter != null;
     final double titleBlock = titlePainter != null
         ? titlePainter.height +
               (subtitlePainter == null
                   ? 0
-                  : gap * 0.55 + subtitlePainter.height)
-        : 0;
-    final double topPadding = margin;
-    final double titleReserve = titlePainter != null
-        ? titleBlock + gap * 1.2
+                  : titleToSubtitleGap + subtitlePainter.height)
+        : (subtitlePainter?.height ?? 0);
+    final double topPadding = math.min(margin, ch * 0.06);
+    final double titleReserve = hasCaption
+        ? cameraToTitleGap + titleBlock
         : 0;
     final bool rotateCw =
         plan.isSideBySide &&
@@ -251,8 +337,9 @@ void paintPoster(
     final double displayAspect = isRotated ? (1.0 / rawAspect) : rawAspect;
 
     final double maxArtW = cw * 0.88;
+    final double minArtHFloor = math.min(ch * 0.30, cw * 0.12);
     final double maxArtH = math.max(
-      cw * 0.12,
+      minArtHFloor,
       ch - topPadding * 2 - titleReserve,
     );
     double artW;
@@ -277,7 +364,7 @@ void paintPoster(
       artH = artW / rawAspect;
       if (artH > maxArtH) {
         artH = maxArtH;
-        artW = artH * template.aspect;
+        artW = artH * rawAspect;
       }
     }
 
@@ -438,7 +525,7 @@ void paintPoster(
     }
 
     if (titlePainter != null) {
-      final double titleY = artRect.bottom + gap;
+      final double titleY = artRect.bottom + cameraToTitleGap;
       titlePainter.paint(
         canvas,
         Offset(camRect.left + (cw - titlePainter.width) / 2, titleY),
@@ -448,10 +535,18 @@ void paintPoster(
           canvas,
           Offset(
             camRect.left + (cw - subtitlePainter.width) / 2,
-            titleY + titlePainter.height + gap * 0.55,
+            titleY + titlePainter.height + titleToSubtitleGap,
           ),
         );
       }
+    } else if (subtitlePainter != null) {
+      subtitlePainter.paint(
+        canvas,
+        Offset(
+          camRect.left + (cw - subtitlePainter.width) / 2,
+          artRect.bottom + cameraToTitleGap,
+        ),
+      );
     }
   } finally {
     titlePainter?.dispose();
@@ -574,6 +669,7 @@ Future<ui.Image> renderPoster({
   required CameraTemplate template,
   required ui.Image? camera,
   required ui.Image? photo,
+  PhotoExif? exif,
   ui.Image? bgImage,
   String? fontFamily,
   List<String>? fontFamilyFallback,
@@ -597,6 +693,7 @@ Future<ui.Image> renderPoster({
         template,
         camera,
         photo,
+        exif: exif,
         preblurredBackdrop: blurredBackdrop,
         bgImage: bgImage,
         fontFamily: fontFamily,
@@ -614,6 +711,7 @@ class PosterPainter extends CustomPainter {
     required this.template,
     required this.photo,
     required this.camera,
+    this.exif,
     this.preblurredBackdrop,
     this.bgImage,
     this.fontFamily,
@@ -623,16 +721,25 @@ class PosterPainter extends CustomPainter {
          template.id,
          style.cameraScale,
          style.showTitle,
+         style.showSubtitle,
          style.title,
          style.subtitle,
+         style.titleScale,
+         style.subtitleScale,
+         style.watermark.use35mmFocal,
+         exif,
          style.screenFit,
          style.screenGlare,
          style.topColor.toARGB32(),
          style.cameraBgStyle,
          style.cameraBgBlur,
          style.cameraBgImagePath,
+         style.landscapeLayout,
+         style.portraitLayout,
          style.portraitOrder,
          style.portraitCameraOrientation,
+         style.cameraFont,
+         style.cameraCustomFontFamily,
          identityHashCode(photo),
          identityHashCode(camera),
          identityHashCode(preblurredBackdrop),
@@ -645,6 +752,7 @@ class PosterPainter extends CustomPainter {
   final CameraTemplate template;
   final ui.Image? photo;
   final ui.Image? camera;
+  final PhotoExif? exif;
   final ui.Image? preblurredBackdrop;
   final ui.Image? bgImage;
   final String? fontFamily;
@@ -657,6 +765,8 @@ class PosterPainter extends CustomPainter {
     final PosterPlan plan = PosterPlan.forWidth(
       size.width,
       aspect,
+      landscapeLayout: style.landscapeLayout,
+      portraitLayout: style.portraitLayout,
       portraitOrder: style.portraitOrder,
     );
     paintPoster(
@@ -666,6 +776,7 @@ class PosterPainter extends CustomPainter {
       template,
       camera,
       photo,
+      exif: exif,
       preblurredBackdrop: preblurredBackdrop,
       bgImage: bgImage,
       fontFamily: fontFamily,

@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../domain/app_update.dart';
 import '../domain/models.dart';
 import 'app_platform.dart';
 
@@ -144,6 +145,21 @@ class AndroidAppPlatform extends AppPlatform {
   }
 
   @override
+  Future<String?> pickFontPath({String? dialogTitle}) async {
+    try {
+      final List<PlatformFile> result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const <String>['ttf', 'otf'],
+        dialogTitle: dialogTitle ?? 'Import font',
+      );
+      if (result.isEmpty) return null;
+      return result.first.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<String?> pickExportFolder({
     String? initialDirectory,
     String? dialogTitle,
@@ -185,14 +201,14 @@ class AndroidAppPlatform extends AppPlatform {
 
   @override
   Future<bool> openUrl(String url) async {
-    final Uri? uri = Uri.tryParse(url);
-    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+    final String? safeUrl = sanitizeExternalHttpUrl(url);
+    if (safeUrl == null) {
       return false;
     }
     try {
       final bool? ok = await _platformChannel.invokeMethod<bool>(
         'openUrl',
-        url,
+        safeUrl,
       );
       return ok == true;
     } catch (_) {

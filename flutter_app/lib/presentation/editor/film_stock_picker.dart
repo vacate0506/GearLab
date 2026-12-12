@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/components.dart';
@@ -38,84 +40,98 @@ class FilmBoxBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     if (spec.layout == FilmBrandLayout.cinema) {
-      final Color cineColor = p.isLight
-          ? const Color(0xFF9A6210)
-          : const Color(0xFFE0A44A);
-      return Container(
-        width: width,
-        height: height - 2,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(GlRadius.xs),
-          border: Border.all(
-            color: cineColor.withValues(alpha: 0.85),
-            width: 1.0,
+      final Color cineColor = p.warning;
+      return ExcludeSemantics(
+        child: Container(
+          width: width,
+          height: height - 2,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(GlRadius.xs),
+            border: Border.all(
+              color: cineColor.withValues(alpha: 0.85),
+              width: 1.0,
+            ),
           ),
-        ),
-        child: Text(
-          'CINE',
-          style: GlType.micro.copyWith(
-            color: cineColor,
-            fontSize: 8.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
-            height: 1.0,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'CINE',
+                style: GlType.micro.copyWith(
+                  color: cineColor,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
+                  height: 1.0,
+                ),
+              ),
+            ),
           ),
         ),
       );
     }
 
     final Color labelInk = spec.boxDarkInk
-        ? const Color(0xFF171513)
-        : const Color(0xFFFAF9F5);
-    return Container(
-      width: width,
-      height: height,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(GlRadius.xs),
-        border: Border.all(
-          color: p.isLight
-              ? p.ink.withValues(alpha: 0.16)
-              : p.lineStrong.withValues(alpha: 0.45),
-          width: 0.75,
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Expanded(
-                flex: 65,
-                child: ColoredBox(color: spec.boxTopColor),
-              ),
-              SizedBox(
-                height: 2.5,
-                child: ColoredBox(color: spec.boxAccentColor),
-              ),
-              Expanded(
-                flex: 35,
-                child: ColoredBox(color: spec.boxBottomColor),
-              ),
-            ],
+        ? GlPalette.light.ink
+        : GlPalette.light.raised;
+    return ExcludeSemantics(
+      child: Container(
+        width: width,
+        height: height,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(GlRadius.xs),
+          border: Border.all(
+            color: p.isLight
+                ? p.ink.withValues(alpha: 0.16)
+                : p.lineStrong.withValues(alpha: 0.45),
+            width: 0.75,
           ),
-          Align(
-            alignment: const Alignment(0, -0.35),
-            child: Text(
-              spec.boxLabel,
-              maxLines: 1,
-              style: GlType.micro.copyWith(
-                color: labelInk,
-                fontSize: spec.boxLabel.length >= 5 ? 6.5 : 7.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.2,
-                height: 1.0,
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  flex: 65,
+                  child: ColoredBox(color: spec.boxTopColor),
+                ),
+                SizedBox(
+                  height: 2.5,
+                  child: ColoredBox(color: spec.boxAccentColor),
+                ),
+                Expanded(
+                  flex: 35,
+                  child: ColoredBox(color: spec.boxBottomColor),
+                ),
+              ],
+            ),
+            Align(
+              alignment: const Alignment(0, -0.35),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    spec.boxLabel,
+                    maxLines: 1,
+                    style: GlType.micro.copyWith(
+                      color: labelInk,
+                      fontSize: spec.boxLabel.length >= 5 ? 6.5 : 7.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.2,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -228,10 +244,13 @@ class FilmStockDropdown extends StatelessWidget {
               }
               return entries;
             },
-            child: SizedBox(
-              height: 38,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 38),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: GlSpace.md),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: GlSpace.md,
+                  vertical: GlSpace.xs,
+                ),
                 child: Row(
                   children: <Widget>[
                     Expanded(
@@ -281,9 +300,17 @@ class FilmStockMobileTile extends StatelessWidget {
     final String subtitle =
         '${filmStockCategoryLabel(l10n, active.category)} · $formatLabel';
 
+    void openSheet() => showFilmStockSheet(
+      context,
+      selected: selected,
+      onSelected: onSelected,
+    );
+
     return Semantics(
       button: true,
-      label: '${l10n.filmStockLabel}: ${active.displayName}',
+      onTap: openSheet,
+      excludeSemantics: true,
+      label: '${l10n.filmStockLabel}: ${active.displayName}, $subtitle',
       child: Material(
         color: p.raised,
         shape: RoundedRectangleBorder(
@@ -292,11 +319,7 @@ class FilmStockMobileTile extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => showFilmStockSheet(
-            context,
-            selected: selected,
-            onSelected: onSelected,
-          ),
+          onTap: openSheet,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
@@ -356,8 +379,14 @@ Future<void> showFilmStockSheet(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (BuildContext sheetContext) {
-      final double height = (MediaQuery.sizeOf(sheetContext).height * 0.84)
-          .clamp(320.0, 720.0);
+      final MediaQueryData mq = MediaQuery.of(sheetContext);
+      final double avail = math.max(
+        180.0,
+        mq.size.height - mq.padding.vertical - mq.viewInsets.bottom,
+      );
+      final double height = avail <= 220.0
+          ? avail
+          : (avail * 0.84).clamp(220.0, math.min(720.0, avail * 0.96));
       return SizedBox(
         height: height,
         child: _FilmStockSheetBody(
@@ -447,15 +476,7 @@ class _FilmStockSheetBodyState extends State<_FilmStockSheetBody> {
         ),
         child: Column(
           children: <Widget>[
-            const SizedBox(height: GlSpace.sm),
-            Container(
-              width: 32,
-              height: 4,
-              decoration: BoxDecoration(
-                color: p.lineStrong.withValues(alpha: 0.60),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+            const GlSheetHandle(bottomMargin: 0),
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 GlSpace.lg,
@@ -522,64 +543,74 @@ class _FilmStockSheetBodyState extends State<_FilmStockSheetBody> {
                 itemBuilder: (BuildContext context, int index) {
                   final Object row = rows[index];
                   if (row is FilmStockCategory) {
-                    return Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        GlSpace.xs,
-                        index == 0 ? GlSpace.xxs : GlSpace.sm,
-                        GlSpace.xs,
-                        GlSpace.xxs,
-                      ),
-                      child: Text(
-                        filmStockCategoryLabel(l10n, row),
-                        style: GlType.micro.copyWith(
-                          color: p.ink3,
-                          fontWeight: FontWeight.w600,
+                    return Semantics(
+                      header: true,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          GlSpace.xs,
+                          index == 0 ? GlSpace.xxs : GlSpace.sm,
+                          GlSpace.xs,
+                          GlSpace.xxs,
+                        ),
+                        child: Text(
+                          filmStockCategoryLabel(l10n, row),
+                          style: GlType.micro.copyWith(
+                            color: p.ink3,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     );
                   }
                   final FilmStockSpec spec = row as FilmStockSpec;
                   final bool active = spec.id == widget.selected;
-                  return Material(
-                    color: active ? p.accentSoft : p.raised,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(GlRadius.md),
-                      side: BorderSide(
-                        color: active ? p.accent : p.lineSoft,
+                  return Semantics(
+                    button: true,
+                    selected: active,
+                    onTap: () => widget.onSelected(spec.id),
+                    excludeSemantics: true,
+                    label: spec.displayName,
+                    child: Material(
+                      color: active ? p.accentSoft : p.raised,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(GlRadius.md),
+                        side: BorderSide(
+                          color: active ? p.accent : p.lineSoft,
+                        ),
                       ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => widget.onSelected(spec.id),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 52),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: GlSpace.md,
-                            vertical: GlSpace.sm,
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: Text(
-                                  spec.displayName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GlType.body.copyWith(
-                                    color: active ? p.accentText : p.ink,
-                                    fontWeight: active
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => widget.onSelected(spec.id),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 52),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: GlSpace.md,
+                              vertical: GlSpace.sm,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: Text(
+                                    spec.displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GlType.body.copyWith(
+                                      color: active ? p.accentText : p.ink,
+                                      fontWeight: active
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (active) ...<Widget>[
+                                if (active) ...<Widget>[
+                                  const SizedBox(width: GlSpace.sm),
+                                  Icon(Icons.check, size: 18, color: p.accent),
+                                ],
                                 const SizedBox(width: GlSpace.sm),
-                                Icon(Icons.check, size: 18, color: p.accent),
+                                FilmBoxBadge(spec: spec, width: 38, height: 24),
                               ],
-                              const SizedBox(width: GlSpace.sm),
-                              FilmBoxBadge(spec: spec, width: 38, height: 24),
-                            ],
+                            ),
                           ),
                         ),
                       ),

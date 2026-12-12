@@ -50,6 +50,7 @@ class FakeAppPlatform extends AppPlatform {
 
   /// Value returned by [pickExportFolder]; set to simulate a picked folder.
   String? pickExportFolderResult;
+  String? pickFontPathResult;
   String? lastPickInitialDirectory;
   String? lastPickDialogTitle;
   bool openFolderResult = true;
@@ -69,6 +70,10 @@ class FakeAppPlatform extends AppPlatform {
   @override
   Future<List<String>> pickImagePaths({String? dialogTitle}) async =>
       const <String>[];
+
+  @override
+  Future<String?> pickFontPath({String? dialogTitle}) async =>
+      pickFontPathResult;
 
   @override
   Future<String?> pickExportFolder({

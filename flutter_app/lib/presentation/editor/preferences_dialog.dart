@@ -24,7 +24,8 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
   Future<void> _checkUpdate() async {
     if (_checkingUpdate) return;
     setState(() => _checkingUpdate = true);
-    final AppUpdateResult result = await checkForAppUpdate();
+    final AppUpdateResult result = await widget.controller
+        .checkUpdateManually();
     if (!mounted) return;
     setState(() {
       _checkingUpdate = false;
@@ -111,15 +112,17 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: GlSpace.sm,
+                      runSpacing: GlSpace.sm,
                       children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            l10n.currentVersion(kAppVersion),
-                            style: GlType.label.copyWith(
-                              color: p.ink,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        Text(
+                          l10n.currentVersion(kAppVersion),
+                          style: GlType.label.copyWith(
+                            color: p.ink,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         GlButton(
@@ -155,7 +158,7 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                             color: p.accent,
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: GlSpace.xs),
                         Expanded(
                           child: Text(
                             l10n.githubStarPrompt,
@@ -165,49 +168,53 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                       ],
                     ),
                     const SizedBox(height: GlSpace.sm),
-                    Material(
-                      color: p.raised,
-                      borderRadius: BorderRadius.circular(GlRadius.sm),
-                      child: InkWell(
-                        mouseCursor: SystemMouseCursors.click,
+                    Semantics(
+                      link: true,
+                      label: kGitHubRepoUrl,
+                      child: Material(
+                        color: p.raised,
                         borderRadius: BorderRadius.circular(GlRadius.sm),
-                        onTap: () => widget.controller.openExternalUrl(
-                          kGitHubRepoUrl,
-                        ),
-                        child: Container(
-                          constraints: BoxConstraints(
-                            minHeight: context.density.touch ? 48 : 0,
+                        child: InkWell(
+                          mouseCursor: SystemMouseCursors.click,
+                          borderRadius: BorderRadius.circular(GlRadius.sm),
+                          onTap: () => widget.controller.openExternalUrl(
+                            kGitHubRepoUrl,
                           ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: GlSpace.md,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(GlRadius.sm),
-                            border: Border.all(color: p.line),
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              Icon(Icons.code_rounded, size: 15, color: p.ink2),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  kGitHubRepoUrl,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GlType.caption.copyWith(
-                                    color: p.accentText,
-                                    fontWeight: FontWeight.w600,
+                          child: Container(
+                            constraints: BoxConstraints(
+                              minHeight: context.density.touch ? 48 : 0,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: GlSpace.md,
+                              vertical: GlSpace.sm,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(GlRadius.sm),
+                              border: Border.all(color: p.line),
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                Icon(Icons.code_rounded, size: 15, color: p.ink2),
+                                const SizedBox(width: GlSpace.xs),
+                                Expanded(
+                                  child: Text(
+                                    kGitHubRepoUrl,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GlType.caption.copyWith(
+                                      color: p.accentText,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Icon(
-                                Icons.open_in_new,
-                                size: 13,
-                                color: p.accentText,
-                              ),
-                            ],
+                                const SizedBox(width: GlSpace.xs),
+                                Icon(
+                                  Icons.open_in_new,
+                                  size: 13,
+                                  color: p.accentText,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -244,18 +251,27 @@ class _UpdateStatusRow extends StatelessWidget {
     final GlPalette p = context.gl;
     switch (result.status) {
       case AppUpdateStatus.available:
-        return Row(
+        return Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: GlSpace.sm,
+          runSpacing: GlSpace.sm,
           children: <Widget>[
-            Icon(Icons.new_releases_outlined, size: 15, color: p.accent),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                l10n.updateAvailable(result.latestVersion ?? ''),
-                style: GlType.caption.copyWith(
-                  color: p.accentText,
-                  fontWeight: FontWeight.w600,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.new_releases_outlined, size: 15, color: p.accent),
+                const SizedBox(width: GlSpace.xs),
+                Flexible(
+                  child: Text(
+                    l10n.updateAvailable(result.latestVersion ?? ''),
+                    style: GlType.caption.copyWith(
+                      color: p.accentText,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
             GlButton(
               label: l10n.updateDownload,
@@ -268,7 +284,7 @@ class _UpdateStatusRow extends StatelessWidget {
         return Row(
           children: <Widget>[
             Icon(Icons.check_circle_outline, size: 15, color: p.success),
-            const SizedBox(width: 6),
+            const SizedBox(width: GlSpace.xs),
             Expanded(
               child: Text(
                 l10n.updateUpToDate,
@@ -278,15 +294,24 @@ class _UpdateStatusRow extends StatelessWidget {
           ],
         );
       case AppUpdateStatus.failed:
-        return Row(
+        return Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: GlSpace.sm,
+          runSpacing: GlSpace.xs,
           children: <Widget>[
-            Icon(Icons.info_outline, size: 15, color: p.warning),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                l10n.updateCheckFailed,
-                style: GlType.caption.copyWith(color: p.ink2),
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.info_outline, size: 15, color: p.warning),
+                const SizedBox(width: GlSpace.xs),
+                Flexible(
+                  child: Text(
+                    l10n.updateCheckFailed,
+                    style: GlType.caption.copyWith(color: p.ink2),
+                  ),
+                ),
+              ],
             ),
             TextButton(
               onPressed: onOpenRelease,

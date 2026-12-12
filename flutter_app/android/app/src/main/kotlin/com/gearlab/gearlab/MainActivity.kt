@@ -208,15 +208,17 @@ class MainActivity : FlutterActivity() {
     coverJpgPath: String,
     outJpgPath: String,
     result: MethodChannel.Result,
-    compose: (outMp4Path: String) -> Long?,
+    compose: (outMp4Path: String, jobGen: Long) -> Long?,
   ) {
+    val jobGen = CollageMotionComposer.beginJob()
     runBg(motionExecutor, false, result) {
-      CollageMotionComposer.resetCancel()
+      if (CollageMotionComposer.isCancelled(jobGen)) return@runBg false
       val cacheRoot = File(cacheDir, "GearLab").apply { mkdirs() }
       val tempMp4 = File(cacheRoot, "${prefix}_${System.nanoTime()}.mp4")
       try {
-        val tsUs = compose(tempMp4.absolutePath)
-        tsUs != null && tempMp4.exists() && tempMp4.length() > 1024L &&
+        val tsUs = compose(tempMp4.absolutePath, jobGen)
+        tsUs != null && !CollageMotionComposer.isCancelled(jobGen) &&
+          tempMp4.exists() && tempMp4.length() > 1024L &&
           MotionPhotoMuxer.muxMotionPhoto(
             coverJpgPath = coverJpgPath,
             videoMp4Path = tempMp4.absolutePath,
@@ -425,7 +427,7 @@ class MainActivity : FlutterActivity() {
       )
     }
 
-    composeAndMuxMotion("motion_out", coverJpgPath, outJpgPath, result) { outMp4Path ->
+    composeAndMuxMotion("motion_out", coverJpgPath, outJpgPath, result) { outMp4Path, jobGen ->
       CollageMotionComposer.composeCollageMotionVideo(
         context = applicationContext,
         outputWidth = outputWidth,
@@ -435,6 +437,7 @@ class MainActivity : FlutterActivity() {
         cells = cells,
         keepFirstAudio = keepFirstAudio,
         outMp4Path = outMp4Path,
+        jobGen = jobGen,
       )
     }
   }
@@ -465,7 +468,7 @@ class MainActivity : FlutterActivity() {
       return
     }
 
-    composeAndMuxMotion("motion_slice", coverJpgPath, outJpgPath, result) { outMp4Path ->
+    composeAndMuxMotion("motion_slice", coverJpgPath, outJpgPath, result) { outMp4Path, jobGen ->
       CollageMotionComposer.composeSliceMotionVideo(
         context = applicationContext,
         videoPath = videoPath,
@@ -481,6 +484,7 @@ class MainActivity : FlutterActivity() {
         overlayPngPath = overlayPngPath,
         keepAudio = keepAudio,
         outMp4Path = outMp4Path,
+        jobGen = jobGen,
       )
     }
   }

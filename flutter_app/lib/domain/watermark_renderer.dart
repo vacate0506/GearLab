@@ -50,32 +50,46 @@ String resolveWatermarkFieldValue({
   };
 }
 
-/// Bundled static SIL OFL font families registered in `pubspec.yaml`.
+/// Bundled static/variable SIL OFL font families registered in `pubspec.yaml`.
 const String kFontFamilySans = 'GearLabSans';
 const String kFontFamilySerif = 'GearLabSerif';
 const String kFontFamilyMono = 'GearLabMono';
+const String kFontFamilyTypewriter = 'GearLabTypewriter';
+const String kFontFamilyEditorial = 'GearLabEditorial';
+const String kFontFamilyScript = 'GearLabScript';
+const String kFontFamilyRetroMono = 'GearLabRetroMono';
 
-/// Resolves the font family name for [font], falling back to [systemFamily].
+/// Resolves the font family name for [font] (or [customFontFamily] when active),
+/// falling back to [systemFamily].
 String? resolveWatermarkFontFamily(
   WatermarkFont font, {
   String? systemFamily,
+  String customFontFamily = '',
 }) {
+  if (customFontFamily.isNotEmpty) return customFontFamily;
   return switch (font) {
     WatermarkFont.system => systemFamily,
     WatermarkFont.sans => kFontFamilySans,
     WatermarkFont.serif => kFontFamilySerif,
     WatermarkFont.mono => kFontFamilyMono,
+    WatermarkFont.typewriter => kFontFamilyTypewriter,
+    WatermarkFont.editorial => kFontFamilyEditorial,
+    WatermarkFont.script => kFontFamilyScript,
+    WatermarkFont.retroMono => kFontFamilyRetroMono,
   };
 }
 
-/// Builds a font fallback list so bundled Latin fonts gracefully fall back to
-/// the OS CJK font for Chinese/Japanese/Korean characters.
+/// Builds a font fallback list so bundled Latin or custom fonts gracefully fall
+/// back to the OS CJK font for Chinese/Japanese/Korean characters.
 List<String>? resolveWatermarkFontFallback(
   WatermarkFont font, {
   String? systemFamily,
   List<String>? baseFallback,
+  String customFontFamily = '',
 }) {
-  if (font == WatermarkFont.system) return baseFallback;
+  if (customFontFamily.isEmpty && font == WatermarkFont.system) {
+    return baseFallback;
+  }
   final List<String> result = <String>[];
   if (systemFamily != null && systemFamily.isNotEmpty) {
     result.add(systemFamily);
@@ -461,11 +475,13 @@ void paintWatermark({
   final String? effectiveFont = resolveWatermarkFontFamily(
     settings.font,
     systemFamily: fontFamily,
+    customFontFamily: settings.customFontFamily,
   );
   final List<String>? effectiveFallback = resolveWatermarkFontFallback(
     settings.font,
     systemFamily: fontFamily,
     baseFallback: fontFamilyFallback,
+    customFontFamily: settings.customFontFamily,
   );
 
   if (settings.layout == WatermarkLayout.splitBar) {
@@ -903,6 +919,7 @@ class WatermarkPainter extends CustomPainter {
     return Object.hashAll(<Object?>[
       settings.layout,
       settings.font,
+      settings.customFontFamily,
       settings.bgStyle,
       settings.bgColor.toARGB32(),
       settings.bgBlur,

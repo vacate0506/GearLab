@@ -7,6 +7,7 @@ import '../../domain/models.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'color_picker_dialog.dart';
 import 'editor_controller.dart';
+import 'font_picker_field.dart';
 
 class CollageSectionContent extends StatelessWidget {
   const CollageSectionContent({
@@ -221,8 +222,7 @@ class _TemplateCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: GlType.caption.copyWith(
-                    fontSize: 10.5,
+                  style: GlType.captionSmall.copyWith(
                     color: selected ? p.accentText : p.ink2,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
@@ -426,9 +426,15 @@ class _CollageLayoutSection extends StatelessWidget {
           if (!isLong) ...<Widget>[
             GlField(
               label: l10n.watermarkAspect,
+              trailing: !showHeader && hasCustomLayout
+                  ? buildInlineResetButton(
+                      label: l10n.collageResetLayout,
+                      onPressed: controller.resetCollageLayoutToDefaults,
+                    )
+                  : null,
               child: Wrap(
-                spacing: 5,
-                runSpacing: 5,
+                spacing: GlSpace.xs,
+                runSpacing: GlSpace.xs,
                 children: CollageAspect.values.map((CollageAspect aspect) {
                   final bool selected = col.aspect == aspect;
                   return GlChoicePill(
@@ -448,8 +454,11 @@ class _CollageLayoutSection extends StatelessWidget {
               min: 0.0,
               max: 0.14,
               divisions: 28,
-              valueLabel: '${(col.outerPadding * 100).round()}%',
-              onChanged: controller.setCollageOuterPadding,
+              valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.collage.outerPadding = v,
+              ),
+              onChangeEnd: controller.setCollageOuterPadding,
             ),
             const SizedBox(height: GlSpace.sm),
             GlSliderRow(
@@ -458,8 +467,11 @@ class _CollageLayoutSection extends StatelessWidget {
               min: 0.0,
               max: 0.06,
               divisions: 24,
-              valueLabel: '${(col.spacing * 100).toStringAsFixed(1)}%',
-              onChanged: controller.setCollageSpacing,
+              valueLabelBuilder: (double v) => '${(v * 100).toStringAsFixed(1)}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.collage.spacing = v,
+              ),
+              onChangeEnd: controller.setCollageSpacing,
             ),
             const SizedBox(height: GlSpace.sm),
           ],
@@ -469,15 +481,28 @@ class _CollageLayoutSection extends StatelessWidget {
             min: 0.0,
             max: 0.08,
             divisions: 16,
-            valueLabel: '${(col.cornerRadius * 100).round()}%',
-            onChanged: controller.setCollageCornerRadius,
+            valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+            onChanged: (double v) => controller.previewStyleTransient(
+              (StyleSettings s) => s.collage.cornerRadius = v,
+            ),
+            onChangeEnd: controller.setCollageCornerRadius,
           ),
+          if (!showHeader && isLong && hasCustomLayout) ...<Widget>[
+            const SizedBox(height: GlSpace.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: buildInlineResetButton(
+                label: l10n.collageResetLayout,
+                onPressed: controller.resetCollageLayoutToDefaults,
+              ),
+            ),
+          ],
           if (supportsPan) ...<Widget>[
             const SizedBox(height: GlSpace.md),
             Row(
               children: <Widget>[
                 Icon(Icons.open_with_rounded, size: 13, color: p.ink3),
-                const SizedBox(width: 6),
+                const SizedBox(width: GlSpace.xs),
                 Expanded(
                   child: Text(
                     l10n.collagePanHint,
@@ -547,24 +572,40 @@ class _CollageStyleSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: GlColorSwatches(
-                  colors: GlBackdrops.collage,
-                  value: col.bgColor,
-                  size: 24,
-                  onChanged: controller.setCollageBgColor,
+          if (!showHeader)
+            GlField(
+              label: l10n.backgroundLabel,
+              trailing: GlColorHexBadge(
+                color: col.bgColor,
+                semanticLabel: l10n.backgroundLabel,
+                onTap: () => _pickColor(context),
+              ),
+              child: GlColorSwatches(
+                colors: GlBackdrops.collage,
+                value: col.bgColor,
+                size: 24,
+                onChanged: controller.setCollageBgColor,
+                trailing: GlIconButton(
+                  icon: Icons.palette_outlined,
+                  tooltip: l10n.backgroundLabel,
+                  size: 16,
+                  onPressed: () => _pickColor(context),
                 ),
               ),
-              GlIconButton(
-                icon: Icons.colorize_outlined,
+            )
+          else
+            GlColorSwatches(
+              colors: GlBackdrops.collage,
+              value: col.bgColor,
+              size: 24,
+              onChanged: controller.setCollageBgColor,
+              trailing: GlIconButton(
+                icon: Icons.palette_outlined,
                 tooltip: l10n.backgroundLabel,
                 size: 16,
                 onPressed: () => _pickColor(context),
               ),
-            ],
-          ),
+            ),
           if (!isSlice) ...<Widget>[
             const SizedBox(height: GlSpace.md),
             GlSwitchRow(
@@ -573,7 +614,7 @@ class _CollageStyleSection extends StatelessWidget {
               onChanged: controller.setCollageShowHeader,
             ),
             if (col.showHeader) ...<Widget>[
-              const SizedBox(height: 6),
+              const SizedBox(height: GlSpace.xs),
               GlTextField(
                 controller: headerController,
                 focusNode: headerFocus,
@@ -600,6 +641,21 @@ class _CollageStyleSection extends StatelessWidget {
                 value: col.showNumbers,
                 onChanged: controller.setCollageShowNumbers,
               ),
+            if (col.showHeader ||
+                (!isBeforeAfter && col.showNumbers) ||
+                (isBeforeAfter && col.showBeforeAfterLabels)) ...<Widget>[
+              const SizedBox(height: GlSpace.md),
+              Divider(height: 1, color: context.gl.lineSoft),
+              const SizedBox(height: GlSpace.md),
+              FontPickerField(
+                controller: controller,
+                selectedFont: col.font,
+                selectedCustomFontFamily: col.customFontFamily,
+                onSelectFont: controller.setCollageFont,
+                onSelectCustomFont: controller.setCollageCustomFont,
+                applyMode: ComposeMode.collage,
+              ),
+            ],
           ],
         ],
       ),

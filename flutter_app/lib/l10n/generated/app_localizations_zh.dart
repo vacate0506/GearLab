@@ -170,6 +170,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraFinishGreen => '绿';
 
   @override
+  String get cameraFinishWhite => '白';
+
+  @override
+  String get cameraFinishOrange => '橙';
+
+  @override
   String get noCameraMatch => '没有匹配的机身';
 
   @override
@@ -182,19 +188,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get titleLabel => '标题';
 
   @override
-  String get showTitle => '显示';
+  String get showTitle => '显示标题';
 
   @override
   String get titleHint => '留空则使用相机型号';
 
   @override
-  String get titleHelper => '留空时使用相机型号作为标题。标题最多 80 字。';
-
-  @override
   String get subtitleLabel => '副标题';
 
   @override
-  String get subtitleHint => '地点 · 日期 · 一句话（可选）';
+  String get showSubtitle => '显示副标题';
+
+  @override
+  String get subtitleHint => '留空则自动显示拍摄参数';
 
   @override
   String get photoRatio => '照片比例';
@@ -212,13 +218,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraSize => '相机大小';
 
   @override
-  String get layoutNote => '照片完整不裁切，隐藏标题也保持 1:1 平分。';
+  String get layoutNote => '照片完整不裁切，隐藏文字仍保持当前版面比例。';
 
   @override
   String get backgroundLabel => '相机背景';
-
-  @override
-  String get screenFit => '屏幕显示';
 
   @override
   String get fill => '填满';
@@ -263,9 +266,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get size4096 => '4K';
-
-  @override
-  String get format => '格式';
 
   @override
   String get quality => 'JPG 画质';
@@ -404,9 +404,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String photoMeta(Object camera, Object height, Object width) {
     return '$width × $height · $camera';
   }
-
-  @override
-  String get stageFooterSplit => '上下 1:1';
 
   @override
   String get stageFooterFormat => 'JPG';
@@ -745,6 +742,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get watermarkFontMono => '等宽';
+
+  @override
+  String get watermarkFontTypewriter => '打字机';
+
+  @override
+  String get watermarkFontEditorial => '复古画册';
+
+  @override
+  String get watermarkFontScript => '手写签名';
+
+  @override
+  String get watermarkFontRetroMono => '机械等宽';
+
+  @override
+  String get watermarkFontImport => '导入字体';
+
+  @override
+  String get watermarkFontRemove => '移除字体';
 
   @override
   String get collageSectionSlice => '单图社交切图';
@@ -1179,7 +1194,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraEyedropperHint => '点击或拖动照片吸取背景色';
 
   @override
-  String get cameraPortraitOrder => '竖版排布';
+  String get cameraTitleScale => '标题字号';
+
+  @override
+  String get cameraSubtitleScale => '副标题字号';
+
+  @override
+  String get cameraLandscapeLayout => '横版版式';
+
+  @override
+  String get cameraLandscapeLayoutBalanced => '上下对半';
+
+  @override
+  String get cameraLandscapeLayoutCompact => '上下紧凑';
+
+  @override
+  String get cameraLandscapeLayoutSquare => '1:1 方图';
+
+  @override
+  String get cameraLandscapeLayoutPortrait45 => '4:5 竖图';
+
+  @override
+  String get splitStackCompactValue => '上下 38:62';
+
+  @override
+  String get cameraPortraitLayout => '竖版版式';
+
+  @override
+  String get cameraPortraitLayoutBalanced => '左右对半';
+
+  @override
+  String get cameraPortraitLayoutCompact => '左右紧凑';
+
+  @override
+  String get cameraPortraitLayoutSquare => '1:1 方图';
+
+  @override
+  String get cameraPortraitLayoutWide169 => '16:9 宽屏';
+
+  @override
+  String get cameraPortraitOrder => '左右顺序';
 
   @override
   String get cameraPortraitPhotoLeft => '左图右机';
@@ -1200,5 +1254,70 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraPortraitHorizontal => '横向';
 
   @override
+  String get splitSideCompactValue => '左右 62:38';
+
+  @override
   String get splitSideBySideValue => '左右 1:1';
+
+  @override
+  String get releaseNotesTag => '更新手记';
+
+  @override
+  String releaseNotesTitle(String version) {
+    return 'GearLab 已更新至 v$version';
+  }
+
+  @override
+  String get releaseHighlight1 => '新增多款相机机身模板，机身库达 119 款';
+
+  @override
+  String get releaseHighlight2 => '机身背景支持毛玻璃模糊、吸管取色与自定义背景图';
+
+  @override
+  String get releaseHighlight3 => '新增 4 款复古精选字体，并支持导入本地字体文件';
+
+  @override
+  String get releaseStarNote =>
+      'GearLab 免费开源，如果它帮到了你的作品，欢迎在 GitHub 点一颗 Star 支持。';
+
+  @override
+  String get releaseGoStar => '前往 GitHub 点 Star';
+
+  @override
+  String get releaseStartUsing => '开始使用';
+
+  @override
+  String updateDialogTitle(String version) {
+    return '发现新版本 v$version';
+  }
+
+  @override
+  String get updateDialogBody => 'GitHub Releases 已发布新版本，可前往下载最新安装包。';
+
+  @override
+  String get updateIgnoreVersion => '忽略此版本';
+
+  @override
+  String get updateRemindLater => '稍后提醒';
+
+  @override
+  String get fontPickerTitle => '选择字体';
+
+  @override
+  String get fontGroupBasic => '基础字体';
+
+  @override
+  String get fontGroupVintage => '复古精选';
+
+  @override
+  String get fontGroupCustom => '我的字体';
+
+  @override
+  String get fontImportLocal => '导入本地字体 (.ttf / .otf)';
+
+  @override
+  String get fontFamilySystemSubtitle => '跟随系统';
+
+  @override
+  String get fontPreviewHint => '悬停或按 ↑↓ 键实时预览';
 }

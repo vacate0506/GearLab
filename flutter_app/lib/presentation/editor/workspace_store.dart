@@ -22,6 +22,7 @@ class WorkspaceStore {
   Directory? _libraryDir;
   Directory? _motionDir;
   Directory? _backgroundsDir;
+  Directory? _fontsDir;
   bool _writingState = false;
   bool _stateDirty = false;
   Map<String, dynamic> Function()? _pendingStateProvider;
@@ -39,6 +40,7 @@ class WorkspaceStore {
     _libraryDir = Directory(p.join(support.path, 'photos'));
     _motionDir = Directory(p.join(support.path, 'motion'));
     _backgroundsDir = Directory(p.join(support.path, 'backgrounds'));
+    _fontsDir = Directory(p.join(support.path, 'fonts'));
     debugPrint('GEARLAB state file: ${_stateFile!.path}');
     if (!await _stateFile!.exists()) return null;
     final dynamic decoded = jsonDecode(await _stateFile!.readAsString());
@@ -125,6 +127,12 @@ class WorkspaceStore {
     (Directory d) => _backgroundsDir = d,
   );
 
+  Future<Directory> _fontsDirectory() => _ensureSubDir(
+    'fonts',
+    _fontsDir,
+    (Directory d) => _fontsDir = d,
+  );
+
   static int _pathSeq = 0;
 
   String _timestampedPath(Directory dir, String source, String ext) {
@@ -199,6 +207,102 @@ class WorkspaceStore {
     } catch (_) {}
   }
 
+  static const int kMaxFontFileBytes = 32 * 1024 * 1024;
+
+  static bool _hasValidFontHeader(List<int> header) {
+    if (header.length < 4) return false;
+    final int b0 = header[0], b1 = header[1], b2 = header[2], b3 = header[3];
+    // TrueType sfnt (0x00010000)
+    if (b0 == 0x00 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00) return true;
+    // OpenType CFF ('OTTO')
+    if (b0 == 0x4F && b1 == 0x54 && b2 == 0x54 && b3 == 0x4F) return true;
+    // Apple TrueType ('true')
+    if (b0 == 0x74 && b1 == 0x72 && b2 == 0x75 && b3 == 0x65) return true;
+    // PostScript Type1 sfnt ('typ1')
+    if (b0 == 0x74 && b1 == 0x79 && b2 == 0x70 && b3 == 0x31) return true;
+    // TrueType Collection ('ttcf')
+    if (b0 == 0x74 && b1 == 0x74 && b2 == 0x63 && b3 == 0x66) return true;
+    return false;
+  }
+
+  /// Copies a user-picked `.ttf` / `.otf` font file into managed app storage
+  /// (`appData/fonts/`) and returns a persistent [CustomFontEntry].
+  Future<CustomFontEntry?> importFontFile(String source) async {
+    try {
+      final String ext = p.extension(source).toLowerCase();
+      if (ext != '.ttf' && ext != '.otf') return null;
+      final File srcFile = File(source);
+      if (!await srcFile.exists()) return null;
+      final int size = await srcFile.length();
+      if (size < 12 || size > kMaxFontFileBytes) return null;
+      final RandomAccessFile raf = await srcFile.open();
+      final List<int> header;
+      try {
+        header = await raf.read(4);
+      } finally {
+        await raf.close();
+      }
+      if (!_hasValidFontHeader(header)) return null;
+      final Directory dir = await _fontsDirectory();
+      final String destPath = _timestampedPath(dir, source, ext);
+      await srcFile.copy(destPath);
+      final String rawName = p.basenameWithoutExtension(source).trim();
+      final String displayName = rawName.isEmpty
+          ? 'Custom Font'
+          : (rawName.length > 28 ? rawName.substring(0, 28) : rawName);
+      final String id = '${DateTime.now().microsecondsSinceEpoch}_${++_pathSeq}';
+      return CustomFontEntry(id: id, name: displayName, path: destPath);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> deleteManagedFont(String path) async {
+    if (path.isEmpty) return;
+    try {
+      final Directory dir = await _fontsDirectory();
+      if (!p.isWithin(dir.path, p.normalize(path))) return;
+      final File file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  static List<Map<String, dynamic>> customFontsToJson(
+    List<CustomFontEntry> fonts,
+  ) => fonts
+      .map(
+        (CustomFontEntry f) => <String, dynamic>{
+          'id': f.id,
+          'name': f.name,
+          'path': f.path,
+        },
+      )
+      .toList(growable: false);
+
+  static List<CustomFontEntry> customFontsFromJson(dynamic raw) {
+    if (raw is! List) return const <CustomFontEntry>[];
+    final List<CustomFontEntry> result = <CustomFontEntry>[];
+    final Set<String> seenIds = <String>{};
+    for (final dynamic item in raw) {
+      if (item is! Map) continue;
+      final Object? id = item['id'];
+      final Object? name = item['name'];
+      final Object? path = item['path'];
+      if (id is! String ||
+          id.isEmpty ||
+          name is! String ||
+          name.isEmpty ||
+          path is! String ||
+          path.isEmpty) {
+        continue;
+      }
+      if (seenIds.add(id)) {
+        result.add(CustomFontEntry(id: id, name: name, path: path));
+      }
+    }
+    return result;
+  }
+
   Future<void> deleteManagedFile(PhotoItem photo) async {
     if (photo.managed) {
       try {
@@ -219,17 +323,25 @@ class WorkspaceStore {
     }
   }
 
-  /// Removes unreferenced files left behind in the managed `photos/` and
-  /// `motion/` directories (e.g. after a crash). Skips files modified within
-  /// [minAge] to avoid racing with an in-flight import.
+  /// Removes unreferenced files left behind in the managed `photos/`,
+  /// `motion/`, `fonts/`, and `backgrounds/` directories (e.g. after a crash).
+  /// Skips files modified within [minAge] to avoid racing with in-flight imports.
   Future<int> cleanupOrphanPhotos(
     Set<String> activePaths, {
     Set<String> activeMotionPaths = const <String>{},
+    Set<String> activeFontPaths = const <String>{},
+    Set<String> activeBackgroundPaths = const <String>{},
     Duration minAge = const Duration(seconds: 60),
   }) async {
     int removed = 0;
     removed += await _cleanupOrphanDir(_libraryDir, activePaths, minAge);
     removed += await _cleanupOrphanDir(_motionDir, activeMotionPaths, minAge);
+    removed += await _cleanupOrphanDir(_fontsDir, activeFontPaths, minAge);
+    removed += await _cleanupOrphanDir(
+      _backgroundsDir,
+      activeBackgroundPaths,
+      minAge,
+    );
     return removed;
   }
 
@@ -298,8 +410,11 @@ class WorkspaceStore {
       'cameraId': style.cameraId,
       'cameraScale': style.cameraScale,
       'showTitle': style.showTitle,
+      'showSubtitle': style.showSubtitle,
       'title': style.title,
       'subtitle': style.subtitle,
+      'titleScale': style.titleScale,
+      'subtitleScale': style.subtitleScale,
       'screenFit': style.screenFit == ScreenFitMode.fit ? 'fit' : 'fill',
       'screenGlare': style.screenGlare,
       'topColor': style.topColor.toARGB32(),
@@ -307,11 +422,19 @@ class WorkspaceStore {
       'cameraBgBlur': style.cameraBgBlur,
       if (style.cameraBgImagePath.isNotEmpty)
         'cameraBgImagePath': style.cameraBgImagePath,
+      'landscapeLayout': style.landscapeLayout.name,
+      'portraitLayout': style.portraitLayout.name,
       'portraitOrder': style.portraitOrder.name,
       'portraitCameraOrientation': style.portraitCameraOrientation.name,
+      if (style.cameraFont != WatermarkFont.system)
+        'cameraFont': style.cameraFont.name,
+      if (style.cameraCustomFontFamily.isNotEmpty)
+        'cameraCustomFontFamily': style.cameraCustomFontFamily,
       'watermark': <String, dynamic>{
         'layout': wm.layout.name,
         'font': wm.font.name,
+        if (wm.customFontFamily.isNotEmpty)
+          'customFontFamily': wm.customFontFamily,
         'bgStyle': wm.bgStyle.name,
         'bgColor': wm.bgColor.toARGB32(),
         'bgBlur': wm.bgBlur,
@@ -381,6 +504,10 @@ class WorkspaceStore {
         'showBeforeAfterLabels': style.collage.showBeforeAfterLabels,
         'beforeLabel': style.collage.beforeLabel,
         'afterLabel': style.collage.afterLabel,
+        if (style.collage.font != WatermarkFont.system)
+          'font': style.collage.font.name,
+        if (style.collage.customFontFamily.isNotEmpty)
+          'customFontFamily': style.collage.customFontFamily,
         if (style.collage.cellCropAlign.isNotEmpty)
           'cellCropAlign': style.collage.cellCropAlign.map(
             (String k, Offset v) => MapEntry<String, List<double>>(
@@ -424,8 +551,11 @@ class WorkspaceStore {
           : style.cameraId
       ..cameraScale = _doubleOf(raw['cameraScale'], style.cameraScale)
       ..showTitle = _boolOf(raw['showTitle'], style.showTitle)
+      ..showSubtitle = _boolOf(raw['showSubtitle'], style.showSubtitle)
       ..title = _strOf(raw['title'], style.title)
       ..subtitle = _strOf(raw['subtitle'], style.subtitle)
+      ..titleScale = _doubleOf(raw['titleScale'], style.titleScale)
+      ..subtitleScale = _doubleOf(raw['subtitleScale'], style.subtitleScale)
       ..screenFit = raw['screenFit'] == 'fit' ? ScreenFitMode.fit : ScreenFitMode.fill
       ..screenGlare = _boolOf(raw['screenGlare'], style.screenGlare)
       ..topColor = _colorOf(raw['topColor'], style.topColor)
@@ -439,6 +569,16 @@ class WorkspaceStore {
         raw['cameraBgImagePath'],
         style.cameraBgImagePath,
       )
+      ..landscapeLayout = _enumOf(
+        raw['landscapeLayout'],
+        LandscapePosterLayout.values,
+        style.landscapeLayout,
+      )
+      ..portraitLayout = _enumOf(
+        raw['portraitLayout'],
+        PortraitPosterLayout.values,
+        style.portraitLayout,
+      )
       ..portraitOrder = _enumOf(
         raw['portraitOrder'],
         PortraitSplitOrder.values,
@@ -448,6 +588,15 @@ class WorkspaceStore {
         raw['portraitCameraOrientation'],
         PortraitCameraOrientation.values,
         style.portraitCameraOrientation,
+      )
+      ..cameraFont = _enumOf(
+        raw['cameraFont'],
+        WatermarkFont.values,
+        style.cameraFont,
+      )
+      ..cameraCustomFontFamily = _strOf(
+        raw['cameraCustomFontFamily'],
+        style.cameraCustomFontFamily,
       );
 
     final dynamic rawWm = raw['watermark'];
@@ -456,6 +605,10 @@ class WorkspaceStore {
       wm
         ..layout = _enumOf(rawWm['layout'], WatermarkLayout.values, wm.layout)
         ..font = _enumOf(rawWm['font'], WatermarkFont.values, wm.font)
+        ..customFontFamily = _strOf(
+          rawWm['customFontFamily'],
+          wm.customFontFamily,
+        )
         ..bgStyle = rawWm['bgStyle'] == WatermarkBgStyle.solid.name
             ? WatermarkBgStyle.solid
             : WatermarkBgStyle.blur
@@ -593,7 +746,12 @@ class WorkspaceStore {
           col.showBeforeAfterLabels,
         )
         ..beforeLabel = _strOf(rawCol['beforeLabel'], col.beforeLabel)
-        ..afterLabel = _strOf(rawCol['afterLabel'], col.afterLabel);
+        ..afterLabel = _strOf(rawCol['afterLabel'], col.afterLabel)
+        ..font = _enumOf(rawCol['font'], WatermarkFont.values, col.font)
+        ..customFontFamily = _strOf(
+          rawCol['customFontFamily'],
+          col.customFontFamily,
+        );
       if (rawCol['cellCropAlign'] is Map) {
         final Map<String, Offset> parsed = <String, Offset>{};
         (rawCol['cellCropAlign'] as Map<dynamic, dynamic>).forEach((

@@ -1,5 +1,25 @@
 part of 'editor_page.dart';
 
+String _landscapeSplitLabel(
+  AppLocalizations l10n,
+  LandscapePosterLayout layout,
+) => switch (layout) {
+  LandscapePosterLayout.stackBalanced => l10n.splitValue,
+  LandscapePosterLayout.stackCompact => l10n.splitStackCompactValue,
+  LandscapePosterLayout.stackSquare => l10n.cameraLandscapeLayoutSquare,
+  LandscapePosterLayout.stackPortrait45 => l10n.cameraLandscapeLayoutPortrait45,
+};
+
+String _portraitSplitLabel(
+  AppLocalizations l10n,
+  PortraitPosterLayout layout,
+) => switch (layout) {
+  PortraitPosterLayout.sideBalanced => l10n.splitSideBySideValue,
+  PortraitPosterLayout.sideCompact => l10n.splitSideCompactValue,
+  PortraitPosterLayout.sideSquare => l10n.cameraPortraitLayoutSquare,
+  PortraitPosterLayout.sideWide169 => l10n.cameraPortraitLayoutWide169,
+};
+
 // ---------------------------------------------------------------------------
 // Inspector sections
 // ---------------------------------------------------------------------------
@@ -127,7 +147,7 @@ class _CameraSection extends StatelessWidget {
               l10n.browseAllCameras(CameraCatalog.all.length),
               style: GlType.caption.copyWith(color: context.gl.ink2),
             ),
-            const SizedBox(width: 2),
+            const SizedBox(width: GlSpace.xxs),
             Icon(
               Icons.chevron_right,
               size: 14,
@@ -140,6 +160,15 @@ class _CameraSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _CameraStrip(controller: controller),
+          if (!showHeader) ...<Widget>[
+            const SizedBox(height: GlSpace.md),
+            GlButton(
+              label: l10n.browseAllCameras(CameraCatalog.all.length),
+              icon: Icons.grid_view_outlined,
+              expand: true,
+              onPressed: () => showCameraPanel(context, controller),
+            ),
+          ],
         ],
       ),
     );
@@ -337,6 +366,8 @@ class _CameraStripState extends State<_CameraStrip> {
                       CameraFinish.black => l10n.cameraFinishBlack,
                       CameraFinish.silver => l10n.cameraFinishSilver,
                       CameraFinish.green => l10n.cameraFinishGreen,
+                      CameraFinish.white => l10n.cameraFinishWhite,
+                      CameraFinish.orange => l10n.cameraFinishOrange,
                       null => null,
                     };
                     return GlCameraCard(
@@ -352,9 +383,12 @@ class _CameraStripState extends State<_CameraStrip> {
                           : GlCameraFinishBadge(
                               label: finishLabel,
                               silver: template.finish == CameraFinish.silver,
-                              swatchColor: template.finish == CameraFinish.green
-                                  ? GlBackdrops.finishGreen
-                                  : null,
+                              swatchColor: switch (template.finish) {
+                                CameraFinish.green => GlBackdrops.finishGreen,
+                                CameraFinish.white => GlBackdrops.finishWhite,
+                                CameraFinish.orange => GlBackdrops.finishOrange,
+                                _ => null,
+                              },
                               compact: true,
                             ),
                       onTap: () => _select(template.id),
@@ -460,52 +494,21 @@ class _TextSection extends StatelessWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
     final StyleSettings style = controller.currentStyle;
+    final bool hasAnyText = style.showTitle || style.showSubtitle;
     return GlSection(
       title: l10n.sectionText,
       padding: padding,
       showHeader: showHeader,
-      trailing: Semantics(
-        toggled: style.showTitle,
-        onTap: () => controller.setShowTitle(!style.showTitle),
-        excludeSemantics: true,
-        label: l10n.showTitle,
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.click,
-          onTap: () => controller.setShowTitle(!style.showTitle),
-          borderRadius: BorderRadius.circular(GlRadius.sm),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(l10n.showTitle, style: GlType.label.copyWith(color: p.ink3)),
-              const SizedBox(width: GlSpace.xs),
-              ExcludeSemantics(
-                child: context.density.touch
-                    ? Switch(
-                        value: style.showTitle,
-                        onChanged: controller.setShowTitle,
-                      )
-                    : SizedBox(
-                        height: 26,
-                        child: FittedBox(
-                          fit: BoxFit.contain,
-                          child: Switch(
-                            value: style.showTitle,
-                            onChanged: controller.setShowTitle,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                          ),
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           GlField(
             label: l10n.titleLabel,
+            trailing: GlInlineSwitch(
+              semanticLabel: l10n.showTitle,
+              value: style.showTitle,
+              onChanged: controller.setShowTitle,
+            ),
             child: GlTextField(
               controller: titleController,
               focusNode: titleFocus,
@@ -520,20 +523,64 @@ class _TextSection extends StatelessWidget {
           const SizedBox(height: GlSpace.md),
           GlField(
             label: l10n.subtitleLabel,
+            trailing: GlInlineSwitch(
+              semanticLabel: l10n.showSubtitle,
+              value: style.showSubtitle,
+              onChanged: controller.setShowSubtitle,
+            ),
             child: GlTextField(
               controller: subtitleController,
               focusNode: subtitleFocus,
               hint: l10n.subtitleHint,
               semanticLabel: l10n.subtitleLabel,
+              enabled: style.showSubtitle,
               maxLength: 120,
               onChanged: controller.setSubtitle,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            l10n.titleHelper,
-            style: GlType.caption.copyWith(color: p.ink3),
-          ),
+          if (hasAnyText) ...<Widget>[
+            const SizedBox(height: GlSpace.md),
+            Divider(height: 1, color: p.lineSoft),
+            const SizedBox(height: GlSpace.md),
+            FontPickerField(
+              controller: controller,
+              selectedFont: style.cameraFont,
+              selectedCustomFontFamily: style.cameraCustomFontFamily,
+              onSelectFont: controller.setCameraFont,
+              onSelectCustomFont: controller.setCameraCustomFont,
+              applyMode: ComposeMode.camera,
+            ),
+            if (style.showTitle) ...<Widget>[
+              const SizedBox(height: GlSpace.md),
+              GlSliderRow(
+                label: l10n.cameraTitleScale,
+                value: style.titleScale,
+                min: StyleSettings.kMinTitleScale,
+                max: StyleSettings.kMaxTitleScale,
+                divisions: 20,
+                valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+                onChanged: (double v) => controller.previewStyleTransient(
+                  (StyleSettings s) => s.titleScale = v,
+                ),
+                onChangeEnd: controller.setTitleScale,
+              ),
+            ],
+            if (style.showSubtitle) ...<Widget>[
+              SizedBox(height: style.showTitle ? GlSpace.sm : GlSpace.md),
+              GlSliderRow(
+                label: l10n.cameraSubtitleScale,
+                value: style.subtitleScale,
+                min: StyleSettings.kMinSubtitleScale,
+                max: StyleSettings.kMaxSubtitleScale,
+                divisions: 24,
+                valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+                onChanged: (double v) => controller.previewStyleTransient(
+                  (StyleSettings s) => s.subtitleScale = v,
+                ),
+                onChangeEnd: controller.setSubtitleScale,
+              ),
+            ],
+          ],
         ],
       ),
     );
@@ -557,6 +604,10 @@ class _LayoutSection extends StatelessWidget {
     final StyleSettings style = controller.currentStyle;
     final PhotoItem? photo = controller.selectedPhoto;
     final bool isPortrait = photo != null && photo.aspect < 0.99;
+    final String splitDisplay = !isPortrait
+        ? _landscapeSplitLabel(l10n, style.landscapeLayout)
+        : _portraitSplitLabel(l10n, style.portraitLayout);
+
     return GlSection(
       title: l10n.sectionLayout,
       padding: padding,
@@ -565,11 +616,101 @@ class _LayoutSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           GlInfoRow(label: l10n.photoRatio, value: l10n.photoRatioValue),
-          GlInfoRow(
-            label: l10n.split,
-            value: isPortrait ? l10n.splitSideBySideValue : l10n.splitValue,
-          ),
+          GlInfoRow(label: l10n.split, value: splitDisplay),
+          if (!isPortrait) ...<Widget>[
+            const SizedBox(height: GlSpace.md),
+            GlField(
+              label: l10n.cameraLandscapeLayout,
+              child: Wrap(
+                spacing: GlSpace.xs,
+                runSpacing: GlSpace.xs,
+                children: <Widget>[
+                  GlChoicePill(
+                    label: l10n.cameraLandscapeLayoutBalanced,
+                    selected:
+                        style.landscapeLayout ==
+                        LandscapePosterLayout.stackBalanced,
+                    onTap: () => controller.setLandscapeLayout(
+                      LandscapePosterLayout.stackBalanced,
+                    ),
+                  ),
+                  GlChoicePill(
+                    label: l10n.cameraLandscapeLayoutCompact,
+                    selected:
+                        style.landscapeLayout ==
+                        LandscapePosterLayout.stackCompact,
+                    onTap: () => controller.setLandscapeLayout(
+                      LandscapePosterLayout.stackCompact,
+                    ),
+                  ),
+                  GlChoicePill(
+                    label: l10n.cameraLandscapeLayoutSquare,
+                    selected:
+                        style.landscapeLayout ==
+                        LandscapePosterLayout.stackSquare,
+                    onTap: () => controller.setLandscapeLayout(
+                      LandscapePosterLayout.stackSquare,
+                    ),
+                  ),
+                  GlChoicePill(
+                    label: l10n.cameraLandscapeLayoutPortrait45,
+                    selected:
+                        style.landscapeLayout ==
+                        LandscapePosterLayout.stackPortrait45,
+                    onTap: () => controller.setLandscapeLayout(
+                      LandscapePosterLayout.stackPortrait45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (isPortrait) ...<Widget>[
+            const SizedBox(height: GlSpace.md),
+            GlField(
+              label: l10n.cameraPortraitLayout,
+              child: Wrap(
+                spacing: GlSpace.xs,
+                runSpacing: GlSpace.xs,
+                children: <Widget>[
+                  GlChoicePill(
+                    label: l10n.cameraPortraitLayoutBalanced,
+                    selected:
+                        style.portraitLayout ==
+                        PortraitPosterLayout.sideBalanced,
+                    onTap: () => controller.setPortraitLayout(
+                      PortraitPosterLayout.sideBalanced,
+                    ),
+                  ),
+                  GlChoicePill(
+                    label: l10n.cameraPortraitLayoutCompact,
+                    selected:
+                        style.portraitLayout ==
+                        PortraitPosterLayout.sideCompact,
+                    onTap: () => controller.setPortraitLayout(
+                      PortraitPosterLayout.sideCompact,
+                    ),
+                  ),
+                  GlChoicePill(
+                    label: l10n.cameraPortraitLayoutSquare,
+                    selected:
+                        style.portraitLayout == PortraitPosterLayout.sideSquare,
+                    onTap: () => controller.setPortraitLayout(
+                      PortraitPosterLayout.sideSquare,
+                    ),
+                  ),
+                  GlChoicePill(
+                    label: l10n.cameraPortraitLayoutWide169,
+                    selected:
+                        style.portraitLayout ==
+                        PortraitPosterLayout.sideWide169,
+                    onTap: () => controller.setPortraitLayout(
+                      PortraitPosterLayout.sideWide169,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: GlSpace.md),
             GlField(
               label: l10n.cameraPortraitOrder,
@@ -618,9 +759,12 @@ class _LayoutSection extends StatelessWidget {
             min: 0.34,
             max: 0.72,
             divisions: 38,
-            valueLabel: '${(style.cameraScale * 100).round()}%',
+            valueLabelBuilder: (double v) => '${(v * 100).round()}%',
             supporting: l10n.layoutNote,
-            onChanged: controller.setCameraScale,
+            onChanged: (double v) => controller.previewStyleTransient(
+              (StyleSettings s) => s.cameraScale = v,
+            ),
+            onChangeEnd: controller.setCameraScale,
           ),
         ],
       ),
@@ -683,18 +827,40 @@ class _BackgroundSection extends StatelessWidget {
           ),
           const SizedBox(height: GlSpace.md),
           if (bgStyle == CameraBgStyle.solid) ...<Widget>[
-            GlColorSwatches(
-              colors: GlBackdrops.all,
-              value: color,
-              size: 24,
-              onChanged: controller.setTopColor,
-              trailing: GlIconButton(
-                icon: Icons.palette_outlined,
-                tooltip: l10n.backgroundLabel,
-                size: 16,
-                onPressed: () => _pickColor(context),
+            if (!showHeader)
+              GlField(
+                label: l10n.backgroundLabel,
+                trailing: GlColorHexBadge(
+                  color: color,
+                  semanticLabel: l10n.backgroundLabel,
+                  onTap: () => _pickColor(context),
+                ),
+                child: GlColorSwatches(
+                  colors: GlBackdrops.all,
+                  value: color,
+                  size: 24,
+                  onChanged: controller.setTopColor,
+                  trailing: GlIconButton(
+                    icon: Icons.palette_outlined,
+                    tooltip: l10n.backgroundLabel,
+                    size: 16,
+                    onPressed: () => _pickColor(context),
+                  ),
+                ),
+              )
+            else
+              GlColorSwatches(
+                colors: GlBackdrops.all,
+                value: color,
+                size: 24,
+                onChanged: controller.setTopColor,
+                trailing: GlIconButton(
+                  icon: Icons.palette_outlined,
+                  tooltip: l10n.backgroundLabel,
+                  size: 16,
+                  onPressed: () => _pickColor(context),
+                ),
               ),
-            ),
             const SizedBox(height: GlSpace.md),
             ValueListenableBuilder<bool>(
               valueListenable: controller.eyedropperActive,
@@ -730,8 +896,11 @@ class _BackgroundSection extends StatelessWidget {
               min: 0.15,
               max: 1.00,
               divisions: 17,
-              valueLabel: '${(style.cameraBgBlur * 100).round()}%',
-              onChanged: controller.setCameraBgBlur,
+              valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.cameraBgBlur = v,
+              ),
+              onChangeEnd: controller.setCameraBgBlur,
             ),
           ] else ...<Widget>[
             if (!hasBgImage)

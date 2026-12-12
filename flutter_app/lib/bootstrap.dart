@@ -7,6 +7,8 @@ import 'package:flutter/widgets.dart';
 import 'app/gearlab_app.dart';
 import 'design/tokens.dart';
 import 'domain/app_update.dart';
+import 'domain/catalog.dart';
+import 'platform/app_platform.dart';
 import 'platform/platform_factory.dart';
 import 'presentation/editor/editor_controller.dart';
 
@@ -34,7 +36,9 @@ class _SafeModeErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const GlPalette p = GlPalette.light;
+    final bool isDark =
+        PlatformDispatcher.instance.platformBrightness == Brightness.dark;
+    final GlPalette p = isDark ? GlPalette.dark : GlPalette.light;
     return Directionality(
       textDirection: TextDirection.ltr,
       child: ColoredBox(
@@ -83,9 +87,15 @@ class _SafeModeErrorCard extends StatelessWidget {
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   installSafeModeErrorHandlers();
-  final GearLabController controller = GearLabController(createAppPlatform());
+  final AppPlatform platform = createAppPlatform();
+  CameraCatalog.maxCachedFullImages = platform.isWindows ? 12 : 6;
+  final GearLabController controller = GearLabController(platform);
   // Mount the UI immediately so Android never hangs on a blank splash while
   // camera assets and saved library photos decode asynchronously.
   runApp(GearLabApp(controller: controller));
-  unawaited(controller.initialize(backgroundCameras: true));
+  unawaited(
+    controller.initialize(backgroundCameras: true).then((_) {
+      controller.scheduleStartupPrompts();
+    }),
+  );
 }

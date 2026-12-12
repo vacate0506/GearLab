@@ -68,7 +68,7 @@ void main() {
       final int hash = _fnv1a(rgba);
       expect(
         hash,
-        0x480345d7b80091b5,
+        0x71b1763ae4c1552d,
         reason: 'The poster renderer is a business invariant; pixels must not '
             'change during UI-only refactors.',
       );

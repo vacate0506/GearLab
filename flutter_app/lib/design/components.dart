@@ -157,18 +157,22 @@ class GlPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    return Container(
+    return SizedBox(
       width: width,
-      decoration: BoxDecoration(
+      child: Material(
         color: p.surface,
-        border: Border(right: BorderSide(color: p.line)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          ?header,
-          Expanded(child: child),
-        ],
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(right: BorderSide(color: p.line)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              ?header,
+              Expanded(child: child),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -303,14 +307,6 @@ class GlSection extends StatelessWidget {
               ],
             ),
             const SizedBox(height: GlSpace.md),
-          ] else if (trailing != null) ...<Widget>[
-            Row(
-              children: <Widget>[
-                const Spacer(),
-                trailing!,
-              ],
-            ),
-            const SizedBox(height: GlSpace.sm),
           ],
           child,
         ],
@@ -688,16 +684,18 @@ class GlSwitchRow extends StatelessWidget {
   }
 }
 
-class GlSliderRow extends StatelessWidget {
+class GlSliderRow extends StatefulWidget {
   const GlSliderRow({
     super.key,
     required this.label,
     required this.value,
     required this.onChanged,
+    this.onChangeEnd,
     this.min = 0,
     this.max = 1,
     this.divisions,
     this.valueLabel,
+    this.valueLabelBuilder,
     this.supporting,
     this.semanticLabel,
   });
@@ -705,26 +703,57 @@ class GlSliderRow extends StatelessWidget {
   final String label;
   final double value;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChangeEnd;
   final double min;
   final double max;
   final int? divisions;
   final String? valueLabel;
+  final String Function(double value)? valueLabelBuilder;
   final String? supporting;
   final String? semanticLabel;
 
   @override
+  State<GlSliderRow> createState() => _GlSliderRowState();
+}
+
+class _GlSliderRowState extends State<GlSliderRow> {
+  double? _dragValue;
+  bool _dragging = false;
+
+  @override
+  void didUpdateWidget(covariant GlSliderRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value && widget.onChangeEnd == null) {
+      _dragValue = null;
+    } else if (_dragValue != null &&
+        (widget.value - oldWidget.value).abs() > 1e-6 &&
+        (widget.value - _dragValue!).abs() > 1e-6) {
+      // External reset (e.g., Reset Defaults or photo switch) overrides local drag state.
+      _dragValue = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    final String effectiveLabel = semanticLabel ?? label;
+    final String effectiveLabel = widget.semanticLabel ?? widget.label;
+    final double displayValue = (_dragValue ?? widget.value).clamp(
+      widget.min,
+      widget.max,
+    );
+    final String resolvedLabel =
+        widget.valueLabelBuilder?.call(displayValue) ??
+        (_dragValue == null ? widget.valueLabel : null) ??
+        displayValue.toStringAsFixed(2);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (label.isNotEmpty)
+        if (widget.label.isNotEmpty)
           Row(
             children: <Widget>[
               Expanded(
                 child: Text(
-                  label,
+                  widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GlType.label.copyWith(color: p.ink2),
@@ -732,7 +761,7 @@ class GlSliderRow extends StatelessWidget {
               ),
               const SizedBox(width: GlSpace.sm),
               Text(
-                valueLabel ?? value.toStringAsFixed(2),
+                resolvedLabel,
                 style: GlType.numeric.copyWith(color: p.ink),
               ),
             ],
@@ -746,26 +775,60 @@ class GlSliderRow extends StatelessWidget {
                   label: effectiveLabel.isNotEmpty ? effectiveLabel : null,
                   child: Slider(
                     mouseCursor: SystemMouseCursors.click,
-                    value: value.clamp(min, max),
-                    min: min,
-                    max: max,
-                    divisions: divisions,
-                    onChanged: onChanged,
+                    value: displayValue,
+                    min: widget.min,
+                    max: widget.max,
+                    divisions: widget.divisions,
+                    onChangeStart: widget.onChangeEnd == null
+                        ? null
+                        : (double v) {
+                            _dragging = true;
+                            setState(() => _dragValue = v);
+                          },
+                    onChanged: (double v) {
+                      if (widget.onChangeEnd != null) {
+                        if (_dragging) {
+                          setState(() => _dragValue = v);
+                          widget.onChanged(v);
+                        } else {
+                          // Keyboard arrow keys and TalkBack SemanticsAction
+                          // invoke onChanged without onChangeStart/onChangeEnd;
+                          // commit immediately so edits are never silently lost.
+                          if (_dragValue != null) {
+                            setState(() => _dragValue = null);
+                          }
+                          widget.onChanged(v);
+                          widget.onChangeEnd!(v);
+                        }
+                      } else {
+                        widget.onChanged(v);
+                      }
+                    },
+                    onChangeEnd: widget.onChangeEnd == null
+                        ? null
+                        : (double v) {
+                            _dragging = false;
+                            setState(() => _dragValue = null);
+                            widget.onChangeEnd!(v);
+                          },
                   ),
                 ),
               ),
             ),
-            if (label.isEmpty) ...<Widget>[
+            if (widget.label.isEmpty) ...<Widget>[
               const SizedBox(width: GlSpace.sm),
               Text(
-                valueLabel ?? value.toStringAsFixed(2),
+                resolvedLabel,
                 style: GlType.numeric.copyWith(color: p.ink2),
               ),
             ],
           ],
         ),
-        if (supporting != null)
-          Text(supporting!, style: GlType.caption.copyWith(color: p.ink3)),
+        if (widget.supporting != null)
+          Text(
+            widget.supporting!,
+            style: GlType.caption.copyWith(color: p.ink3),
+          ),
       ],
     );
   }
@@ -937,7 +1000,6 @@ class GlCameraFinishBadge extends StatelessWidget {
           Text(
             label,
             style: GlType.micro.copyWith(
-              fontSize: 9.5,
               height: 1.0,
               letterSpacing: 0,
               color: p.ink3,
@@ -1012,7 +1074,6 @@ class _GlCameraCardState extends State<GlCameraCard> {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: GlType.micro.copyWith(
-                fontSize: 9.5,
                 color: widget.selected ? p.accentText : p.ink3,
                 letterSpacing: 0.6,
                 height: 1.2,
@@ -1027,7 +1088,6 @@ class _GlCameraCardState extends State<GlCameraCard> {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: GlType.caption.copyWith(
-              fontSize: 12,
               color: active ? p.ink : p.ink2,
               fontWeight: FontWeight.w600,
               height: 1.18,
@@ -1041,6 +1101,7 @@ class _GlCameraCardState extends State<GlCameraCard> {
       selected: widget.selected,
       child: Tooltip(
         message: '${widget.brand} ${widget.model}',
+        excludeFromSemantics: true,
         waitDuration: const Duration(milliseconds: 500),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
@@ -1096,7 +1157,7 @@ class _GlCameraCardState extends State<GlCameraCard> {
                                     : widget.assetPath != null
                                     ? Image.asset(
                                         widget.assetPath!,
-                                        cacheWidth: 280,
+                                        cacheWidth: 180,
                                         fit: BoxFit.contain,
                                         filterQuality: FilterQuality.medium,
                                         gaplessPlayback: true,
@@ -1511,6 +1572,7 @@ class GlDialogFrame extends StatelessWidget {
     this.maxWidth = 520,
     this.onClose,
     this.description,
+    this.scrollable = true,
   });
 
   final String title;
@@ -1519,6 +1581,7 @@ class GlDialogFrame extends StatelessWidget {
   final List<Widget> actions;
   final double maxWidth;
   final VoidCallback? onClose;
+  final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
@@ -1574,10 +1637,15 @@ class GlDialogFrame extends StatelessWidget {
             if (child != null) ...<Widget>[
               Divider(height: 1, color: p.line),
               Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(GlSpace.xl),
-                  child: child,
-                ),
+                child: scrollable
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(GlSpace.xl),
+                        child: child,
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(GlSpace.xl),
+                        child: child,
+                      ),
               ),
             ],
             if (actions.isNotEmpty) ...<Widget>[
@@ -1825,7 +1893,7 @@ class GlChoicePill extends StatelessWidget {
       color: selected ? p.accentSoft : p.raised,
       borderColor: selected ? p.accent : p.line,
       borderWidth: selected ? 1.2 : 1.0,
-      minWidth: expand ? double.infinity : 0,
+      minWidth: expand ? double.infinity : (touch ? context.density.tapTarget : 0),
       minHeight: touch ? context.density.tapTarget : 28,
       padding: EdgeInsets.symmetric(
         horizontal: touch ? GlSpace.md : GlSpace.sm,
@@ -1999,7 +2067,7 @@ class GlCompactPill extends StatelessWidget {
                 ),
                 child: Center(
                   widthFactor: 1.0,
-                  child: DecoratedBox(
+                  child: Ink(
                     decoration: ShapeDecoration(
                       color: bg,
                       shape: StadiumBorder(side: side),
@@ -2047,6 +2115,79 @@ abstract final class GlColorFormat {
     return background.computeLuminance() > 0.179
         ? GlPalette.light.ink
         : GlPalette.light.raised;
+  }
+}
+
+/// Shared bottom-sheet drag handle used across modal and inline sheets so
+/// sheet chrome stays visually consistent across the app.
+class GlSheetHandle extends StatelessWidget {
+  const GlSheetHandle({
+    super.key,
+    this.topMargin = GlSpace.sm,
+    this.bottomMargin = GlSpace.xs,
+  });
+
+  final double topMargin;
+  final double bottomMargin;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 36,
+        height: 4,
+        margin: EdgeInsets.only(top: topMargin, bottom: bottomMargin),
+        decoration: BoxDecoration(
+          color: context.gl.lineStrong.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(GlRadius.pill),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared compact inline switch for inspector section headers.
+/// Keeps a full 48dp touch target on touch density and a 24px scaled switch on
+/// pointer density.
+class GlInlineSwitch extends StatelessWidget {
+  const GlInlineSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.semanticLabel,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget control = context.density.touch
+        ? Switch(
+            value: value,
+            onChanged: onChanged,
+            materialTapTargetSize: MaterialTapTargetSize.padded,
+          )
+        : SizedBox(
+            height: 24,
+            child: FittedBox(
+              fit: BoxFit.contain,
+              child: Switch(
+                value: value,
+                onChanged: onChanged,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          );
+    if (semanticLabel == null) return control;
+    return Semantics(
+      toggled: value,
+      onTap: () => onChanged(!value),
+      excludeSemantics: true,
+      label: semanticLabel,
+      child: control,
+    );
   }
 }
 

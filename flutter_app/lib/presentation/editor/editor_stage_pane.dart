@@ -189,8 +189,14 @@ class _StagePane extends StatelessWidget {
                       switch (mode) {
                         ComposeMode.camera =>
                           photo.aspect < 0.99
-                              ? l10n.splitSideBySideValue
-                              : l10n.stageFooterSplit,
+                              ? _portraitSplitLabel(
+                                  l10n,
+                                  controller.currentStyle.portraitLayout,
+                                )
+                              : _landscapeSplitLabel(
+                                  l10n,
+                                  controller.currentStyle.landscapeLayout,
+                                ),
                         ComposeMode.watermark => l10n.stageFooterWatermark,
                         ComposeMode.collage =>
                           isSlice
@@ -249,7 +255,7 @@ class _StageBadge extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: GlType.numeric.copyWith(fontSize: 10.5, color: p.ink2),
+          style: GlType.numericSmall.copyWith(color: p.ink2),
         ),
       ),
     );
@@ -284,6 +290,7 @@ class _PosterStageState extends State<_PosterStage> {
   Offset? _loupePos;
   Color? _loupeColor;
   Color? _eyedropperCommittedColor;
+  Color? _eyedropperOriginColor;
 
   ui.Image? _blurredBackdrop;
   int? _blurredPhotoId;
@@ -297,7 +304,8 @@ class _PosterStageState extends State<_PosterStage> {
   ({int photoId, int aspectKey, int blurKey})? _inFlightPosterBlurKey;
   int _posterBlurSeq = 0;
 
-  void _clearSampleBytes() {
+  void _clearSampleBytes({bool restoreOriginColor = false}) {
+    final Color? origin = _eyedropperOriginColor;
     _sampleRgba = null;
     _samplePhotoId = null;
     _sampleW = 0;
@@ -306,6 +314,12 @@ class _PosterStageState extends State<_PosterStage> {
     _loupePos = null;
     _loupeColor = null;
     _eyedropperCommittedColor = null;
+    _eyedropperOriginColor = null;
+    if (restoreOriginColor && origin != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.controller.previewTopColor(origin);
+      });
+    }
   }
 
   @override
@@ -325,7 +339,7 @@ class _PosterStageState extends State<_PosterStage> {
     _pendingPosterBlurRequest = null;
     _posterBlurredKey = null;
     _posterBlurredPhotoId = null;
-    _posterBlurredBackdrop?.dispose();
+    deferDisposeImage(_posterBlurredBackdrop);
     _posterBlurredBackdrop = null;
   }
 
@@ -360,7 +374,7 @@ class _PosterStageState extends State<_PosterStage> {
       _posterBlurredPhotoId = key.photoId;
       _posterBlurredKey = key;
       _inFlightPosterBlurKey = null;
-      previous?.dispose();
+      deferDisposeImage(previous);
       setState(() {});
       final ({ui.Image photo, PosterPlan plan, double bgBlur})? next =
           _pendingPosterBlurRequest;
@@ -433,7 +447,7 @@ class _PosterStageState extends State<_PosterStage> {
     _pendingBlurRequest = null;
     _blurredKey = null;
     _blurredPhotoId = null;
-    _blurredBackdrop?.dispose();
+    deferDisposeImage(_blurredBackdrop);
     _blurredBackdrop = null;
   }
 
@@ -470,7 +484,7 @@ class _PosterStageState extends State<_PosterStage> {
       _blurredPhotoId = key.photoId;
       _blurredKey = key;
       _inFlightBlurKey = null;
-      previous?.dispose();
+      deferDisposeImage(previous);
       setState(() {});
       final ({ui.Image photo, WatermarkPlan plan, double bgBlur})? next =
           _pendingBlurRequest;
@@ -508,21 +522,34 @@ class _PosterStageState extends State<_PosterStage> {
 
   @override
   Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final PhotoItem? photo = widget.controller.selectedPhoto;
     if (photo == null) {
-      if (_blurredBackdrop != null) _clearBlurredBackdrop();
+      if (_blurredBackdrop != null || _inFlightBlurKey != null) {
+        _clearBlurredBackdrop();
+      }
       if (_posterBlurredBackdrop != null || _inFlightPosterBlurKey != null) {
         _clearPosterBlurredBackdrop();
       }
-      if (_sampleRgba != null || _sampleLoading) _clearSampleBytes();
+      if (_sampleRgba != null || _sampleLoading || _eyedropperOriginColor != null) {
+        _clearSampleBytes(restoreOriginColor: true);
+      }
       return const SizedBox.shrink();
     }
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.controller.stageRevision,
+      builder: (BuildContext context, int _, Widget? _) {
+        return _buildStageBody(context, photo);
+      },
+    );
+  }
+
+  Widget _buildStageBody(BuildContext context, PhotoItem photo) {
+    final GlPalette p = context.gl;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final StyleSettings style = widget.controller.currentStyle;
     final ComposeMode mode = style.mode;
     final double aspect = photo.aspect;
-    final bool touch = context.isTouchPlatform;
+    final bool touch = context.density.touch;
     final int index = widget.controller.selectedIndex;
     final int total = widget.controller.photos.length;
     final bool isSlice =
@@ -577,6 +604,8 @@ class _PosterStageState extends State<_PosterStage> {
         posterProbe = PosterPlan.forWidth(
           1000.0,
           aspect,
+          landscapeLayout: style.landscapeLayout,
+          portraitLayout: style.portraitLayout,
           portraitOrder: style.portraitOrder,
         );
         stageAspect = posterProbe.aspect;
@@ -592,7 +621,7 @@ class _PosterStageState extends State<_PosterStage> {
         plan: watermarkProbe,
         bgBlur: style.watermark.bgBlur,
       );
-    } else if (_blurredBackdrop != null) {
+    } else if (_blurredBackdrop != null || _inFlightBlurKey != null) {
       _clearBlurredBackdrop();
     }
     final ui.Image? activeBlurredBackdrop =
@@ -670,10 +699,7 @@ class _PosterStageState extends State<_PosterStage> {
         }
 
         Widget canvasWidget = AnimatedBuilder(
-          animation: Listenable.merge(<Listenable>[
-            CameraCatalog.revision,
-            widget.controller.stageRevision,
-          ]),
+          animation: CameraCatalog.revision,
           builder: (BuildContext context, Widget? child) {
             final TextStyle defaultText = DefaultTextStyle.of(context).style;
             final List<Offset> liveCollageAlignments = mode == ComposeMode.collage
@@ -706,6 +732,7 @@ class _PosterStageState extends State<_PosterStage> {
                   template: widget.controller.template,
                   photo: photo.image,
                   camera: CameraCatalog.images[widget.controller.template.id],
+                  exif: photo.exif,
                   preblurredBackdrop: activePosterBlurred,
                   bgImage: widget.controller.cameraBgImage,
                   fontFamily: defaultText.fontFamily,
@@ -732,16 +759,11 @@ class _PosterStageState extends State<_PosterStage> {
                 children: <Widget>[
                   staticCanvas,
                   IgnorePointer(
-                    child: ValueListenableBuilder<int>(
-                      valueListenable: widget.controller.stageRevision,
-                      builder: (BuildContext context, int _, Widget? _) {
-                        return _MotionPreviewTextureLayer(
-                          plan: collageStagePlan,
-                          settings: style.collage,
-                          items: collageItems,
-                          session: session,
-                        );
-                      },
+                    child: _MotionPreviewTextureLayer(
+                      plan: collageStagePlan,
+                      settings: style.collage,
+                      items: collageItems,
+                      session: session,
                     ),
                   ),
                 ],
@@ -753,6 +775,8 @@ class _PosterStageState extends State<_PosterStage> {
           final PosterPlan stagePosterPlan = PosterPlan.forWidth(
             width,
             aspect,
+            landscapeLayout: style.landscapeLayout,
+            portraitLayout: style.portraitLayout,
             portraitOrder: style.portraitOrder,
           );
           final Widget baseCameraCanvas = canvasWidget;
@@ -760,8 +784,10 @@ class _PosterStageState extends State<_PosterStage> {
             valueListenable: widget.controller.eyedropperActive,
             builder: (BuildContext context, bool picking, Widget? _) {
               if (!picking) {
-                if (_sampleRgba != null || _sampleLoading) {
-                  _clearSampleBytes();
+                if (_sampleRgba != null ||
+                    _sampleLoading ||
+                    _eyedropperOriginColor != null) {
+                  _clearSampleBytes(restoreOriginColor: true);
                 }
                 return baseCameraCanvas;
               }
@@ -775,6 +801,8 @@ class _PosterStageState extends State<_PosterStage> {
                 );
                 if (sampled != null) {
                   if (applyPreview) {
+                    _eyedropperOriginColor ??=
+                        widget.controller.currentStyle.topColor;
                     _eyedropperCommittedColor = sampled;
                     widget.controller.previewTopColor(sampled);
                   }
@@ -790,8 +818,23 @@ class _PosterStageState extends State<_PosterStage> {
                 }
               }
 
+              void clearHoverLoupe() {
+                if (_eyedropperCommittedColor != null) return;
+                if (_loupePos != null || _loupeColor != null) {
+                  setState(() {
+                    _loupePos = null;
+                    _loupeColor = null;
+                  });
+                }
+              }
+
               void cancelGesture() {
+                final Color? origin = _eyedropperOriginColor;
+                _eyedropperOriginColor = null;
                 _eyedropperCommittedColor = null;
+                if (origin != null) {
+                  widget.controller.previewTopColor(origin);
+                }
                 if (_loupePos != null || _loupeColor != null) {
                   setState(() {
                     _loupePos = null;
@@ -802,6 +845,7 @@ class _PosterStageState extends State<_PosterStage> {
 
               void finishSample() {
                 final Color? picked = _eyedropperCommittedColor;
+                _eyedropperOriginColor = null;
                 _eyedropperCommittedColor = null;
                 setState(() {
                   _loupePos = null;
@@ -840,20 +884,23 @@ class _PosterStageState extends State<_PosterStage> {
                     cursor: SystemMouseCursors.precise,
                     onHover: (PointerHoverEvent e) =>
                         updateLoupe(e.localPosition, applyPreview: false),
-                    onExit: (_) => cancelGesture(),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (TapDownDetails d) =>
-                          updateLoupe(d.localPosition, applyPreview: true),
-                      onTapUp: (_) => finishSample(),
-                      onTapCancel: cancelGesture,
-                      onPanStart: (DragStartDetails d) =>
-                          updateLoupe(d.localPosition, applyPreview: true),
-                      onPanUpdate: (DragUpdateDetails d) =>
-                          updateLoupe(d.localPosition, applyPreview: true),
-                      onPanEnd: (_) => finishSample(),
-                      onPanCancel: cancelGesture,
-                      child: baseCameraCanvas,
+                    onExit: (_) => clearHoverLoupe(),
+                    child: Semantics(
+                      label: l10n.cameraEyedropperHint,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (TapDownDetails d) =>
+                            updateLoupe(d.localPosition, applyPreview: true),
+                        onTapUp: (_) => finishSample(),
+                        onTapCancel: cancelGesture,
+                        onPanStart: (DragStartDetails d) =>
+                            updateLoupe(d.localPosition, applyPreview: true),
+                        onPanUpdate: (DragUpdateDetails d) =>
+                            updateLoupe(d.localPosition, applyPreview: true),
+                        onPanEnd: (_) => finishSample(),
+                        onPanCancel: cancelGesture,
+                        child: baseCameraCanvas,
+                      ),
                     ),
                   ),
                   if (loupeLeft != null &&
@@ -1087,49 +1134,52 @@ class _PosterStageState extends State<_PosterStage> {
                     top: GlSpace.sm,
                     left: GlSpace.md,
                     right: GlSpace.md,
-                    child: Center(
-                      child: Material(
-                        color: p.surface.withValues(alpha: 0.95),
-                        elevation: 2,
-                        shadowColor: p.shadow,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(GlRadius.pill),
-                          side: BorderSide(
-                            color: p.accent.withValues(alpha: 0.55),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Center(
+                        child: Material(
+                          color: p.surface.withValues(alpha: 0.95),
+                          elevation: 2,
+                          shadowColor: p.shadow,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(GlRadius.pill),
+                            side: BorderSide(
+                              color: p.accent.withValues(alpha: 0.55),
+                            ),
                           ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.only(
-                            left: GlSpace.md,
-                            right: GlSpace.xs,
-                            top: GlSpace.xxs,
-                            bottom: GlSpace.xxs,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Icon(Icons.colorize, size: 15, color: p.accentText),
-                              const SizedBox(width: GlSpace.xs),
-                              Flexible(
-                                child: Text(
-                                  l10n.cameraEyedropperHint,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GlType.caption.copyWith(
-                                    color: p.ink,
-                                    fontWeight: FontWeight.w500,
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              left: GlSpace.md,
+                              right: GlSpace.xs,
+                              top: GlSpace.xxs,
+                              bottom: GlSpace.xxs,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(Icons.colorize, size: 15, color: p.accentText),
+                                const SizedBox(width: GlSpace.xs),
+                                Flexible(
+                                  child: Text(
+                                    l10n.cameraEyedropperHint,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GlType.caption.copyWith(
+                                      color: p.ink,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: GlSpace.xs),
-                              GlIconButton(
-                                icon: Icons.close,
-                                tooltip: l10n.cancel,
-                                size: 16,
-                                onPressed: () =>
-                                    widget.controller.setEyedropperActive(false),
-                              ),
-                            ],
+                                const SizedBox(width: GlSpace.xs),
+                                GlIconButton(
+                                  icon: Icons.close,
+                                  tooltip: l10n.cancel,
+                                  size: 16,
+                                  onPressed: () =>
+                                      widget.controller.setEyedropperActive(false),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1152,7 +1202,9 @@ class _PosterStageState extends State<_PosterStage> {
                         child: Center(
                           child: _StageArrow(
                             icon: Icons.chevron_left,
-                            tooltip: '${l10n.previousPhoto} (←)',
+                            tooltip: touch
+                                ? l10n.previousPhoto
+                                : '${l10n.previousPhoto} (←)',
                             enabled: index > 0,
                             visible: _hover || touch,
                             onPressed: () => _step(-1),
@@ -1166,7 +1218,9 @@ class _PosterStageState extends State<_PosterStage> {
                         child: Center(
                           child: _StageArrow(
                             icon: Icons.chevron_right,
-                            tooltip: '${l10n.nextPhoto} (→)',
+                            tooltip: touch
+                                ? l10n.nextPhoto
+                                : '${l10n.nextPhoto} (→)',
                             enabled: index >= 0 && index < total - 1,
                             visible: _hover || touch,
                             onPressed: () => _step(1),
@@ -1296,25 +1350,28 @@ class _StageArrowState extends State<_StageArrow> {
     final bool touch = context.density.touch;
     final double size = touch ? 48 : 36;
     final bool shown = widget.visible && widget.enabled;
-    return IgnorePointer(
-      ignoring: !shown,
-      child: AnimatedOpacity(
-        opacity: shown ? 1 : 0,
-        duration: context.glDuration(GlDuration.fast),
-        child: Semantics(
-          button: true,
-          enabled: shown,
-          onTap: shown ? widget.onPressed : null,
-          excludeSemantics: true,
-          label: widget.tooltip,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => setState(() => _hover = true),
-            onExit: (_) => setState(() => _hover = false),
-            child: Tooltip(
-              message: widget.tooltip,
-              waitDuration: const Duration(milliseconds: 450),
-              child: Material(
+    return ExcludeSemantics(
+      excluding: !shown,
+      child: IgnorePointer(
+        ignoring: !shown,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: context.glDuration(GlDuration.fast),
+          child: Semantics(
+            button: true,
+            enabled: shown,
+            onTap: shown ? widget.onPressed : null,
+            excludeSemantics: true,
+            label: widget.tooltip,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => setState(() => _hover = true),
+              onExit: (_) => setState(() => _hover = false),
+              child: Tooltip(
+                message: widget.tooltip,
+                excludeFromSemantics: true,
+                waitDuration: const Duration(milliseconds: 450),
+                child: Material(
                 color: p.raised,
                 elevation: 4,
                 shadowColor: p.shadow,
@@ -1340,6 +1397,7 @@ class _StageArrowState extends State<_StageArrow> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

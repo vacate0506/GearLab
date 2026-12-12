@@ -88,6 +88,11 @@ class ExportService {
 
   final AppPlatform platform;
 
+  String? get _defaultFontFamily => platform.isWindows ? 'Segoe UI' : null;
+  List<String>? get _defaultFontFallback => platform.isWindows
+      ? const <String>['Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI']
+      : null;
+
   Future<({ui.Image image, bool owned})> _loadExportSource(
     PhotoItem photo, {
     required int maxEdge,
@@ -405,6 +410,8 @@ class ExportService {
           photo: source.image,
           frameIndex: job.frameIndex,
           use35mmFocal: wm.use35mmFocal,
+          fontFamily: _defaultFontFamily,
+          fontFamilyFallback: _defaultFontFallback,
         ).timeout(_renderTimeout);
         modelPart = FilmStockCatalog.of(wm.filmEdge.stock).displayName;
       } else if (job.style.mode == ComposeMode.watermark) {
@@ -437,6 +444,8 @@ class ExportService {
           settings: job.style.watermark,
           exif: job.photo.exif,
           photo: source.image,
+          fontFamily: _defaultFontFamily,
+          fontFamilyFallback: _defaultFontFallback,
         ).timeout(_renderTimeout);
         modelPart = lines.isNotEmpty ? lines.first : 'Watermark';
       } else {
@@ -444,6 +453,8 @@ class ExportService {
         final PosterPlan probe = PosterPlan.forWidth(
           requestedWidth.toDouble(),
           safeAspect,
+          landscapeLayout: job.style.landscapeLayout,
+          portraitLayout: job.style.portraitLayout,
           portraitOrder: job.style.portraitOrder,
         );
         final double longest = math.max(probe.width, probe.height);
@@ -453,6 +464,8 @@ class ExportService {
         final PosterPlan plan = PosterPlan.forWidth(
           targetWidth,
           safeAspect,
+          landscapeLayout: job.style.landscapeLayout,
+          portraitLayout: job.style.portraitLayout,
           portraitOrder: job.style.portraitOrder,
         );
         CameraCatalog.pin(cameraTemplate.id);
@@ -481,7 +494,10 @@ class ExportService {
             template: cameraTemplate,
             camera: cameraImage,
             photo: source.image,
+            exif: job.photo.exif,
             bgImage: bgImage,
+            fontFamily: _defaultFontFamily,
+            fontFamilyFallback: _defaultFontFallback,
           ).timeout(_renderTimeout);
         } finally {
           bgImage?.dispose();
@@ -639,6 +655,8 @@ class ExportService {
         settings: colSettings,
         photos: images,
         cellAlignments: cellAlignments,
+        fontFamily: _defaultFontFamily,
+        fontFamilyFallback: _defaultFontFallback,
       ).timeout(_renderTimeout);
       final ({Uint8List rgba, int width, int height}) pixels =
           await _readAndDisposeRgba(rendered, isCancelled);
@@ -998,6 +1016,8 @@ class ExportService {
             photos: images,
             livePhotoIndices: livePhotoIndices,
             cellAlignments: cellAlignments,
+            fontFamily: _defaultFontFamily,
+            fontFamilyFallback: _defaultFontFallback,
           );
       if (isCancelled()) return null;
       await basePngFile.writeAsBytes(plates.basePng, flush: false);

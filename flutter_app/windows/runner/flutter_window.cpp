@@ -28,9 +28,86 @@ constexpr UINT_PTR kFlutterViewSubclassId = 1;
 constexpr UINT kMsgEncodeDone = WM_APP + 101;
 
 struct EncodeCompletion {
-  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result;
+  uint64_t id = 0;
   bool ok = false;
 };
+
+// Launches an HTTP(S) URL out-of-process via %SystemRoot%\explorer.exe so
+// ShellExecuteW never loads Windows.System.Launcher / RdpShellExecuteRedirector
+// into the Flutter STA UI thread or spins a nested COM message pump during
+// modal dialog teardown.
+bool LaunchUrlOutOfProcess(const std::wstring& url) {
+  constexpr size_t kMaxUrlLength = 2048;
+  if (url.empty() || url.size() > kMaxUrlLength || url.back() == L'\\') {
+    return false;
+  }
+  for (wchar_t ch : url) {
+    if (ch <= 0x20 || ch == L'"') return false;
+  }
+  wchar_t win_dir[MAX_PATH];
+  const UINT len = ::GetWindowsDirectoryW(win_dir, MAX_PATH);
+  if (len == 0 || len >= MAX_PATH) return false;
+  const std::wstring explorer = std::wstring(win_dir, len) + L"\\explorer.exe";
+  const std::wstring cmd = L"\"" + explorer + L"\" \"" + url + L"\"";
+  std::vector<wchar_t> cmd_buf(cmd.begin(), cmd.end());
+  cmd_buf.push_back(L'\0');
+
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi{};
+  const BOOL ok = ::CreateProcessW(explorer.c_str(), cmd_buf.data(), nullptr,
+                                   nullptr, FALSE, 0, nullptr, nullptr, &si,
+                                   &pi);
+  if (!ok) return false;
+  ::CloseHandle(pi.hThread);
+  ::CloseHandle(pi.hProcess);
+  return true;
+}
+
+// Opens a local folder out-of-process via %SystemRoot%\explorer.exe so
+// ShellExecuteW never runs on Flutter's STA UI thread during modal teardown.
+bool OpenFolderOutOfProcess(const std::wstring& raw_path) {
+  constexpr size_t kMaxPathLength = 4096;
+  if (raw_path.empty() || raw_path.size() > kMaxPathLength) {
+    return false;
+  }
+  std::wstring cleaned = raw_path;
+  for (wchar_t ch : cleaned) {
+    if (ch < 0x20 || ch == L'"') return false;
+  }
+  // Avoid trailing backslash escaping the closing quote in CreateProcessW
+  // command-line parsing (keep drive root like "C:\\" as "C:\\.").
+  while (cleaned.size() > 3 &&
+         (cleaned.back() == L'\\' || cleaned.back() == L'/')) {
+    cleaned.pop_back();
+  }
+  if (!cleaned.empty() && cleaned.back() == L'\\') {
+    cleaned.push_back(L'.');
+  }
+  const DWORD attrs = ::GetFileAttributesW(cleaned.c_str());
+  if (attrs == INVALID_FILE_ATTRIBUTES ||
+      (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+    return false;
+  }
+  wchar_t win_dir[MAX_PATH];
+  const UINT len = ::GetWindowsDirectoryW(win_dir, MAX_PATH);
+  if (len == 0 || len >= MAX_PATH) return false;
+  const std::wstring explorer = std::wstring(win_dir, len) + L"\\explorer.exe";
+  const std::wstring cmd = L"\"" + explorer + L"\" \"" + cleaned + L"\"";
+  std::vector<wchar_t> cmd_buf(cmd.begin(), cmd.end());
+  cmd_buf.push_back(L'\0');
+
+  STARTUPINFOW si{};
+  si.cb = sizeof(si);
+  PROCESS_INFORMATION pi{};
+  const BOOL ok = ::CreateProcessW(explorer.c_str(), cmd_buf.data(), nullptr,
+                                   nullptr, FALSE, 0, nullptr, nullptr, &si,
+                                   &pi);
+  if (!ok) return false;
+  ::CloseHandle(pi.hThread);
+  ::CloseHandle(pi.hProcess);
+  return true;
+}
 
 LRESULT CALLBACK FlutterViewSubclassProc(HWND hwnd,
                                          UINT message,
@@ -380,10 +457,8 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           const std::wstring wide = Utf8ToWide(*path);
-          HINSTANCE opened = ::ShellExecuteW(GetHandle(), L"open", wide.c_str(),
-                                             nullptr, nullptr, SW_SHOWNORMAL);
-          result->Success(flutter::EncodableValue(
-              reinterpret_cast<intptr_t>(opened) > 32));
+          result->Success(
+              flutter::EncodableValue(OpenFolderOutOfProcess(wide)));
           return;
         }
         if (call.method_name() == "openUrl") {
@@ -395,10 +470,7 @@ bool FlutterWindow::OnCreate() {
             return;
           }
           const std::wstring wide = Utf8ToWide(*url);
-          HINSTANCE opened = ::ShellExecuteW(GetHandle(), L"open", wide.c_str(),
-                                             nullptr, nullptr, SW_SHOWNORMAL);
-          result->Success(flutter::EncodableValue(
-              reinterpret_cast<intptr_t>(opened) > 32));
+          result->Success(flutter::EncodableValue(LaunchUrlOutOfProcess(wide)));
           return;
         }
         if (call.method_name() == "encodeJpgFromRawFile") {
@@ -439,7 +511,9 @@ bool FlutterWindow::OnCreate() {
           std::wstring wide_path = Utf8ToWide(*path_ptr);
           HWND target_hwnd = GetHandle();
           std::shared_ptr<std::atomic<bool>> alive = alive_;
-          auto* completion = new EncodeCompletion{std::move(result), false};
+          const uint64_t encode_id = next_encode_id_++;
+          pending_encodes_.emplace(encode_id, std::move(result));
+          auto* completion = new EncodeCompletion{encode_id, false};
           std::thread([raw_path = std::move(wide_raw),
                        w = static_cast<UINT>(width),
                        h = static_cast<UINT>(height), quality,
@@ -473,6 +547,8 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   alive_->store(false);
+  pending_encodes_.clear();
+  drag_drop_channel_.reset();
   if (flutter_view_hwnd_ != nullptr) {
     ::RemoveWindowSubclass(flutter_view_hwnd_, FlutterViewSubclassProc,
                            kFlutterViewSubclassId);
@@ -492,8 +568,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == kMsgEncodeDone) {
     std::unique_ptr<EncodeCompletion> completion(
         reinterpret_cast<EncodeCompletion*>(lparam));
-    if (completion && completion->result) {
-      completion->result->Success(flutter::EncodableValue(completion->ok));
+    if (completion) {
+      auto it = pending_encodes_.find(completion->id);
+      if (it != pending_encodes_.end()) {
+        auto result = std::move(it->second);
+        pending_encodes_.erase(it);
+        if (result && flutter_controller_) {
+          result->Success(flutter::EncodableValue(completion->ok));
+        }
+      }
     }
     return 0;
   }
@@ -538,7 +621,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       return 0;
     }
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_ && flutter_controller_->engine()) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
     case WM_DROPFILES: {
       HDROP drop = reinterpret_cast<HDROP>(wparam);

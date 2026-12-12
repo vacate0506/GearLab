@@ -37,9 +37,14 @@ extension GlThemeContext on BuildContext {
   bool get isCompactLayout =>
       MediaQuery.sizeOf(this).width < GlBreakpoint.compact;
 
-  bool get isTouchPlatform =>
-      Theme.of(this).platform == TargetPlatform.android ||
-      Theme.of(this).platform == TargetPlatform.iOS;
+  /// True whenever modal pickers (cameras, fonts, film stocks) should present
+  /// as touch-friendly bottom sheets instead of desktop popovers/dialogs
+  /// (covers compact viewports and wide touch tablets >=720dp).
+  bool get useTouchSheet => isCompactLayout || density.touch;
+
+  /// True when system accessibility text scaling exceeds 1.25x and tight
+  /// inline rows should relax or stack vertically.
+  bool get isLargeTextScale => MediaQuery.textScalerOf(this).scale(1.0) > 1.25;
 }
 
 abstract final class GlTheme {
@@ -375,7 +380,7 @@ abstract final class GlTheme {
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: p.raised,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(GlRadius.lg)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(GlRadius.xl)),
         ),
         dragHandleColor: p.lineStrong,
         showDragHandle: false,
@@ -426,7 +431,7 @@ abstract final class GlTheme {
           TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
           TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
           TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
         },
       ),
       platform: touch ? TargetPlatform.android : TargetPlatform.windows,

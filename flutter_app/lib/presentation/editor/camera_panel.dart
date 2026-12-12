@@ -19,9 +19,11 @@ import 'editor_controller.dart';
 Future<void> showCameraPanel(
   BuildContext context,
   GearLabController controller,
-) {
-  if (context.isCompactLayout) {
-    return showModalBottomSheet<void>(
+) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  final String? pickedId;
+  if (context.useTouchSheet) {
+    pickedId = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -42,32 +44,49 @@ Future<void> showCameraPanel(
               controller: controller,
               autofocusSearch: false,
               compactSheet: true,
+              onSelected: (String id) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                Navigator.of(sheetContext).pop(id);
+              },
             ),
           ),
         );
       },
     );
+  } else {
+    pickedId = await showDialog<String>(
+      context: context,
+      builder: (BuildContext dialogContext) => CameraPanel(
+        controller: controller,
+        autofocusSearch: false,
+        onSelected: (String id) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          Navigator.of(dialogContext).pop(id);
+        },
+      ),
+    );
   }
-  return showDialog<void>(
-    context: context,
-    builder: (BuildContext context) => CameraPanel(
-      controller: controller,
-      autofocusSearch: !context.isTouchPlatform,
-    ),
-  );
+  // Apply camera selection after the modal route has cleanly popped so
+  // Windows IME teardown and dialog fade-out never race against stage
+  // rebuilds or GPU texture eviction.
+  if (pickedId != null) {
+    controller.setCamera(pickedId);
+  }
 }
 
 class CameraPanel extends StatefulWidget {
   const CameraPanel({
     super.key,
     required this.controller,
-    this.autofocusSearch = true,
+    this.autofocusSearch = false,
     this.compactSheet = false,
+    this.onSelected,
   });
 
   final GearLabController controller;
   final bool autofocusSearch;
   final bool compactSheet;
+  final ValueChanged<String>? onSelected;
 
   @override
   State<CameraPanel> createState() => _CameraPanelState();
@@ -92,6 +111,16 @@ class _CameraPanelState extends State<CameraPanel> {
   String _category = '';
   String _brand = '';
   String _query = '';
+  bool _dismissed = false;
+
+  void _closeDialog() {
+    if (_dismissed || !mounted) return;
+    if (Navigator.canPop(context)) {
+      _dismissed = true;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.maybePop(context);
+  }
 
   @override
   void initState() {
@@ -215,14 +244,27 @@ class _CameraPanelState extends State<CameraPanel> {
         CameraFinish.black => l10n.cameraFinishBlack,
         CameraFinish.silver => l10n.cameraFinishSilver,
         CameraFinish.green => l10n.cameraFinishGreen,
+        CameraFinish.white => l10n.cameraFinishWhite,
+        CameraFinish.orange => l10n.cameraFinishOrange,
         null => null,
       },
       onTap: () {
-        widget.controller.setCamera(template.id);
-        Navigator.pop(context);
+        if (_dismissed || !mounted) return;
+        final ValueChanged<String>? handler = widget.onSelected;
+        final bool willPop = handler != null || Navigator.canPop(context);
+        if (willPop) _dismissed = true;
+        if (handler != null) {
+          handler(template.id);
+        } else {
+          FocusManager.instance.primaryFocus?.unfocus();
+          widget.controller.setCamera(template.id);
+          Navigator.maybePop(context);
+        }
       },
-      onToggleFavorite: () =>
-          widget.controller.toggleFavoriteCamera(template.id),
+      onToggleFavorite: () {
+        if (_dismissed || !mounted) return;
+        widget.controller.toggleFavoriteCamera(template.id);
+      },
     );
   }
 
@@ -325,7 +367,9 @@ class _CameraPanelState extends State<CameraPanel> {
         widget.controller.favoriteCameras,
       ]),
       builder: (BuildContext context, Widget? child) {
-        if (widget.compactSheet) return _buildCompactSheet(context);
+        if (widget.compactSheet || context.density.touch) {
+          return _buildCompactSheet(context);
+        }
         return LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) =>
               constraints.maxWidth < GlBreakpoint.compact
@@ -345,46 +389,40 @@ class _CameraPanelState extends State<CameraPanel> {
     final view = _computeViewState(l10n);
 
     final double railWidth = (92.0 * textScale).clamp(92.0, 128.0);
-    final double availGridW =
-        MediaQuery.sizeOf(context).width - pad.horizontal - railWidth;
-    final int compactCols = availGridW >= GlBreakpoint.contactGrid4 ? 3 : 2;
-    final List<Widget> slivers = _buildCameraSlivers(
-      items: view.items,
-      brands: view.availableBrands,
-      favorites: view.favorites,
-      l10n: l10n,
-      groupedByBrand: view.groupedByBrand,
-      showCardBrand: view.showCardBrand,
-      crossAxisCount: compactCols,
-      stageHeight: 64,
-      sectionGap: GlSpace.md,
-      textScale: textScale,
-    );
 
     return Material(
       color: p.surface,
       borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(GlRadius.lg + 4),
+        top: Radius.circular(GlRadius.xl),
       ),
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints sheetBounds) {
           final bool tightHeight = sheetBounds.maxHeight < 220;
+          final double sheetWidth = sheetBounds.maxWidth.isFinite
+              ? sheetBounds.maxWidth
+              : MediaQuery.sizeOf(context).width;
+          final double availGridW = sheetWidth - pad.horizontal - railWidth;
+          final int compactCols = availGridW >= GlBreakpoint.compact
+              ? 4
+              : (availGridW >= GlBreakpoint.contactGrid4 ? 3 : 2);
+          final List<Widget> slivers = _buildCameraSlivers(
+            items: view.items,
+            brands: view.availableBrands,
+            favorites: view.favorites,
+            l10n: l10n,
+            groupedByBrand: view.groupedByBrand,
+            showCardBrand: view.showCardBrand,
+            crossAxisCount: compactCols,
+            stageHeight: 64,
+            sectionGap: GlSpace.md,
+            textScale: textScale,
+          );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               if (!tightHeight) ...<Widget>[
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(top: 8, bottom: 4),
-                    decoration: BoxDecoration(
-                      color: p.lineStrong,
-                      borderRadius: BorderRadius.circular(GlRadius.pill),
-                    ),
-                  ),
-                ),
+                const GlSheetHandle(),
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     14 + pad.left,
@@ -410,10 +448,7 @@ class _CameraPanelState extends State<CameraPanel> {
                         ),
                         child: Text(
                           view.items.length.toString(),
-                          style: GlType.numeric.copyWith(
-                            fontSize: 11,
-                            color: p.ink3,
-                          ),
+                          style: GlType.numericSmall.copyWith(color: p.ink3),
                         ),
                       ),
                       const Spacer(),
@@ -422,7 +457,7 @@ class _CameraPanelState extends State<CameraPanel> {
                         tooltip: MaterialLocalizations.of(
                           context,
                         ).closeButtonLabel,
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: _closeDialog,
                       ),
                     ],
                   ),
@@ -548,7 +583,7 @@ class _CameraPanelState extends State<CameraPanel> {
   Widget _buildDesktopDialog(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
-    final bool touch = context.isTouchPlatform;
+    final bool touch = context.density.touch;
     final view = _computeViewState(l10n);
 
     Widget filterPill(String label, String key, {IconData? icon}) =>
@@ -565,11 +600,16 @@ class _CameraPanelState extends State<CameraPanel> {
       title: l10n.sectionCamera,
       description: l10n.cameraPanelNote,
       maxWidth: 640,
-      onClose: () => Navigator.pop(context),
+      scrollable: false,
+      onClose: _closeDialog,
       actions: <Widget>[
-        GlButton(label: l10n.done, onPressed: () => Navigator.pop(context)),
+        GlButton(
+          label: l10n.done,
+          onPressed: _closeDialog,
+        ),
       ],
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           GlTextField(
@@ -602,68 +642,77 @@ class _CameraPanelState extends State<CameraPanel> {
             ],
           ),
           const SizedBox(height: GlSpace.sm),
-          Wrap(
-            spacing: GlSpace.xs + 2,
-            runSpacing: GlSpace.xs + 2,
-            children: <Widget>[
-              for (final String brand in view.availableBrands)
-                filterPill(brand, brand),
-            ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 96),
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: GlSpace.xs + 2,
+                runSpacing: GlSpace.xs + 2,
+                children: <Widget>[
+                  for (final String brand in view.availableBrands)
+                    filterPill(brand, brand),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: GlSpace.md),
-          SizedBox(
-            height: (MediaQuery.sizeOf(context).height * 0.54).clamp(
-              260.0,
-              400.0,
-            ),
-            child: view.items.isEmpty
-                ? Center(
-                    child: Text(
-                      l10n.noCameraMatch,
-                      style: GlType.caption.copyWith(color: p.ink3),
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (BuildContext context, BoxConstraints bounds) {
-                      final bool compactGrid =
-                          bounds.maxWidth < GlBreakpoint.narrowModal;
-                      final List<Widget> slivers = <Widget>[
-                        ..._buildCameraSlivers(
-                          items: view.items,
-                          brands: _brands,
-                          favorites: view.favorites,
-                          l10n: l10n,
-                          groupedByBrand: view.groupedByBrand,
-                          showCardBrand: view.showCardBrand,
-                          crossAxisCount: compactGrid ? 2 : 4,
-                          stageHeight: compactGrid ? 62 : 66,
-                          sectionGap: GlSpace.lg,
-                          textScale: MediaQuery.textScalerOf(context).scale(1.0),
-                        ),
-                        const SliverToBoxAdapter(
-                          child: SizedBox(height: GlSpace.xs),
-                        ),
-                      ];
-                      return Scrollbar(
-                        controller: _scrollController,
-                        thumbVisibility: !touch,
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            right: touch ? 0 : GlSpace.md,
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: (MediaQuery.sizeOf(context).height * 0.54).clamp(
+                  260.0,
+                  400.0,
+                ),
+              ),
+              child: view.items.isEmpty
+                  ? Center(
+                      child: Text(
+                        l10n.noCameraMatch,
+                        style: GlType.caption.copyWith(color: p.ink3),
+                      ),
+                    )
+                  : LayoutBuilder(
+                      builder: (BuildContext context, BoxConstraints bounds) {
+                        final bool compactGrid =
+                            bounds.maxWidth < GlBreakpoint.narrowModal;
+                        final List<Widget> slivers = <Widget>[
+                          ..._buildCameraSlivers(
+                            items: view.items,
+                            brands: _brands,
+                            favorites: view.favorites,
+                            l10n: l10n,
+                            groupedByBrand: view.groupedByBrand,
+                            showCardBrand: view.showCardBrand,
+                            crossAxisCount: compactGrid ? 2 : 4,
+                            stageHeight: compactGrid ? 62 : 66,
+                            sectionGap: GlSpace.lg,
+                            textScale: MediaQuery.textScalerOf(context).scale(1.0),
                           ),
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(
-                              context,
-                            ).copyWith(scrollbars: false),
-                            child: CustomScrollView(
-                              controller: _scrollController,
-                              slivers: slivers,
+                          const SliverToBoxAdapter(
+                            child: SizedBox(height: GlSpace.xs),
+                          ),
+                        ];
+                        return Scrollbar(
+                          controller: _scrollController,
+                          thumbVisibility: !touch,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: touch ? 0 : GlSpace.md,
+                            ),
+                            child: ScrollConfiguration(
+                              behavior: ScrollConfiguration.of(
+                                context,
+                              ).copyWith(scrollbars: false),
+                              child: CustomScrollView(
+                                controller: _scrollController,
+                                slivers: slivers,
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+            ),
           ),
         ],
       ),
@@ -729,8 +778,7 @@ class _BrandRailItem extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: GlType.caption.copyWith(
-                      fontSize: 10.5,
+                    style: GlType.captionSmall.copyWith(
                       color: selected ? p.accentText : p.ink2,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
@@ -765,8 +813,7 @@ class _BrandSectionHeader extends StatelessWidget {
         children: <Widget>[
           Text(
             brand,
-            style: GlType.label.copyWith(
-              fontSize: 11,
+            style: GlType.captionSmall.copyWith(
               fontWeight: FontWeight.w700,
               letterSpacing: 0.8,
               color: p.ink2,
@@ -781,7 +828,7 @@ class _BrandSectionHeader extends StatelessWidget {
             ),
             child: Text(
               count.toString(),
-              style: GlType.numeric.copyWith(fontSize: 10.5, color: p.ink3),
+              style: GlType.numericSmall.copyWith(color: p.ink3),
             ),
           ),
           const SizedBox(width: GlSpace.sm),
@@ -821,12 +868,13 @@ class _PanelCard extends StatefulWidget {
 
 class _PanelCardState extends State<_PanelCard> {
   bool _hover = false;
+  bool _starFocused = false;
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    final bool touch = context.isTouchPlatform;
-    final bool showStar = _hover || widget.favorite || touch;
+    final bool touch = context.density.touch;
+    final bool showStar = _hover || _starFocused || widget.favorite || touch;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -843,13 +891,16 @@ class _PanelCardState extends State<_PanelCard> {
             : GlCameraFinishBadge(
                 label: widget.finishLabel!,
                 silver: widget.template.finish == CameraFinish.silver,
-                swatchColor: widget.template.finish == CameraFinish.green
-                    ? GlBackdrops.finishGreen
-                    : null,
+                swatchColor: switch (widget.template.finish) {
+                  CameraFinish.green => GlBackdrops.finishGreen,
+                  CameraFinish.white => GlBackdrops.finishWhite,
+                  CameraFinish.orange => GlBackdrops.finishOrange,
+                  _ => null,
+                },
               ),
         trailingOverlay: AnimatedOpacity(
           opacity: showStar
-              ? (widget.favorite || _hover ? 1.0 : 0.68)
+              ? (widget.favorite || _hover || _starFocused ? 1.0 : 0.68)
               : 0.0,
           duration: context.glDuration(GlDuration.fast),
           child: IgnorePointer(
@@ -857,6 +908,8 @@ class _PanelCardState extends State<_PanelCard> {
             child: Semantics(
               button: true,
               selected: widget.favorite,
+              excludeSemantics: true,
+              onTap: widget.onToggleFavorite,
               label: widget.favoriteTooltip,
               child: Tooltip(
                 message: widget.favoriteTooltip,
@@ -865,6 +918,8 @@ class _PanelCardState extends State<_PanelCard> {
                   type: MaterialType.transparency,
                   child: InkWell(
                     customBorder: const CircleBorder(),
+                    onFocusChange: (bool value) =>
+                        setState(() => _starFocused = value),
                     onTap: widget.onToggleFavorite,
                     child: SizedBox(
                       width: touch ? 48 : 24,

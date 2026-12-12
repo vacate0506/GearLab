@@ -465,9 +465,14 @@ object AndroidGalleryStore {
     fun copyOne(index: Int, uri: Uri, rawName: String): String? {
       if (isCancelled()) return null
       return try {
-        val safeName = rawName
+        val rawSafeName = rawName
           .ifBlank { "photo_${stamp}_$index.jpg" }
           .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val safeName = if (rawSafeName == "." || rawSafeName == "..") {
+          "photo_${stamp}_$index.jpg"
+        } else {
+          rawSafeName
+        }
         val itemDir = File(targetDir, "pick_${stamp}_$index").apply { mkdirs() }
         createdDirs.add(itemDir)
         val outFile = File(itemDir, safeName)

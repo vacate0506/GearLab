@@ -172,6 +172,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraFinishGreen => 'Green';
 
   @override
+  String get cameraFinishWhite => 'White';
+
+  @override
+  String get cameraFinishOrange => 'Orange';
+
+  @override
   String get noCameraMatch => 'No matching body';
 
   @override
@@ -184,20 +190,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get titleLabel => 'Title';
 
   @override
-  String get showTitle => 'Show';
+  String get showTitle => 'Show title';
 
   @override
   String get titleHint => 'Defaults to the camera model';
 
   @override
-  String get titleHelper =>
-      'Leave empty to use the camera model. Up to 80 characters.';
-
-  @override
   String get subtitleLabel => 'Subtitle';
 
   @override
-  String get subtitleHint => 'Place · date · a line (optional)';
+  String get showSubtitle => 'Show subtitle';
+
+  @override
+  String get subtitleHint => 'Defaults to shooting parameters';
 
   @override
   String get photoRatio => 'Photo ratio';
@@ -216,13 +221,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get layoutNote =>
-      'Photos are never cropped; hiding the title keeps the 1:1 split.';
+      'Photos are never cropped; hiding text keeps the selected layout split.';
 
   @override
   String get backgroundLabel => 'Camera band color';
-
-  @override
-  String get screenFit => 'Screen fit';
 
   @override
   String get fill => 'Fill';
@@ -268,9 +270,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get size4096 => '4K';
-
-  @override
-  String get format => 'Format';
 
   @override
   String get quality => 'JPG quality';
@@ -411,9 +410,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String photoMeta(Object camera, Object height, Object width) {
     return '$width × $height · $camera';
   }
-
-  @override
-  String get stageFooterSplit => '1:1 split';
 
   @override
   String get stageFooterFormat => 'JPG';
@@ -758,6 +754,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watermarkFontMono => 'Mono';
+
+  @override
+  String get watermarkFontTypewriter => 'Typewriter';
+
+  @override
+  String get watermarkFontEditorial => 'Editorial';
+
+  @override
+  String get watermarkFontScript => 'Script';
+
+  @override
+  String get watermarkFontRetroMono => 'Retro Mono';
+
+  @override
+  String get watermarkFontImport => 'Import font';
+
+  @override
+  String get watermarkFontRemove => 'Remove font';
 
   @override
   String get collageSectionSlice => 'Social slice';
@@ -1199,7 +1213,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraEyedropperHint => 'Tap or drag photo to pick';
 
   @override
-  String get cameraPortraitOrder => 'Portrait layout';
+  String get cameraTitleScale => 'Title size';
+
+  @override
+  String get cameraSubtitleScale => 'Subtitle size';
+
+  @override
+  String get cameraLandscapeLayout => 'Landscape layout';
+
+  @override
+  String get cameraLandscapeLayoutBalanced => '50/50 split';
+
+  @override
+  String get cameraLandscapeLayoutCompact => 'Compact split';
+
+  @override
+  String get cameraLandscapeLayoutSquare => '1:1 Square';
+
+  @override
+  String get cameraLandscapeLayoutPortrait45 => '4:5 Portrait';
+
+  @override
+  String get splitStackCompactValue => '38:62 top/bottom';
+
+  @override
+  String get cameraPortraitLayout => 'Portrait layout';
+
+  @override
+  String get cameraPortraitLayoutBalanced => '50/50 split';
+
+  @override
+  String get cameraPortraitLayoutCompact => 'Compact split';
+
+  @override
+  String get cameraPortraitLayoutSquare => '1:1 Square';
+
+  @override
+  String get cameraPortraitLayoutWide169 => '16:9 Wide';
+
+  @override
+  String get cameraPortraitOrder => 'Side order';
 
   @override
   String get cameraPortraitPhotoLeft => 'Photo left';
@@ -1220,5 +1273,73 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraPortraitHorizontal => 'Flat';
 
   @override
+  String get splitSideCompactValue => '62:38 side-by-side';
+
+  @override
   String get splitSideBySideValue => '1:1 side-by-side';
+
+  @override
+  String get releaseNotesTag => 'Release notes';
+
+  @override
+  String releaseNotesTitle(String version) {
+    return 'GearLab updated to v$version';
+  }
+
+  @override
+  String get releaseHighlight1 => 'Expanded the camera library to 119 bodies';
+
+  @override
+  String get releaseHighlight2 =>
+      'Frosted blur, photo eyedropper, and custom image backdrops';
+
+  @override
+  String get releaseHighlight3 =>
+      '4 built-in vintage fonts plus local TTF/OTF font import';
+
+  @override
+  String get releaseStarNote =>
+      'GearLab is free and open source. If it helps your photography, consider starring it on GitHub.';
+
+  @override
+  String get releaseGoStar => 'Star on GitHub';
+
+  @override
+  String get releaseStartUsing => 'Get started';
+
+  @override
+  String updateDialogTitle(String version) {
+    return 'Version v$version available';
+  }
+
+  @override
+  String get updateDialogBody =>
+      'A newer build is available on GitHub Releases.';
+
+  @override
+  String get updateIgnoreVersion => 'Skip version';
+
+  @override
+  String get updateRemindLater => 'Later';
+
+  @override
+  String get fontPickerTitle => 'Select font';
+
+  @override
+  String get fontGroupBasic => 'Standard';
+
+  @override
+  String get fontGroupVintage => 'Vintage';
+
+  @override
+  String get fontGroupCustom => 'My fonts';
+
+  @override
+  String get fontImportLocal => 'Import local font (.ttf / .otf)';
+
+  @override
+  String get fontFamilySystemSubtitle => 'System default';
+
+  @override
+  String get fontPreviewHint => 'Hover or press ↑↓ to preview live';
 }

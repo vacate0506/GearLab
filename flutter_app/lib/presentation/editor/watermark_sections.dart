@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import 'color_picker_dialog.dart';
 import 'editor_controller.dart';
 import 'film_stock_picker.dart';
+import 'font_picker_field.dart';
 
 class WatermarkSectionContent extends StatelessWidget {
   const WatermarkSectionContent({
@@ -135,15 +136,6 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
       WatermarkField.lens => l10n.watermarkLensHint,
       WatermarkField.date => l10n.watermarkDateHint,
       WatermarkField.custom => l10n.watermarkCustomHint,
-    };
-  }
-
-  String _fontLabel(AppLocalizations l10n, WatermarkFont font) {
-    return switch (font) {
-      WatermarkFont.system => l10n.watermarkFontSystem,
-      WatermarkFont.sans => l10n.watermarkFontSans,
-      WatermarkFont.serif => l10n.watermarkFontSerif,
-      WatermarkFont.mono => l10n.watermarkFontMono,
     };
   }
 
@@ -354,21 +346,13 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
           const SizedBox(height: GlSpace.md),
           Divider(height: 1, color: p.lineSoft),
           const SizedBox(height: GlSpace.md),
-          GlField(
-            label: l10n.watermarkFont,
-            child: Wrap(
-              spacing: GlSpace.xs,
-              runSpacing: GlSpace.xs,
-              children: <Widget>[
-                for (final WatermarkFont font in WatermarkFont.values)
-                  GlChoicePill(
-                    label: _fontLabel(l10n, font),
-                    fontFamily: resolveWatermarkFontFamily(font),
-                    selected: wm.font == font,
-                    onTap: () => controller.setWatermarkFont(font),
-                  ),
-              ],
-            ),
+          FontPickerField(
+            controller: controller,
+            selectedFont: wm.font,
+            selectedCustomFontFamily: wm.customFontFamily,
+            onSelectFont: controller.setWatermarkFont,
+            onSelectCustomFont: controller.setWatermarkCustomFont,
+            applyMode: ComposeMode.watermark,
           ),
           const SizedBox(height: GlSpace.md),
           GlSwitchRow(
@@ -383,10 +367,13 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
             min: 0.70,
             max: 1.40,
             divisions: 14,
-            valueLabel: '${(wm.textScale * 100).round()}%',
-            onChanged: controller.setWatermarkTextScale,
+            valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+            onChanged: (double v) => controller.previewStyleTransient(
+              (StyleSettings s) => s.watermark.textScale = v,
+            ),
+            onChangeEnd: controller.setWatermarkTextScale,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: GlSpace.xs),
           Row(
             children: <Widget>[
               Expanded(
@@ -446,7 +433,7 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
             onAutoSelected: () => controller.setWatermarkTextColor(null),
             onChanged: controller.setWatermarkTextColor,
             trailing: GlIconButton(
-              icon: Icons.colorize_outlined,
+              icon: Icons.palette_outlined,
               tooltip: l10n.watermarkTextColor,
               size: 16,
               onPressed: () => _pickTextColor(context, effectiveInk),
@@ -559,101 +546,88 @@ class _WatermarkFieldRow extends StatelessWidget {
                         : SystemMouseCursors.basic,
                     onTap: editable ? onToggleEdit : null,
                     borderRadius: BorderRadius.circular(GlRadius.xs),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Flexible(
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GlType.label.copyWith(
-                                  color: enabled ? p.ink : p.ink3,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            if (rank > 0) ...<Widget>[
-                              const SizedBox(width: GlSpace.xs),
-                              Text(
-                                '#$rank',
-                                style: GlType.numeric.copyWith(
-                                  color: p.ink3,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                            for (final String badge in <String>[
-                              ?slotBadge,
-                              ?editedBadge,
-                            ]) ...<Widget>[
-                              const SizedBox(width: GlSpace.xs),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: p.sunken,
-                                  borderRadius: BorderRadius.circular(
-                                    GlRadius.xs,
-                                  ),
-                                  border: Border.all(color: p.line),
-                                ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: touch ? context.density.tapTarget : 0,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Flexible(
                                 child: Text(
-                                  badge,
-                                  style: GlType.micro.copyWith(
-                                    color: p.ink2,
-                                    fontSize: 10,
-                                    height: 1.2,
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GlType.label.copyWith(
+                                    color: enabled ? p.ink : p.ink3,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
+                              if (rank > 0) ...<Widget>[
+                                const SizedBox(width: GlSpace.xs),
+                                Text(
+                                  '#$rank',
+                                  style: GlType.numericSmall.copyWith(
+                                    color: p.ink3,
+                                  ),
+                                ),
+                              ],
+                              for (final String badge in <String>[
+                                ?slotBadge,
+                                ?editedBadge,
+                              ]) ...<Widget>[
+                                const SizedBox(width: GlSpace.xs),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.sunken,
+                                    borderRadius: BorderRadius.circular(
+                                      GlRadius.xs,
+                                    ),
+                                    border: Border.all(color: p.line),
+                                  ),
+                                  child: Text(
+                                    badge,
+                                    style: GlType.micro.copyWith(
+                                      color: p.ink2,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
-                        ),
-                        if (!editing) ...<Widget>[
-                          const SizedBox(height: 1),
-                          Text(
-                            previewText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GlType.caption.copyWith(
-                              color: hasValue && enabled ? p.ink2 : p.ink3,
-                            ),
                           ),
+                          if (!editing) ...<Widget>[
+                            const SizedBox(height: 1),
+                            Text(
+                              previewText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GlType.caption.copyWith(
+                                color: hasValue && enabled ? p.ink2 : p.ink3,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: GlSpace.xs),
                 if (!touch) ...actionButtons,
-                const SizedBox(width: 2),
-                Semantics(
-                  label: label,
-                  toggled: enabled,
-                  child: touch
-                      ? Switch(
-                          value: enabled,
-                          onChanged: onToggleEnabled,
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                        )
-                      : SizedBox(
-                          height: 24,
-                          child: FittedBox(
-                            fit: BoxFit.contain,
-                            child: Switch(
-                              value: enabled,
-                              onChanged: onToggleEnabled,
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ),
-                        ),
+                const SizedBox(width: GlSpace.xxs),
+                GlInlineSwitch(
+                  semanticLabel: label,
+                  value: enabled,
+                  onChanged: onToggleEnabled,
                 ),
               ],
             ),
@@ -786,22 +760,47 @@ class _WatermarkBackdropSection extends StatelessWidget {
               min: 0.20,
               max: 1.00,
               divisions: 16,
-              valueLabel: '${(wm.bgBlur * 100).round()}%',
-              onChanged: controller.setWatermarkBgBlur,
+              valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.watermark.bgBlur = v,
+              ),
+              onChangeEnd: controller.setWatermarkBgBlur,
             )
           else ...<Widget>[
-            GlColorSwatches(
-              colors: GlBackdrops.all,
-              value: wm.bgColor,
-              size: 24,
-              onChanged: controller.setWatermarkBgColor,
-              trailing: GlIconButton(
-                icon: Icons.colorize_outlined,
-                tooltip: l10n.backgroundLabel,
-                size: 16,
-                onPressed: () => _pickColor(context),
+            if (!showHeader)
+              GlField(
+                label: l10n.backgroundLabel,
+                trailing: GlColorHexBadge(
+                  color: wm.bgColor,
+                  semanticLabel: l10n.backgroundLabel,
+                  onTap: () => _pickColor(context),
+                ),
+                child: GlColorSwatches(
+                  colors: GlBackdrops.all,
+                  value: wm.bgColor,
+                  size: 24,
+                  onChanged: controller.setWatermarkBgColor,
+                  trailing: GlIconButton(
+                    icon: Icons.palette_outlined,
+                    tooltip: l10n.backgroundLabel,
+                    size: 16,
+                    onPressed: () => _pickColor(context),
+                  ),
+                ),
+              )
+            else
+              GlColorSwatches(
+                colors: GlBackdrops.all,
+                value: wm.bgColor,
+                size: 24,
+                onChanged: controller.setWatermarkBgColor,
+                trailing: GlIconButton(
+                  icon: Icons.palette_outlined,
+                  tooltip: l10n.backgroundLabel,
+                  size: 16,
+                  onPressed: () => _pickColor(context),
+                ),
               ),
-            ),
           ],
           const SizedBox(height: GlSpace.md),
           GlField(
@@ -874,8 +873,11 @@ class _WatermarkFrameSection extends StatelessWidget {
             min: 0.72,
             max: 0.96,
             divisions: 24,
-            valueLabel: '${(wm.photoWidthRatio * 100).round()}%',
-            onChanged: controller.setWatermarkPhotoWidthRatio,
+            valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+            onChanged: (double v) => controller.previewStyleTransient(
+              (StyleSettings s) => s.watermark.photoWidthRatio = v,
+            ),
+            onChangeEnd: controller.setWatermarkPhotoWidthRatio,
           ),
           const SizedBox(height: GlSpace.sm),
           GlSwitchRow(
@@ -884,7 +886,7 @@ class _WatermarkFrameSection extends StatelessWidget {
             onChanged: controller.setWatermarkShowRadius,
           ),
           if (wm.showRadius) ...<Widget>[
-            const SizedBox(height: 2),
+            const SizedBox(height: GlSpace.xxs),
             GlSliderRow(
               label: '',
               semanticLabel: l10n.watermarkRadius,
@@ -892,8 +894,11 @@ class _WatermarkFrameSection extends StatelessWidget {
               min: 0.0,
               max: 5.0,
               divisions: 50,
-              valueLabel: '${wm.cornerRadius.toStringAsFixed(1)}%',
-              onChanged: controller.setWatermarkCornerRadius,
+              valueLabelBuilder: (double v) => '${v.toStringAsFixed(1)}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.watermark.cornerRadius = v,
+              ),
+              onChangeEnd: controller.setWatermarkCornerRadius,
             ),
           ],
           const SizedBox(height: GlSpace.sm),
@@ -903,7 +908,7 @@ class _WatermarkFrameSection extends StatelessWidget {
             onChanged: controller.setWatermarkShowShadow,
           ),
           if (wm.showShadow) ...<Widget>[
-            const SizedBox(height: 2),
+            const SizedBox(height: GlSpace.xxs),
             GlSliderRow(
               label: '',
               semanticLabel: l10n.watermarkShadow,
@@ -911,8 +916,11 @@ class _WatermarkFrameSection extends StatelessWidget {
               min: 0.0,
               max: 10.0,
               divisions: 50,
-              valueLabel: '${wm.shadowBlur.toStringAsFixed(1)}%',
-              onChanged: controller.setWatermarkShadowBlur,
+              valueLabelBuilder: (double v) => '${v.toStringAsFixed(1)}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.watermark.shadowBlur = v,
+              ),
+              onChangeEnd: controller.setWatermarkShadowBlur,
             ),
           ],
         ],
@@ -975,7 +983,7 @@ class _FilmEdgeSection extends StatelessWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final FilmEdgeSettings film = controller.currentStyle.watermark.filmEdge;
     final PhotoItem? photo = controller.selectedPhoto;
-    final bool useMobileSheet = !showHeader || context.isCompactLayout;
+    final bool useMobileSheet = !showHeader || context.useTouchSheet;
     final bool touch = context.density.touch;
     final double toggleWidth = touch ? 168 : 144;
     final bool showSprocketFill =
@@ -1052,7 +1060,9 @@ class _FilmEdgeSection extends StatelessWidget {
           _InlinePropertyRow(
             label: l10n.filmViewLabel,
             control: SizedBox(
-              width: toggleWidth,
+              width: MediaQuery.textScalerOf(context).scale(1.0) > 1.25
+                  ? null
+                  : toggleWidth,
               child: GlSegmentedControl<FilmViewMode>(
                 value: film.viewMode,
                 onChanged: controller.setFilmViewMode,
@@ -1074,7 +1084,9 @@ class _FilmEdgeSection extends StatelessWidget {
             _InlinePropertyRow(
               label: l10n.filmSprocketBgLabel,
               control: SizedBox(
-                width: toggleWidth,
+                width: MediaQuery.textScalerOf(context).scale(1.0) > 1.25
+                    ? null
+                    : toggleWidth,
                 child: GlSegmentedControl<FilmSprocketBg>(
                   value: film.sprocketBg,
                   onChanged: controller.setFilmSprocketBg,
@@ -1116,6 +1128,22 @@ class _InlinePropertyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
+    final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    if (textScale > 1.25) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: GlType.label.copyWith(color: p.ink2),
+          ),
+          const SizedBox(height: GlSpace.xs),
+          control,
+        ],
+      );
+    }
     return Row(
       children: <Widget>[
         Expanded(
@@ -1371,20 +1399,10 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
     _scheduleSyncCustomText(date.customText, controller.selectedPhoto?.path);
 
     final Widget? headerSwitch = widget.showHeader
-        ? Semantics(
-            label: l10n.dateBackEnable,
-            toggled: date.enabled,
-            child: SizedBox(
-              height: 24,
-              child: FittedBox(
-                fit: BoxFit.contain,
-                child: Switch(
-                  value: date.enabled,
-                  onChanged: controller.setDateBackEnabled,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-            ),
+        ? GlInlineSwitch(
+            semanticLabel: l10n.dateBackEnable,
+            value: date.enabled,
+            onChanged: controller.setDateBackEnabled,
           )
         : null;
 
@@ -1427,11 +1445,13 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
             const SizedBox(height: GlSpace.md),
             _InlinePropertyRow(
               label: l10n.dateBackPositionLabel,
-              control: Flexible(
-                flex: 0,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: touch ? 200 : 168),
-                  child: Material(
+              control: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.textScalerOf(context).scale(1.0) > 1.25
+                      ? double.infinity
+                      : (touch ? 200 : 168),
+                ),
+                child: Material(
                     color: p.raised,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(GlRadius.sm),
@@ -1484,11 +1504,16 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
                                 ),
                               ),
                           ],
-                      child: SizedBox(
-                        height: touch ? context.density.tapTarget : 32,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: touch
+                              ? context.density.tapTarget
+                              : GlSize.action,
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: GlSpace.md,
+                            vertical: GlSpace.xs,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1514,13 +1539,12 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
                     ),
                   ),
                 ),
-              ),
             ),
             const SizedBox(height: GlSpace.md),
             _InlinePropertyRow(
               label: l10n.dateBackOrderLabel,
               control: SizedBox(
-                width: toggleWidth,
+                width: context.isLargeTextScale ? null : toggleWidth,
                 child: GlSegmentedControl<DateBackOrder>(
                   value: date.dateOrder,
                   onChanged: controller.setDateBackOrder,
@@ -1555,8 +1579,11 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
               min: 0.60,
               max: 1.60,
               divisions: 20,
-              valueLabel: '${date.scale.toStringAsFixed(2)}×',
-              onChanged: controller.setDateBackScale,
+              valueLabelBuilder: (double v) => '${v.toStringAsFixed(2)}×',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.watermark.dateBack.scale = v,
+              ),
+              onChangeEnd: controller.setDateBackScale,
             ),
             const SizedBox(height: GlSpace.xs),
             GlSliderRow(
@@ -1565,8 +1592,11 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
               min: 0.0,
               max: 6.0,
               divisions: 24,
-              valueLabel: '${date.intensity.toStringAsFixed(1)} EV',
-              onChanged: controller.setDateBackIntensity,
+              valueLabelBuilder: (double v) => '${v.toStringAsFixed(1)} EV',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.watermark.dateBack.intensity = v,
+              ),
+              onChangeEnd: controller.setDateBackIntensity,
             ),
             const SizedBox(height: GlSpace.md),
             GlField(
@@ -1651,8 +1681,11 @@ class _FilmCraftSectionState extends State<_FilmCraftSection> {
             min: 0.0,
             max: 2.0,
             divisions: 40,
-            valueLabel: film.edgeFog.toStringAsFixed(2),
-            onChanged: controller.setFilmEdgeFog,
+            valueLabelBuilder: (double v) => v.toStringAsFixed(2),
+            onChanged: (double v) => controller.previewStyleTransient(
+              (StyleSettings s) => s.watermark.filmEdge.edgeFog = v,
+            ),
+            onChangeEnd: controller.setFilmEdgeFog,
           ),
           const SizedBox(height: GlSpace.xs),
           GlSliderRow(
@@ -1661,8 +1694,11 @@ class _FilmCraftSectionState extends State<_FilmCraftSection> {
             min: 0.0,
             max: 2.0,
             divisions: 40,
-            valueLabel: film.lightLeak.toStringAsFixed(2),
-            onChanged: controller.setFilmLightLeak,
+            valueLabelBuilder: (double v) => v.toStringAsFixed(2),
+            onChanged: (double v) => controller.previewStyleTransient(
+              (StyleSettings s) => s.watermark.filmEdge.lightLeak = v,
+            ),
+            onChangeEnd: controller.setFilmLightLeak,
           ),
           const SizedBox(height: GlSpace.md),
           GlField(

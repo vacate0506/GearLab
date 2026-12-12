@@ -271,6 +271,7 @@ abstract final class GlType {
     fontWeight: FontWeight.w500,
   );
   static const TextStyle caption = TextStyle(fontSize: 12, height: 1.45);
+  static const TextStyle captionSmall = TextStyle(fontSize: 11, height: 1.35);
   static const TextStyle micro = TextStyle(
     fontSize: 10,
     height: 1.4,
@@ -285,6 +286,12 @@ abstract final class GlType {
   static const TextStyle numeric = TextStyle(
     fontSize: 12,
     height: 1.33,
+    fontWeight: FontWeight.w500,
+    fontFeatures: <FontFeature>[tabular],
+  );
+  static const TextStyle numericSmall = TextStyle(
+    fontSize: 11,
+    height: 1.3,
     fontWeight: FontWeight.w500,
     fontFeatures: <FontFeature>[tabular],
   );
@@ -346,9 +353,12 @@ abstract final class GlSize {
 /// Window width breakpoints governing compact, medium, and wide studio layouts.
 abstract final class GlBreakpoint {
   static const double narrowModal = 420;
+  static const double mobileExportCompact = 460;
   static const double contactGrid4 = 520;
   static const double contactGrid5 = 680;
   static const double compact = 720;
+  static const double desktopTopBarCompact = 820;
+  static const double desktopTopBarMid = 880;
   static const double topBarBrandNote = 960;
   static const double medium = 1100;
   static const double wide = 1440;
@@ -389,4 +399,6 @@ abstract final class GlBackdrops {
   static const Color finishSilverDark = Color(0xFF9A978E);
   static const Color finishBlack = Color(0xFF232528);
   static const Color finishGreen = Color(0xFF1F9D76);
+  static const Color finishWhite = Color(0xFFF6F5F1);
+  static const Color finishOrange = Color(0xFFD95B2B);
 }
