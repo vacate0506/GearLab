@@ -1,7 +1,7 @@
-# Flutter-related
 **/Flutter/ephemeral/
 **/Pods/
-
-# Xcode-related
+**/*.xcworkspace/xcuserdata/
+**/*.xcodeproj/xcuserdata/
+.DS_Store
 **/dgph
 **/xcuserdata/
