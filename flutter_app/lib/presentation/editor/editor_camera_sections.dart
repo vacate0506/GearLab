@@ -20,6 +20,19 @@ String _portraitSplitLabel(
   PortraitPosterLayout.sideWide169 => l10n.cameraPortraitLayoutWide169,
 };
 
+String _cameraLayoutLabel(
+  AppLocalizations l10n,
+  StyleSettings style, {
+  required bool isPortrait,
+}) {
+  if (style.cameraOnly) {
+    return l10n.cameraSoloFooterValue(style.soloCameraAspect.label);
+  }
+  return isPortrait
+      ? _portraitSplitLabel(l10n, style.portraitLayout)
+      : _landscapeSplitLabel(l10n, style.landscapeLayout);
+}
+
 // ---------------------------------------------------------------------------
 // Inspector sections
 // ---------------------------------------------------------------------------
@@ -28,19 +41,11 @@ class _SectionContent extends StatelessWidget {
   const _SectionContent({
     required this.index,
     required this.controller,
-    required this.titleController,
-    required this.subtitleController,
-    required this.titleFocus,
-    required this.subtitleFocus,
     this.compact = false,
   });
 
   final int index;
   final GearLabController controller;
-  final TextEditingController titleController;
-  final TextEditingController subtitleController;
-  final FocusNode titleFocus;
-  final FocusNode subtitleFocus;
   final bool compact;
 
   @override
@@ -49,9 +54,9 @@ class _SectionContent extends StatelessWidget {
         ? const EdgeInsets.fromLTRB(GlSpace.md, GlSpace.md, GlSpace.md, GlSpace.md)
         : const EdgeInsets.fromLTRB(
             GlSpace.lg,
-            GlSpace.md,
             GlSpace.lg,
-            GlSpace.md,
+            GlSpace.lg,
+            GlSpace.lg,
           );
     switch (index) {
       case 0:
@@ -63,10 +68,6 @@ class _SectionContent extends StatelessWidget {
       case 1:
         return _TextSection(
           controller: controller,
-          titleController: titleController,
-          subtitleController: subtitleController,
-          titleFocus: titleFocus,
-          subtitleFocus: subtitleFocus,
           padding: padding,
           showHeader: !compact,
         );
@@ -80,10 +81,18 @@ class _SectionContent extends StatelessWidget {
                 padding: padding,
                 showHeader: false,
               ),
-              _ScreenSection(
-                controller: controller,
-                padding: padding,
-                showHeader: true,
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  padding.left,
+                  0,
+                  padding.right,
+                  padding.bottom,
+                ),
+                child: _ScreenSection(
+                  controller: controller,
+                  padding: EdgeInsets.zero,
+                  showHeader: false,
+                ),
               ),
             ],
           );
@@ -127,10 +136,14 @@ class _CameraSection extends StatelessWidget {
       title: l10n.sectionCamera,
       padding: padding,
       showHeader: showHeader,
+      showTopBorder: false,
       trailing: TextButton(
         onPressed: () => showCameraPanel(context, controller),
         style: TextButton.styleFrom(
-          minimumSize: Size(0, context.density.touch ? 48 : 28),
+          minimumSize: Size(
+            0,
+            context.density.touch ? context.density.tapTarget : GlSize.dragHandle,
+          ),
           padding: const EdgeInsets.symmetric(horizontal: GlSpace.sm),
           tapTargetSize: context.density.touch
               ? MaterialTapTargetSize.padded
@@ -140,33 +153,44 @@ class _CameraSection extends StatelessWidget {
               : VisualDensity.compact,
           foregroundColor: context.gl.ink2,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              l10n.browseAllCameras(CameraCatalog.all.length),
-              style: GlType.caption.copyWith(color: context.gl.ink2),
-            ),
-            const SizedBox(width: GlSpace.xxs),
-            Icon(
-              Icons.chevron_right,
-              size: 14,
-              color: context.gl.ink3,
-            ),
-          ],
+        child: ValueListenableBuilder<List<CustomCameraTemplate>>(
+          valueListenable: controller.customCameras,
+          builder: (
+            BuildContext context,
+            List<CustomCameraTemplate> _,
+            Widget? _,
+          ) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                l10n.browseAllCameras(CameraCatalog.available.length),
+                style: GlType.caption.copyWith(color: context.gl.ink2),
+              ),
+              const SizedBox(width: GlSpace.xxs),
+              Icon(
+                Icons.chevron_right,
+                size: 14,
+                color: context.gl.ink3,
+              ),
+            ],
+          ),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _CameraStrip(controller: controller),
-          if (!showHeader) ...<Widget>[
-            const SizedBox(height: GlSpace.md),
-            GlButton(
-              label: l10n.browseAllCameras(CameraCatalog.all.length),
-              icon: Icons.grid_view_outlined,
-              expand: true,
-              onPressed: () => showCameraPanel(context, controller),
+          _CameraStrip(
+            controller: controller,
+            onBrowseAll: !showHeader
+                ? () => showCameraPanel(context, controller)
+                : null,
+          ),
+          if (controller.suggestedExifCamera != null) ...<Widget>[
+            const SizedBox(height: GlSpace.sm),
+            _ExifCameraSuggestionBar(
+              template: controller.suggestedExifCamera!,
+              onApply: controller.applySuggestedExifCamera,
+              onDismiss: controller.dismissSuggestedExifCamera,
             ),
           ],
         ],
@@ -175,10 +199,75 @@ class _CameraSection extends StatelessWidget {
   }
 }
 
+class _ExifCameraSuggestionBar extends StatelessWidget {
+  const _ExifCameraSuggestionBar({
+    required this.template,
+    required this.onApply,
+    required this.onDismiss,
+  });
+
+  final CameraTemplate template;
+  final VoidCallback onApply;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        GlSpace.md,
+        GlSpace.xs,
+        GlSpace.xs,
+        GlSpace.xs,
+      ),
+      decoration: BoxDecoration(
+        color: p.accentSoft,
+        borderRadius: BorderRadius.circular(GlRadius.md),
+        border: Border.all(color: p.accent.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(
+            Icons.photo_camera_outlined,
+            size: 15,
+            color: p.accentText,
+          ),
+          const SizedBox(width: GlSpace.xs),
+          Expanded(
+            child: Text(
+              l10n.exifCameraSuggestionLabel(template.displayName),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: GlType.caption.copyWith(
+                color: p.ink,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: GlSpace.xs),
+          GlCompactPill(
+            label: l10n.exifCameraSuggestionApply,
+            selected: true,
+            onTap: onApply,
+          ),
+          GlIconButton(
+            icon: Icons.close,
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            size: 14,
+            onPressed: onDismiss,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CameraStrip extends StatefulWidget {
-  const _CameraStrip({required this.controller});
+  const _CameraStrip({required this.controller, this.onBrowseAll});
 
   final GearLabController controller;
+  final VoidCallback? onBrowseAll;
 
   @override
   State<_CameraStrip> createState() => _CameraStripState();
@@ -188,12 +277,16 @@ class _CameraStripState extends State<_CameraStrip> {
   final ScrollController _scroll = ScrollController();
   bool _canBack = false;
   bool _canForward = true;
+  bool _hovered = false;
+  bool _arrowFocused = false;
   String _cameraId = '';
   CameraCategory _category = CameraCategory.digital;
 
-  List<CameraTemplate> get _visibleTemplates => CameraCatalog.all
-      .where((CameraTemplate t) => t.category == _category)
-      .toList(growable: false);
+  List<CameraTemplate> get _visibleTemplates => _category == CameraCategory.custom
+      ? CameraCatalog.custom
+      : CameraCatalog.all
+            .where((CameraTemplate t) => t.category == _category)
+            .toList(growable: false);
 
   @override
   void initState() {
@@ -202,6 +295,7 @@ class _CameraStripState extends State<_CameraStrip> {
     _cameraId = widget.controller.currentStyle.cameraId;
     _category = widget.controller.template.category;
     widget.controller.addListener(_onControllerChanged);
+    widget.controller.customCameras.addListener(_onCustomCamerasChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _onScroll();
@@ -210,11 +304,36 @@ class _CameraStripState extends State<_CameraStrip> {
   }
 
   @override
+  void didUpdateWidget(covariant _CameraStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      oldWidget.controller.customCameras.removeListener(_onCustomCamerasChanged);
+      widget.controller.addListener(_onControllerChanged);
+      widget.controller.customCameras.addListener(_onCustomCamerasChanged);
+      _cameraId = widget.controller.currentStyle.cameraId;
+      _category = widget.controller.template.category;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToSelected();
+        _onScroll();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
+    widget.controller.customCameras.removeListener(_onCustomCamerasChanged);
     _scroll.removeListener(_onScroll);
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _onCustomCamerasChanged() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onScroll();
+    });
   }
 
   void _onControllerChanged() {
@@ -224,14 +343,12 @@ class _CameraStripState extends State<_CameraStrip> {
     final CameraCategory nextCat = widget.controller.template.category;
     if (nextCat != _category) {
       setState(() => _category = nextCat);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _scrollToSelected();
-        _onScroll();
-      });
-    } else {
-      _scrollToSelected();
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scrollToSelected();
+      _onScroll();
+    });
   }
 
   void _switchCategory(CameraCategory next) {
@@ -318,268 +435,867 @@ class _CameraStripState extends State<_CameraStrip> {
     final String selected = widget.controller.currentStyle.cameraId;
     final List<CameraTemplate> templates = _visibleTemplates;
     final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final bool touch = context.density.touch;
     final double stripHeight =
-        GlSize.cameraStrip + math.max(0.0, textScale - 1.0) * 44.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        GlSegmentedControl<CameraCategory>(
-          value: _category,
-          onChanged: _switchCategory,
-          options: <GlSegmentedOption<CameraCategory>>[
-            GlSegmentedOption<CameraCategory>(
-              value: CameraCategory.digital,
-              label: l10n.cameraCategoryDigital,
-            ),
-            GlSegmentedOption<CameraCategory>(
-              value: CameraCategory.film,
-              label: l10n.cameraCategoryFilm,
-            ),
-          ],
+        GlSize.cameraStrip +
+        (touch ? 6.0 : 0.0) +
+        math.max(0.0, textScale - 1.0) * 44.0;
+    final Widget categoryControl = GlSegmentedControl<CameraCategory>(
+      value: _category,
+      onChanged: _switchCategory,
+      options: <GlSegmentedOption<CameraCategory>>[
+        GlSegmentedOption<CameraCategory>(
+          value: CameraCategory.digital,
+          label: l10n.cameraCategoryDigital,
         ),
-        const SizedBox(height: GlSpace.sm),
-        Column(
+        GlSegmentedOption<CameraCategory>(
+          value: CameraCategory.film,
+          label: l10n.cameraCategoryFilm,
+        ),
+        if (CameraCatalog.hasDrones)
+          GlSegmentedOption<CameraCategory>(
+            value: CameraCategory.drone,
+            label: l10n.cameraCategoryDrone,
+          ),
+        GlSegmentedOption<CameraCategory>(
+          value: CameraCategory.custom,
+          label: l10n.cameraCategoryCustom,
+        ),
+      ],
+    );
+    final bool isCustomTab = _category == CameraCategory.custom;
+    return ValueListenableBuilder<List<CustomCameraTemplate>>(
+      valueListenable: widget.controller.customCameras,
+      builder: (
+        BuildContext context,
+        List<CustomCameraTemplate> customList,
+        Widget? _,
+      ) {
+        final Widget? browseAllPill = widget.onBrowseAll == null
+            ? null
+            : GlCompactPill(
+                label: l10n.browseAllCameras(CameraCatalog.available.length),
+                icon: Icons.grid_view_outlined,
+                outlined: true,
+                onTap: widget.onBrowseAll!,
+              );
+        final List<CameraTemplate> currentTemplates = isCustomTab
+            ? CameraCatalog.custom
+            : templates;
+        final int itemCount = currentTemplates.length + (isCustomTab ? 1 : 0);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            SizedBox(
-              height: stripHeight,
-              child: Listener(
-                onPointerSignal: (PointerSignalEvent event) {
-                  if (event is PointerScrollEvent && _scroll.hasClients) {
-                    _scroll.jumpTo(
-                      (_scroll.offset + event.scrollDelta.dy).clamp(
-                        0.0,
-                        _scroll.position.maxScrollExtent,
-                      ),
-                    );
-                  }
-                },
-                child: ListView.separated(
-                  controller: _scroll,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  itemCount: templates.length,
-                  separatorBuilder: (BuildContext context, int index) =>
-                      const SizedBox(width: GlSpace.sm),
-                  itemBuilder: (BuildContext context, int index) {
-                    final CameraTemplate template = templates[index];
-                    final String? finishLabel = switch (template.finish) {
-                      CameraFinish.black => l10n.cameraFinishBlack,
-                      CameraFinish.silver => l10n.cameraFinishSilver,
-                      CameraFinish.green => l10n.cameraFinishGreen,
-                      CameraFinish.white => l10n.cameraFinishWhite,
-                      CameraFinish.orange => l10n.cameraFinishOrange,
-                      null => null,
-                    };
-                    return GlCameraCard(
-                      assetPath: template.asset,
-                      brand: template.brand,
-                      model: template.model,
-                      selected: template.id == selected,
-                      width: GlSize.cameraCard,
-                      stageHeight: 48,
-                      showBrand: true,
-                      finishBadge: finishLabel == null
-                          ? null
-                          : GlCameraFinishBadge(
-                              label: finishLabel,
-                              silver: template.finish == CameraFinish.silver,
-                              swatchColor: switch (template.finish) {
-                                CameraFinish.green => GlBackdrops.finishGreen,
-                                CameraFinish.white => GlBackdrops.finishWhite,
-                                CameraFinish.orange => GlBackdrops.finishOrange,
-                                _ => null,
-                              },
+            if (browseAllPill != null && textScale <= 1.25)
+              Row(
+                children: <Widget>[
+                  Expanded(child: categoryControl),
+                  const SizedBox(width: GlSpace.sm),
+                  browseAllPill,
+                ],
+              )
+            else ...<Widget>[
+              categoryControl,
+              if (browseAllPill != null) ...<Widget>[
+                const SizedBox(height: GlSpace.xs),
+                Align(alignment: Alignment.centerRight, child: browseAllPill),
+              ],
+            ],
+            const SizedBox(height: GlSpace.sm),
+            MouseRegion(
+              onEnter: (_) {
+                if (!touch && !_hovered) setState(() => _hovered = true);
+              },
+              onExit: (_) {
+                if (_hovered) setState(() => _hovered = false);
+              },
+              child: SizedBox(
+                height: stripHeight,
+                child: Stack(
+                  children: <Widget>[
+                    Listener(
+                      onPointerSignal: (PointerSignalEvent event) {
+                        if (event is PointerScrollEvent &&
+                            _scroll.hasClients &&
+                            event.scrollDelta.dx == 0 &&
+                            event.scrollDelta.dy != 0) {
+                          _scroll.jumpTo(
+                            (_scroll.offset + event.scrollDelta.dy).clamp(
+                              0.0,
+                              _scroll.position.maxScrollExtent,
+                            ),
+                          );
+                        }
+                      },
+                      child: ListView.separated(
+                        controller: _scroll,
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        itemCount: itemCount,
+                        separatorBuilder: (BuildContext context, int index) =>
+                            const SizedBox(width: GlSpace.sm),
+                        itemBuilder: (BuildContext context, int index) {
+                          if (isCustomTab && index == 0) {
+                            return _AddCustomCameraCard(
+                              label: l10n.customCameraAddShort,
+                              onTap: () => showCustomCameraDialog(
+                                context,
+                                widget.controller,
+                              ),
+                            );
+                          }
+                          final CameraTemplate template =
+                              currentTemplates[index - (isCustomTab ? 1 : 0)];
+                          final CustomCameraTemplate? customEntry =
+                              template.isCustom
+                              ? widget.controller.findCustomCamera(template.id)
+                              : null;
+                          return GlCameraCard(
+                            assetPath: template.asset,
+                            customFilePath: template.customFilePath,
+                            brand: template.brand,
+                            model: template.model,
+                            selected: template.id == selected,
+                            width: GlSize.cameraCard,
+                            stageHeight: touch ? 54 : 48,
+                            showBrand: true,
+                            finishBadge: buildCameraFinishBadge(
+                              template.finish,
+                              l10n,
                               compact: true,
                             ),
-                      onTap: () => _select(template.id),
-                    );
-                  },
+                            trailingOverlay: customEntry != null
+                                ? GlCardOverlayButton(
+                                    icon: Icons.edit_outlined,
+                                    tooltip: l10n.customCameraEditTooltip,
+                                    alignment: Alignment.topRight,
+                                    iconSize: touch ? 13 : 12,
+                                    onTap: () => showCustomCameraDialog(
+                                      context,
+                                      widget.controller,
+                                      existing: customEntry,
+                                    ),
+                                  )
+                                : null,
+                            onLongPress: customEntry == null
+                                ? null
+                                : () => showCustomCameraDialog(
+                                    context,
+                                    widget.controller,
+                                    existing: customEntry,
+                                  ),
+                            onTap: () => _select(template.id),
+                          );
+                        },
+                      ),
+                    ),
+                    if (!touch && _canBack)
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: GlSpace.lg,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                colors: <Color>[
+                                  context.gl.surface,
+                                  context.gl.surface.withValues(alpha: 0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!touch && _canForward)
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: GlSpace.xl,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.centerRight,
+                                end: Alignment.centerLeft,
+                                colors: <Color>[
+                                  context.gl.surface,
+                                  context.gl.surface.withValues(alpha: 0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!touch && _canBack)
+                      Positioned(
+                        left: GlSpace.xs,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: _StripHoverArrow(
+                            visible: _hovered || _arrowFocused,
+                            icon: Icons.chevron_left,
+                            tooltip: l10n.previousCamera,
+                            onFocusChange: (bool focused) {
+                              if (_arrowFocused != focused) {
+                                setState(() => _arrowFocused = focused);
+                              }
+                            },
+                            onPressed: () => _page(-1),
+                          ),
+                        ),
+                      ),
+                    if (!touch && _canForward)
+                      Positioned(
+                        right: GlSpace.xs,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: _StripHoverArrow(
+                            visible: _hovered || _arrowFocused,
+                            icon: Icons.chevron_right,
+                            tooltip: l10n.nextCamera,
+                            onFocusChange: (bool focused) {
+                              if (_arrowFocused != focused) {
+                                setState(() => _arrowFocused = focused);
+                              }
+                            },
+                            onPressed: () => _page(1),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: context.density.touch ? 48 : 24,
-              ),
-              child: Row(
-                children: <Widget>[
-                  _StripArrow(
-                    icon: Icons.chevron_left,
-                    tooltip: l10n.previousCamera,
-                    enabled: _canBack,
-                    onPressed: () => _page(-1),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        l10n.cameraHint,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.caption.copyWith(color: context.gl.ink3),
-                      ),
-                    ),
-                  ),
-                  _StripArrow(
-                    icon: Icons.chevron_right,
-                    tooltip: l10n.nextCamera,
-                    enabled: _canForward,
-                    onPressed: () => _page(1),
-                  ),
-                ],
-              ),
-            ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-class _StripArrow extends StatelessWidget {
-  const _StripArrow({
+class _StripHoverArrow extends StatelessWidget {
+  const _StripHoverArrow({
+    required this.visible,
     required this.icon,
     required this.tooltip,
-    required this.enabled,
+    required this.onFocusChange,
     required this.onPressed,
   });
 
+  final bool visible;
   final IconData icon;
   final String tooltip;
-  final bool enabled;
+  final ValueChanged<bool> onFocusChange;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    final double box = context.density.touch ? 48 : 24;
-    return SizedBox(
-      width: box,
-      height: box,
-      child: IconButton(
-        onPressed: enabled ? onPressed : null,
-        tooltip: tooltip,
-        padding: EdgeInsets.zero,
-        constraints: BoxConstraints(minWidth: box, minHeight: box),
-        icon: Icon(
-          icon,
-          size: context.density.touch ? 20 : 16,
-          color: enabled ? p.ink2 : p.lineStrong,
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedOpacity(
+        opacity: visible ? 1.0 : 0.0,
+        duration: context.glDuration(GlDuration.fast),
+        child: Semantics(
+          button: true,
+          onTap: onPressed,
+          excludeSemantics: true,
+          label: tooltip,
+          child: Tooltip(
+            message: tooltip,
+            child: Material(
+              color: p.raised,
+              elevation: 2,
+              shadowColor: p.shadow,
+              shape: CircleBorder(side: BorderSide(color: p.line)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                customBorder: const CircleBorder(),
+                onFocusChange: onFocusChange,
+                onTap: onPressed,
+                child: SizedBox(
+                  width: GlSize.dragHandle,
+                  height: GlSize.dragHandle,
+                  child: Icon(icon, size: 16, color: p.ink2),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _TextSection extends StatelessWidget {
+class _TextSection extends StatefulWidget {
   const _TextSection({
     required this.controller,
-    required this.titleController,
-    required this.subtitleController,
-    required this.titleFocus,
-    required this.subtitleFocus,
     required this.padding,
     required this.showHeader,
   });
 
   final GearLabController controller;
-  final TextEditingController titleController;
-  final TextEditingController subtitleController;
-  final FocusNode titleFocus;
-  final FocusNode subtitleFocus;
   final EdgeInsets padding;
   final bool showHeader;
 
   @override
+  State<_TextSection> createState() => _TextSectionState();
+}
+
+class _TextSectionState extends State<_TextSection> {
+  CameraTextField? _editingField;
+  final TextEditingController _editController = TextEditingController();
+  final FocusNode _editFocus = FocusNode();
+  String? _lastPhotoPath;
+
+  @override
+  void dispose() {
+    _editController.dispose();
+    _editFocus.dispose();
+    super.dispose();
+  }
+
+  String _fieldLabel(AppLocalizations l10n, CameraTextField field) {
+    return switch (field) {
+      CameraTextField.title => l10n.titleLabel,
+      CameraTextField.params => l10n.watermarkFieldParams,
+      CameraTextField.lens => l10n.watermarkFieldLens,
+      CameraTextField.date => l10n.cameraFieldDate,
+      CameraTextField.location => l10n.cameraFieldLocation,
+    };
+  }
+
+  String _fieldHint(AppLocalizations l10n, CameraTextField field) {
+    return switch (field) {
+      CameraTextField.title => l10n.titleHint,
+      CameraTextField.params => l10n.watermarkParamsHint,
+      CameraTextField.lens => l10n.watermarkLensHint,
+      CameraTextField.date => l10n.watermarkDateHint,
+      CameraTextField.location => l10n.cameraLocationHint,
+    };
+  }
+
+  int _maxLengthFor(CameraTextField field) => switch (field) {
+    CameraTextField.title || CameraTextField.location => 80,
+    CameraTextField.params ||
+    CameraTextField.lens ||
+    CameraTextField.date => 120,
+  };
+
+  bool _canEdit(CameraTextField field, PhotoItem? photo) => switch (field) {
+    CameraTextField.title ||
+    CameraTextField.params ||
+    CameraTextField.location => true,
+    CameraTextField.lens || CameraTextField.date => photo != null,
+  };
+
+  bool _isExifField(CameraTextField field) => switch (field) {
+    CameraTextField.params ||
+    CameraTextField.lens ||
+    CameraTextField.date => true,
+    CameraTextField.title || CameraTextField.location => false,
+  };
+
+  bool _isOverridden(
+    CameraTextField field,
+    StyleSettings style,
+    PhotoItem? photo,
+  ) {
+    final PhotoExif exif = photo?.exif ?? PhotoExif.empty;
+    return switch (field) {
+      CameraTextField.title => style.title.trim().isNotEmpty,
+      CameraTextField.params =>
+        style.subtitle.trim().isNotEmpty ||
+            (photo != null && exif.hasCustomParams),
+      CameraTextField.lens => photo != null && exif.hasCustomLens,
+      CameraTextField.date => photo != null && exif.hasCustomDate,
+      CameraTextField.location => false,
+    };
+  }
+
+  String _originalExifValue(
+    CameraTextField field,
+    StyleSettings style,
+    PhotoExif exif,
+  ) {
+    return switch (field) {
+      CameraTextField.params => exif
+          .copyWith(clearCustomParams: true)
+          .formatExposureSummary(use35mmFocal: style.watermark.use35mmFocal),
+      CameraTextField.lens => exif.lensModel.trim(),
+      CameraTextField.date => exif.formattedDate,
+      CameraTextField.title || CameraTextField.location => '',
+    };
+  }
+
+  String _editorInitialValue(
+    CameraTextField field,
+    StyleSettings style,
+    PhotoItem? photo,
+  ) {
+    final PhotoExif exif = photo?.exif ?? PhotoExif.empty;
+    return switch (field) {
+      CameraTextField.title => style.title,
+      CameraTextField.params =>
+        photo == null ? style.subtitle : style.resolvedSubtitle(exif),
+      CameraTextField.lens => style.resolvedCameraLens(exif),
+      CameraTextField.date => style.resolvedCameraDate(exif),
+      CameraTextField.location => style.cameraLocation,
+    };
+  }
+
+  void _scheduleSyncEditController(String nextVal) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _editingField == null) return;
+      if (_editController.text == nextVal) return;
+      _editController.value = TextEditingValue(
+        text: nextVal,
+        selection: TextSelection.collapsed(offset: nextVal.length),
+      );
+    });
+  }
+
+  void _scheduleCloseEditor() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _editingField == null) return;
+      setState(() => _editingField = null);
+    });
+  }
+
+  void _applyFieldValue(CameraTextField field, String value) {
+    final GearLabController controller = widget.controller;
+    final PhotoItem? photo = controller.selectedPhoto;
+    switch (field) {
+      case CameraTextField.title:
+        controller.setTitle(value);
+      case CameraTextField.params:
+        if (photo != null) {
+          if (controller.currentStyle.subtitle.isNotEmpty) {
+            controller.setSubtitle('');
+          }
+          controller.setSelectedPhotoExifOverride(WatermarkField.params, value);
+        } else {
+          controller.setSubtitle(value);
+        }
+      case CameraTextField.lens:
+        controller.setSelectedPhotoExifOverride(WatermarkField.lens, value);
+      case CameraTextField.date:
+        controller.setSelectedPhotoExifOverride(WatermarkField.date, value);
+      case CameraTextField.location:
+        controller.setCameraLocation(value);
+    }
+  }
+
+  String _restoreFieldValue(CameraTextField field) {
+    final GearLabController controller = widget.controller;
+    switch (field) {
+      case CameraTextField.title:
+        controller.setTitle('');
+        return '';
+      case CameraTextField.params:
+        if (controller.currentStyle.subtitle.isNotEmpty) {
+          controller.setSubtitle('');
+        }
+        if (controller.selectedPhoto != null) {
+          controller.clearSelectedPhotoExifOverride(WatermarkField.params);
+        }
+        return controller.currentStyle.resolvedSubtitle(
+          controller.selectedPhoto?.exif,
+        );
+      case CameraTextField.lens:
+        controller.clearSelectedPhotoExifOverride(WatermarkField.lens);
+        return controller.currentStyle.resolvedCameraLens(
+          controller.selectedPhoto?.exif,
+        );
+      case CameraTextField.date:
+        controller.clearSelectedPhotoExifOverride(WatermarkField.date);
+        return controller.currentStyle.resolvedCameraDate(
+          controller.selectedPhoto?.exif,
+        );
+      case CameraTextField.location:
+        controller.setCameraLocation('');
+        return '';
+    }
+  }
+
+  void _openDesktopInlineEditor(CameraTextField field) {
+    final GearLabController controller = widget.controller;
+    final String current = _editorInitialValue(
+      field,
+      controller.currentStyle,
+      controller.selectedPhoto,
+    );
+    _editController.value = TextEditingValue(
+      text: current,
+      selection: TextSelection.collapsed(offset: current.length),
+    );
+    setState(() => _editingField = field);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _editFocus.requestFocus();
+    });
+  }
+
+  void _activateFieldEdit(BuildContext context, CameraTextField field) {
+    final GearLabController controller = widget.controller;
+    if (!controller.currentStyle.isCameraFieldEnabled(field)) {
+      controller.setCameraFieldEnabled(field, true);
+    }
+    if (context.useTouchSheet) {
+      _showQuickEditSheet(context, field);
+      return;
+    }
+    if (_editingField == field) {
+      setState(() => _editingField = null);
+      return;
+    }
+    _openDesktopInlineEditor(field);
+  }
+
+  Future<void> _showQuickEditSheet(
+    BuildContext context,
+    CameraTextField field,
+  ) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GearLabController controller = widget.controller;
+    final bool isExif = _isExifField(field);
+    await FieldQuickEditSheet.show(
+      context,
+      listenable: controller,
+      fieldLabel: _fieldLabel(l10n, field),
+      fieldHint: _fieldHint(l10n, field),
+      initialValue: _editorInitialValue(
+        field,
+        controller.currentStyle,
+        controller.selectedPhoto,
+      ),
+      maxLength: _maxLengthFor(field),
+      showReorderControls: true,
+      canMoveUp: () =>
+          controller.currentStyle.cameraFieldOrder.indexOf(field) > 0,
+      canMoveDown: () {
+        final List<CameraTextField> order =
+            controller.currentStyle.cameraFieldOrder;
+        final int idx = order.indexOf(field);
+        return idx >= 0 && idx < order.length - 1;
+      },
+      onMoveUp: () => controller.moveCameraField(field, -1),
+      onMoveDown: () => controller.moveCameraField(field, 1),
+      onChanged: (String value) {
+        if (!controller.currentStyle.isCameraFieldEnabled(field) &&
+            value.trim().isNotEmpty) {
+          controller.setCameraFieldEnabled(field, true);
+        }
+        _applyFieldValue(field, value);
+      },
+      isOverridden: () =>
+          isExif &&
+          _isOverridden(
+            field,
+            controller.currentStyle,
+            controller.selectedPhoto,
+          ),
+      onRestoreExif: isExif ? () => _restoreFieldValue(field) : null,
+      noteBuilder: (AppLocalizations sheetL10n) {
+        if (field == CameraTextField.title) {
+          return sheetL10n.cameraTitleSyncNote;
+        }
+        if (field == CameraTextField.location) {
+          return sheetL10n.cameraLocationSyncNote;
+        }
+        final PhotoExif currentExif =
+            controller.selectedPhoto?.exif ?? PhotoExif.empty;
+        final String original = _originalExifValue(
+          field,
+          controller.currentStyle,
+          currentExif,
+        );
+        return original.isNotEmpty
+            ? sheetL10n.watermarkExifOriginalNote(original)
+            : sheetL10n.watermarkExifManualNote;
+      },
+    );
+  }
+
+  Widget _buildFieldRow({
+    required BuildContext context,
+    required CameraTextField field,
+    required int rank,
+    required bool showDividerTop,
+    required FieldDragCallbacks drag,
+  }) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GearLabController controller = widget.controller;
+    final StyleSettings style = controller.currentStyle;
+    final PhotoItem? photo = controller.selectedPhoto;
+    final bool enabled = style.isCameraFieldEnabled(field);
+    final bool canEdit = _canEdit(field, photo);
+    final bool isEditing =
+        !context.useTouchSheet && _editingField == field && enabled && canEdit;
+    final bool isExif = _isExifField(field);
+    final bool isOverridden = _isOverridden(field, style, photo);
+    final String rawValue = style.resolvedCameraFieldValue(
+      field,
+      template: controller.template,
+      exif: photo?.exif,
+    );
+    final String previewText = rawValue.isNotEmpty
+        ? rawValue
+        : (field == CameraTextField.location
+              ? l10n.cameraLocationHint
+              : (photo == null && isExif
+                    ? l10n.exifPendingImport
+                    : (canEdit
+                          ? l10n.watermarkTapToEditHint
+                          : l10n.watermarkFieldEmpty)));
+
+    return ReorderableFieldRow(
+      key: ValueKey<CameraTextField>(field),
+      label: _fieldLabel(l10n, field),
+      previewText: previewText,
+      hasValue: rawValue.isNotEmpty,
+      enabled: enabled,
+      rank: rank,
+      editedBadge: photo != null && isExif && isOverridden
+          ? l10n.watermarkExifEdited
+          : null,
+      showDividerTop: showDividerTop,
+      drag: drag,
+      dragHandleTooltip: l10n.watermarkDragHandle,
+      editable: canEdit,
+      editing: isEditing,
+      editTooltip: l10n.watermarkEditField,
+      onActivateEdit: canEdit ? () => _activateFieldEdit(context, field) : null,
+      onToggleEnabled: (bool value) {
+        if (!value && _editingField == field) {
+          setState(() => _editingField = null);
+        }
+        controller.setCameraFieldEnabled(field, value);
+        if (value && canEdit && rawValue.isEmpty) {
+          _activateFieldEdit(context, field);
+        }
+      },
+      editor: isEditing
+          ? CallbackShortcuts(
+              bindings: <ShortcutActivator, VoidCallback>{
+                const SingleActivator(LogicalKeyboardKey.escape): () =>
+                    setState(() => _editingField = null),
+              },
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: GlTextField(
+                      controller: _editController,
+                      focusNode: _editFocus,
+                      hint: field == CameraTextField.title
+                          ? controller.template.displayName
+                          : _fieldHint(l10n, field),
+                      semanticLabel: _fieldLabel(l10n, field),
+                      maxLength: _maxLengthFor(field),
+                      onChanged: (String text) => _applyFieldValue(field, text),
+                      onSubmitted: (_) => setState(() => _editingField = null),
+                    ),
+                  ),
+                  if (isOverridden) ...<Widget>[
+                    const SizedBox(width: GlSpace.xs),
+                    FieldMiniIconButton(
+                      icon: Icons.restart_alt,
+                      tooltip: isExif
+                          ? l10n.watermarkResetExif
+                          : l10n.reset,
+                      onPressed: () {
+                        final String restored = _restoreFieldValue(field);
+                        _editController.value = TextEditingValue(
+                          text: restored,
+                          selection: TextSelection.collapsed(
+                            offset: restored.length,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            )
+          : null,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final GlPalette p = context.gl;
+    final GearLabController controller = widget.controller;
     final StyleSettings style = controller.currentStyle;
-    final bool hasAnyText = style.showTitle || style.showSubtitle;
+    final PhotoItem? photo = controller.selectedPhoto;
+
+    final String? photoPath = photo?.path;
+    final bool photoChanged = photoPath != _lastPhotoPath;
+    _lastPhotoPath = photoPath;
+    if (_editingField != null) {
+      final CameraTextField active = _editingField!;
+      if (!style.isCameraFieldEnabled(active) || !_canEdit(active, photo)) {
+        _scheduleCloseEditor();
+      } else if (photoChanged || !_editFocus.hasFocus) {
+        final String synced = _editorInitialValue(active, style, photo);
+        if (_editController.text != synced) {
+          _scheduleSyncEditController(synced);
+        }
+      }
+    }
+
+    final List<CameraTextField> fields = style.cameraFieldOrder;
+    final int enabledCount = fields.where(style.isCameraFieldEnabled).length;
+    final List<int> ranks = List<int>.filled(fields.length, 0);
+    int activeRank = 0;
+    for (int i = 0; i < fields.length; i++) {
+      if (style.isCameraFieldEnabled(fields[i])) {
+        ranks[i] = ++activeRank;
+      }
+    }
+
+    final bool largeText = context.isLargeTextScale;
+    final Widget fontPicker = FontPickerField(
+      controller: controller,
+      selectedFont: style.cameraFont,
+      selectedCustomFontFamily: style.cameraCustomFontFamily,
+      onSelectFont: controller.setCameraFont,
+      onSelectCustomFont: controller.setCameraCustomFont,
+      applyMode: ComposeMode.camera,
+      showLabel: false,
+    );
+    final Widget boldToggle = GlIconToggle(
+      icon: Icons.format_bold,
+      tooltip: l10n.watermarkBold,
+      selected: style.cameraBold,
+      onTap: () => controller.setCameraBold(!style.cameraBold),
+    );
+    final Widget italicToggle = GlIconToggle(
+      icon: Icons.format_italic,
+      tooltip: l10n.watermarkItalic,
+      selected: style.cameraItalic,
+      onTap: () => controller.setCameraItalic(!style.cameraItalic),
+    );
+
     return GlSection(
       title: l10n.sectionText,
-      padding: padding,
-      showHeader: showHeader,
+      padding: widget.padding,
+      showHeader: widget.showHeader,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          GlField(
-            label: l10n.titleLabel,
-            trailing: GlInlineSwitch(
-              semanticLabel: l10n.showTitle,
-              value: style.showTitle,
-              onChanged: controller.setShowTitle,
-            ),
-            child: GlTextField(
-              controller: titleController,
-              focusNode: titleFocus,
-              hint: l10n.titleHint,
-              semanticLabel: l10n.titleLabel,
-              enabled: style.showTitle,
-              maxLength: 80,
-              textInputAction: TextInputAction.next,
-              onChanged: controller.setTitle,
-            ),
-          ),
-          const SizedBox(height: GlSpace.md),
-          GlField(
-            label: l10n.subtitleLabel,
-            trailing: GlInlineSwitch(
-              semanticLabel: l10n.showSubtitle,
-              value: style.showSubtitle,
-              onChanged: controller.setShowSubtitle,
-            ),
-            child: GlTextField(
-              controller: subtitleController,
-              focusNode: subtitleFocus,
-              hint: l10n.subtitleHint,
-              semanticLabel: l10n.subtitleLabel,
-              enabled: style.showSubtitle,
-              maxLength: 120,
-              onChanged: controller.setSubtitle,
+          GlGroupedCard(
+            label: l10n.watermarkGroupOrder,
+            trailingMeta: '$enabledCount/${fields.length}',
+            child: ReorderableFieldList(
+              itemCount: fields.length,
+              onReorder: controller.reorderCameraField,
+              onDragStarted: () {
+                if (_editingField != null) {
+                  setState(() => _editingField = null);
+                }
+              },
+              itemBuilder:
+                  (
+                    BuildContext context,
+                    int i, {
+                    required FieldDragCallbacks drag,
+                    required bool isDragging,
+                  }) {
+                    return _buildFieldRow(
+                      context: context,
+                      field: fields[i],
+                      rank: ranks[i],
+                      showDividerTop: i > 0 && !isDragging,
+                      drag: drag,
+                    );
+                  },
             ),
           ),
-          if (hasAnyText) ...<Widget>[
+          if (style.hasAnyCameraTextEnabled) ...<Widget>[
             const SizedBox(height: GlSpace.md),
-            Divider(height: 1, color: p.lineSoft),
-            const SizedBox(height: GlSpace.md),
-            FontPickerField(
-              controller: controller,
-              selectedFont: style.cameraFont,
-              selectedCustomFontFamily: style.cameraCustomFontFamily,
-              onSelectFont: controller.setCameraFont,
-              onSelectCustomFont: controller.setCameraCustomFont,
-              applyMode: ComposeMode.camera,
+            GlGroupedCard(
+              label: l10n.watermarkGroupStyle,
+              child: Padding(
+                padding: const EdgeInsets.all(GlSpace.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (largeText) ...<Widget>[
+                      fontPicker,
+                      const SizedBox(height: GlSpace.sm),
+                      Row(
+                        children: <Widget>[
+                          boldToggle,
+                          const SizedBox(width: GlSpace.sm),
+                          italicToggle,
+                        ],
+                      ),
+                    ] else
+                      Row(
+                        children: <Widget>[
+                          Expanded(child: fontPicker),
+                          const SizedBox(width: GlSpace.sm),
+                          boldToggle,
+                          const SizedBox(width: GlSpace.xs),
+                          italicToggle,
+                        ],
+                      ),
+                    if (style.showTitle) ...<Widget>[
+                      const SizedBox(height: GlSpace.md),
+                      GlSliderRow(
+                        label: l10n.cameraTitleScale,
+                        value: style.titleScale,
+                        min: StyleSettings.kMinTitleScale,
+                        max: StyleSettings.kMaxTitleScale,
+                        divisions: 20,
+                        valueLabelBuilder: (double v) =>
+                            '${(v * 100).round()}%',
+                        onChanged: (double v) =>
+                            controller.previewStyleTransient(
+                              (StyleSettings s) => s.titleScale = v,
+                            ),
+                        onChangeEnd: controller.setTitleScale,
+                      ),
+                    ],
+                    if (style.hasAnyCameraMetadataEnabled) ...<Widget>[
+                      SizedBox(
+                        height: style.showTitle ? GlSpace.xs : GlSpace.md,
+                      ),
+                      GlSliderRow(
+                        label: l10n.cameraSubtitleScale,
+                        value: style.subtitleScale,
+                        min: StyleSettings.kMinSubtitleScale,
+                        max: StyleSettings.kMaxSubtitleScale,
+                        divisions: 24,
+                        valueLabelBuilder: (double v) =>
+                            '${(v * 100).round()}%',
+                        onChanged: (double v) =>
+                            controller.previewStyleTransient(
+                              (StyleSettings s) => s.subtitleScale = v,
+                            ),
+                        onChangeEnd: controller.setSubtitleScale,
+                      ),
+                      const SizedBox(height: GlSpace.xs),
+                      Divider(height: 1, color: context.gl.lineSoft),
+                      const SizedBox(height: GlSpace.xs),
+                      GlSwitchRow(
+                        label: l10n.watermarkUse35mm,
+                        value: style.watermark.use35mmFocal,
+                        onChanged: controller.setWatermarkUse35mmFocal,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-            if (style.showTitle) ...<Widget>[
-              const SizedBox(height: GlSpace.md),
-              GlSliderRow(
-                label: l10n.cameraTitleScale,
-                value: style.titleScale,
-                min: StyleSettings.kMinTitleScale,
-                max: StyleSettings.kMaxTitleScale,
-                divisions: 20,
-                valueLabelBuilder: (double v) => '${(v * 100).round()}%',
-                onChanged: (double v) => controller.previewStyleTransient(
-                  (StyleSettings s) => s.titleScale = v,
-                ),
-                onChangeEnd: controller.setTitleScale,
-              ),
-            ],
-            if (style.showSubtitle) ...<Widget>[
-              SizedBox(height: style.showTitle ? GlSpace.sm : GlSpace.md),
-              GlSliderRow(
-                label: l10n.cameraSubtitleScale,
-                value: style.subtitleScale,
-                min: StyleSettings.kMinSubtitleScale,
-                max: StyleSettings.kMaxSubtitleScale,
-                divisions: 24,
-                valueLabelBuilder: (double v) => '${(v * 100).round()}%',
-                onChanged: (double v) => controller.previewStyleTransient(
-                  (StyleSettings s) => s.subtitleScale = v,
-                ),
-                onChangeEnd: controller.setSubtitleScale,
-              ),
-            ],
           ],
         ],
       ),
@@ -604,167 +1320,236 @@ class _LayoutSection extends StatelessWidget {
     final StyleSettings style = controller.currentStyle;
     final PhotoItem? photo = controller.selectedPhoto;
     final bool isPortrait = photo != null && photo.aspect < 0.99;
-    final String splitDisplay = !isPortrait
-        ? _landscapeSplitLabel(l10n, style.landscapeLayout)
-        : _portraitSplitLabel(l10n, style.portraitLayout);
+    final String splitDisplay = _cameraLayoutLabel(
+      l10n,
+      style,
+      isPortrait: isPortrait,
+    );
 
     return GlSection(
       title: l10n.sectionLayout,
       padding: padding,
       showHeader: showHeader,
+      trailing: Text(
+        splitDisplay,
+        style: GlType.caption.copyWith(color: context.gl.ink3),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          GlInfoRow(label: l10n.photoRatio, value: l10n.photoRatioValue),
-          GlInfoRow(label: l10n.split, value: splitDisplay),
-          if (!isPortrait) ...<Widget>[
-            const SizedBox(height: GlSpace.md),
-            GlField(
-              label: l10n.cameraLandscapeLayout,
-              child: Wrap(
-                spacing: GlSpace.xs,
-                runSpacing: GlSpace.xs,
+          GlSegmentedControl<bool>(
+            value: style.cameraOnly,
+            onChanged: controller.setCameraOnly,
+            options: <GlSegmentedOption<bool>>[
+              GlSegmentedOption<bool>(
+                value: false,
+                label: l10n.cameraLayoutPhotoAndBody,
+              ),
+              GlSegmentedOption<bool>(
+                value: true,
+                label: l10n.cameraLayoutBodyOnly,
+              ),
+            ],
+          ),
+          const SizedBox(height: GlSpace.md),
+          GlGroupedCard(
+            child: Padding(
+              padding: const EdgeInsets.all(GlSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  GlChoicePill(
-                    label: l10n.cameraLandscapeLayoutBalanced,
-                    selected:
-                        style.landscapeLayout ==
-                        LandscapePosterLayout.stackBalanced,
-                    onTap: () => controller.setLandscapeLayout(
-                      LandscapePosterLayout.stackBalanced,
+                  if (style.cameraOnly) ...<Widget>[
+                    GlField(
+                      label: l10n.watermarkAspect,
+                      child: GlChoicePillStrip(
+                        children: <Widget>[
+                          for (final SoloCameraAspect aspect
+                              in SoloCameraAspect.values)
+                            GlChoicePill(
+                              label: aspect.label,
+                              selected: style.soloCameraAspect == aspect,
+                              onTap: () =>
+                                  controller.setSoloCameraAspect(aspect),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  GlChoicePill(
-                    label: l10n.cameraLandscapeLayoutCompact,
-                    selected:
-                        style.landscapeLayout ==
-                        LandscapePosterLayout.stackCompact,
-                    onTap: () => controller.setLandscapeLayout(
-                      LandscapePosterLayout.stackCompact,
+                    if (!controller.template.isTallBody) ...<Widget>[
+                      const SizedBox(height: GlSpace.md),
+                      GlField(
+                        label: l10n.cameraPortraitOrientation,
+                        child: GlSegmentedControl<PortraitCameraOrientation>(
+                          value: style.soloCameraOrientation,
+                          onChanged: controller.setSoloCameraOrientation,
+                          options: <GlSegmentedOption<PortraitCameraOrientation>>[
+                            GlSegmentedOption<PortraitCameraOrientation>(
+                              value: PortraitCameraOrientation.horizontal,
+                              label: l10n.cameraPortraitHorizontal,
+                            ),
+                            GlSegmentedOption<PortraitCameraOrientation>(
+                              value: PortraitCameraOrientation.cw90,
+                              label: l10n.cameraPortraitCw90,
+                            ),
+                            GlSegmentedOption<PortraitCameraOrientation>(
+                              value: PortraitCameraOrientation.ccw90,
+                              label: l10n.cameraPortraitCcw90,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ] else if (!isPortrait) ...<Widget>[
+                    GlField(
+                      label: l10n.cameraLandscapeLayout,
+                      child: GlChoicePillStrip(
+                        children: <Widget>[
+                          GlChoicePill(
+                            label: l10n.cameraLandscapeLayoutBalanced,
+                            selected:
+                                style.landscapeLayout ==
+                                LandscapePosterLayout.stackBalanced,
+                            onTap: () => controller.setLandscapeLayout(
+                              LandscapePosterLayout.stackBalanced,
+                            ),
+                          ),
+                          GlChoicePill(
+                            label: l10n.cameraLandscapeLayoutCompact,
+                            selected:
+                                style.landscapeLayout ==
+                                LandscapePosterLayout.stackCompact,
+                            onTap: () => controller.setLandscapeLayout(
+                              LandscapePosterLayout.stackCompact,
+                            ),
+                          ),
+                          GlChoicePill(
+                            label: l10n.cameraLandscapeLayoutSquare,
+                            selected:
+                                style.landscapeLayout ==
+                                LandscapePosterLayout.stackSquare,
+                            onTap: () => controller.setLandscapeLayout(
+                              LandscapePosterLayout.stackSquare,
+                            ),
+                          ),
+                          GlChoicePill(
+                            label: l10n.cameraLandscapeLayoutPortrait45,
+                            selected:
+                                style.landscapeLayout ==
+                                LandscapePosterLayout.stackPortrait45,
+                            onTap: () => controller.setLandscapeLayout(
+                              LandscapePosterLayout.stackPortrait45,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  GlChoicePill(
-                    label: l10n.cameraLandscapeLayoutSquare,
-                    selected:
-                        style.landscapeLayout ==
-                        LandscapePosterLayout.stackSquare,
-                    onTap: () => controller.setLandscapeLayout(
-                      LandscapePosterLayout.stackSquare,
+                  ] else ...<Widget>[
+                    GlField(
+                      label: l10n.cameraPortraitLayout,
+                      child: GlChoicePillStrip(
+                        children: <Widget>[
+                          GlChoicePill(
+                            label: l10n.cameraPortraitLayoutBalanced,
+                            selected:
+                                style.portraitLayout ==
+                                PortraitPosterLayout.sideBalanced,
+                            onTap: () => controller.setPortraitLayout(
+                              PortraitPosterLayout.sideBalanced,
+                            ),
+                          ),
+                          GlChoicePill(
+                            label: l10n.cameraPortraitLayoutCompact,
+                            selected:
+                                style.portraitLayout ==
+                                PortraitPosterLayout.sideCompact,
+                            onTap: () => controller.setPortraitLayout(
+                              PortraitPosterLayout.sideCompact,
+                            ),
+                          ),
+                          GlChoicePill(
+                            label: l10n.cameraPortraitLayoutSquare,
+                            selected:
+                                style.portraitLayout ==
+                                PortraitPosterLayout.sideSquare,
+                            onTap: () => controller.setPortraitLayout(
+                              PortraitPosterLayout.sideSquare,
+                            ),
+                          ),
+                          GlChoicePill(
+                            label: l10n.cameraPortraitLayoutWide169,
+                            selected:
+                                style.portraitLayout ==
+                                PortraitPosterLayout.sideWide169,
+                            onTap: () => controller.setPortraitLayout(
+                              PortraitPosterLayout.sideWide169,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  GlChoicePill(
-                    label: l10n.cameraLandscapeLayoutPortrait45,
-                    selected:
-                        style.landscapeLayout ==
-                        LandscapePosterLayout.stackPortrait45,
-                    onTap: () => controller.setLandscapeLayout(
-                      LandscapePosterLayout.stackPortrait45,
+                    const SizedBox(height: GlSpace.md),
+                    GlField(
+                      label: l10n.cameraPortraitOrder,
+                      child: GlSegmentedControl<PortraitSplitOrder>(
+                        value: style.portraitOrder,
+                        onChanged: controller.setPortraitOrder,
+                        options: <GlSegmentedOption<PortraitSplitOrder>>[
+                          GlSegmentedOption<PortraitSplitOrder>(
+                            value: PortraitSplitOrder.photoLeft,
+                            label: l10n.cameraPortraitPhotoLeft,
+                          ),
+                          GlSegmentedOption<PortraitSplitOrder>(
+                            value: PortraitSplitOrder.cameraLeft,
+                            label: l10n.cameraPortraitCameraLeft,
+                          ),
+                        ],
+                      ),
                     ),
+                    if (!controller.template.isTallBody) ...<Widget>[
+                      const SizedBox(height: GlSpace.md),
+                      GlField(
+                        label: l10n.cameraPortraitOrientation,
+                        child: GlSegmentedControl<PortraitCameraOrientation>(
+                          value: style.portraitCameraOrientation,
+                          onChanged: controller.setPortraitCameraOrientation,
+                          options: <GlSegmentedOption<PortraitCameraOrientation>>[
+                            GlSegmentedOption<PortraitCameraOrientation>(
+                              value: PortraitCameraOrientation.cw90,
+                              label: l10n.cameraPortraitCw90,
+                            ),
+                            GlSegmentedOption<PortraitCameraOrientation>(
+                              value: PortraitCameraOrientation.ccw90,
+                              label: l10n.cameraPortraitCcw90,
+                            ),
+                            GlSegmentedOption<PortraitCameraOrientation>(
+                              value: PortraitCameraOrientation.horizontal,
+                              label: l10n.cameraPortraitHorizontal,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: GlSpace.md),
+                  GlSliderRow(
+                    label: l10n.cameraSize,
+                    value: style.cameraScale,
+                    min: 0.34,
+                    max: 0.72,
+                    divisions: 38,
+                    valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+                    supporting: style.cameraOnly
+                        ? (controller.template.hasScreen
+                              ? l10n.cameraSoloLayoutNote
+                              : l10n.cameraSoloFilmLayoutNote)
+                        : l10n.layoutNote,
+                    onChanged: (double v) => controller.previewStyleTransient(
+                      (StyleSettings s) => s.cameraScale = v,
+                    ),
+                    onChangeEnd: controller.setCameraScale,
                   ),
                 ],
               ),
             ),
-          ],
-          if (isPortrait) ...<Widget>[
-            const SizedBox(height: GlSpace.md),
-            GlField(
-              label: l10n.cameraPortraitLayout,
-              child: Wrap(
-                spacing: GlSpace.xs,
-                runSpacing: GlSpace.xs,
-                children: <Widget>[
-                  GlChoicePill(
-                    label: l10n.cameraPortraitLayoutBalanced,
-                    selected:
-                        style.portraitLayout ==
-                        PortraitPosterLayout.sideBalanced,
-                    onTap: () => controller.setPortraitLayout(
-                      PortraitPosterLayout.sideBalanced,
-                    ),
-                  ),
-                  GlChoicePill(
-                    label: l10n.cameraPortraitLayoutCompact,
-                    selected:
-                        style.portraitLayout ==
-                        PortraitPosterLayout.sideCompact,
-                    onTap: () => controller.setPortraitLayout(
-                      PortraitPosterLayout.sideCompact,
-                    ),
-                  ),
-                  GlChoicePill(
-                    label: l10n.cameraPortraitLayoutSquare,
-                    selected:
-                        style.portraitLayout == PortraitPosterLayout.sideSquare,
-                    onTap: () => controller.setPortraitLayout(
-                      PortraitPosterLayout.sideSquare,
-                    ),
-                  ),
-                  GlChoicePill(
-                    label: l10n.cameraPortraitLayoutWide169,
-                    selected:
-                        style.portraitLayout ==
-                        PortraitPosterLayout.sideWide169,
-                    onTap: () => controller.setPortraitLayout(
-                      PortraitPosterLayout.sideWide169,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: GlSpace.md),
-            GlField(
-              label: l10n.cameraPortraitOrder,
-              child: GlSegmentedControl<PortraitSplitOrder>(
-                value: style.portraitOrder,
-                onChanged: controller.setPortraitOrder,
-                options: <GlSegmentedOption<PortraitSplitOrder>>[
-                  GlSegmentedOption<PortraitSplitOrder>(
-                    value: PortraitSplitOrder.photoLeft,
-                    label: l10n.cameraPortraitPhotoLeft,
-                  ),
-                  GlSegmentedOption<PortraitSplitOrder>(
-                    value: PortraitSplitOrder.cameraLeft,
-                    label: l10n.cameraPortraitCameraLeft,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: GlSpace.md),
-            GlField(
-              label: l10n.cameraPortraitOrientation,
-              child: GlSegmentedControl<PortraitCameraOrientation>(
-                value: style.portraitCameraOrientation,
-                onChanged: controller.setPortraitCameraOrientation,
-                options: <GlSegmentedOption<PortraitCameraOrientation>>[
-                  GlSegmentedOption<PortraitCameraOrientation>(
-                    value: PortraitCameraOrientation.cw90,
-                    label: l10n.cameraPortraitCw90,
-                  ),
-                  GlSegmentedOption<PortraitCameraOrientation>(
-                    value: PortraitCameraOrientation.ccw90,
-                    label: l10n.cameraPortraitCcw90,
-                  ),
-                  GlSegmentedOption<PortraitCameraOrientation>(
-                    value: PortraitCameraOrientation.horizontal,
-                    label: l10n.cameraPortraitHorizontal,
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: GlSpace.sm),
-          GlSliderRow(
-            label: l10n.cameraSize,
-            value: style.cameraScale,
-            min: 0.34,
-            max: 0.72,
-            divisions: 38,
-            valueLabelBuilder: (double v) => '${(v * 100).round()}%',
-            supporting: l10n.layoutNote,
-            onChanged: (double v) => controller.previewStyleTransient(
-              (StyleSettings s) => s.cameraScale = v,
-            ),
-            onChangeEnd: controller.setCameraScale,
           ),
         ],
       ),
@@ -861,34 +1646,36 @@ class _BackgroundSection extends StatelessWidget {
                   onPressed: () => _pickColor(context),
                 ),
               ),
-            const SizedBox(height: GlSpace.md),
-            ValueListenableBuilder<bool>(
-              valueListenable: controller.eyedropperActive,
-              builder: (BuildContext context, bool picking, Widget? _) {
-                return Row(
-                  children: <Widget>[
-                    GlChoicePill(
-                      icon: Icons.colorize,
-                      label: l10n.cameraEyedropper,
-                      selected: picking,
-                      toggled: true,
-                      onTap: hasPhoto
-                          ? () => controller.setEyedropperActive(!picking)
-                          : null,
-                    ),
-                    const SizedBox(width: GlSpace.sm),
-                    Expanded(
-                      child: Text(
-                        picking ? l10n.cameraEyedropperHint : '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.caption.copyWith(color: p.accentText),
+            if (!style.cameraOnly) ...<Widget>[
+              const SizedBox(height: GlSpace.md),
+              ValueListenableBuilder<bool>(
+                valueListenable: controller.eyedropperActive,
+                builder: (BuildContext context, bool picking, Widget? _) {
+                  return Row(
+                    children: <Widget>[
+                      GlChoicePill(
+                        icon: Icons.colorize,
+                        label: l10n.cameraEyedropper,
+                        selected: picking,
+                        toggled: true,
+                        onTap: hasPhoto
+                            ? () => controller.setEyedropperActive(!picking)
+                            : null,
                       ),
-                    ),
-                  ],
-                );
-              },
-            ),
+                      const SizedBox(width: GlSpace.sm),
+                      Expanded(
+                        child: Text(
+                          picking ? l10n.cameraEyedropperHint : '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.caption.copyWith(color: p.accentText),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ] else if (bgStyle == CameraBgStyle.blur) ...<Widget>[
             GlSliderRow(
               label: l10n.cameraBgBlurAmount,
@@ -999,39 +1786,101 @@ class _ScreenSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final StyleSettings style = controller.currentStyle;
+    final Widget body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        GlSegmentedControl<ScreenFitMode>(
+          value: style.screenFit,
+          onChanged: controller.setScreenFit,
+          options: <GlSegmentedOption<ScreenFitMode>>[
+            GlSegmentedOption<ScreenFitMode>(
+              value: ScreenFitMode.fill,
+              label: l10n.fill,
+            ),
+            GlSegmentedOption<ScreenFitMode>(
+              value: ScreenFitMode.fit,
+              label: l10n.fit,
+            ),
+          ],
+        ),
+        const SizedBox(height: GlSpace.sm),
+        GlSwitchRow(
+          label: l10n.glare,
+          value: style.screenGlare,
+          onChanged: controller.setScreenGlare,
+        ),
+        const SizedBox(height: GlSpace.xs),
+        Text(
+          l10n.screenNote,
+          style: GlType.caption.copyWith(color: context.gl.ink3),
+        ),
+      ],
+    );
+    if (!showHeader) {
+      return GlGroupedCard(
+        label: l10n.sectionScreen,
+        child: Padding(padding: const EdgeInsets.all(GlSpace.md), child: body),
+      );
+    }
     return GlSection(
       title: l10n.sectionScreen,
       padding: padding,
       showHeader: showHeader,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          GlSegmentedControl<ScreenFitMode>(
-            value: style.screenFit,
-            onChanged: controller.setScreenFit,
-            options: <GlSegmentedOption<ScreenFitMode>>[
-              GlSegmentedOption<ScreenFitMode>(
-                value: ScreenFitMode.fill,
-                label: l10n.fill,
-              ),
-              GlSegmentedOption<ScreenFitMode>(
-                value: ScreenFitMode.fit,
-                label: l10n.fit,
-              ),
-            ],
+      child: GlGroupedCard(
+        child: Padding(padding: const EdgeInsets.all(GlSpace.md), child: body),
+      ),
+    );
+  }
+}
+
+class _AddCustomCameraCard extends StatelessWidget {
+  const _AddCustomCameraCard({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: label,
+      onTap: onTap,
+      child: Material(
+        color: p.sunken,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GlRadius.md),
+          side: BorderSide(color: p.lineStrong),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: onTap,
+          child: SizedBox(
+            width: GlSize.cameraCard,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(Icons.add_circle_outline, size: 22, color: p.accentText),
+                const SizedBox(height: GlSpace.xs),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: GlSpace.xs),
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: GlType.caption.copyWith(
+                      color: p.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: GlSpace.sm),
-          GlSwitchRow(
-            label: l10n.glare,
-            value: style.screenGlare,
-            onChanged: controller.setScreenGlare,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            l10n.screenNote,
-            style: GlType.caption.copyWith(color: context.gl.ink3),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -156,6 +156,7 @@ class FontPickerField extends StatefulWidget {
     required this.onSelectFont,
     required this.onSelectCustomFont,
     required this.applyMode,
+    this.showLabel = true,
   });
 
   final GearLabController controller;
@@ -164,6 +165,7 @@ class FontPickerField extends StatefulWidget {
   final ValueChanged<WatermarkFont> onSelectFont;
   final ValueChanged<String> onSelectCustomFont;
   final ComposeMode applyMode;
+  final bool showLabel;
 
   @override
   State<FontPickerField> createState() => _FontPickerFieldState();
@@ -334,14 +336,28 @@ class _FontPickerFieldState extends State<FontPickerField>
                       ),
                   onRemoveCustomFont: _removeCustomFontFromPopover,
                   onImportFont: () async {
-                    final String title = AppLocalizations.of(
+                    final AppLocalizations localizations = AppLocalizations.of(
                       context,
-                    ).watermarkFontImport;
-                    _closeDesktopPopover(restorePreview: true);
-                    await widget.controller.importCustomFont(
-                      dialogTitle: title,
-                      applyToMode: widget.applyMode,
                     );
+                    final ScaffoldMessengerState? messenger =
+                        ScaffoldMessenger.maybeOf(context);
+                    _closeDesktopPopover(restorePreview: true);
+                    final bool imported = await widget.controller
+                        .importCustomFont(
+                          dialogTitle: localizations.watermarkFontImport,
+                          applyToMode: widget.applyMode,
+                        );
+                    if (!imported && widget.controller.lastFontImportFailed) {
+                      messenger
+                        ?..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              localizations.watermarkFontImportFailed,
+                            ),
+                          ),
+                        );
+                    }
                   },
                 ),
               ),
@@ -394,15 +410,13 @@ class _FontPickerFieldState extends State<FontPickerField>
     final bool touch = context.density.touch;
     final bool useSheet = context.useTouchSheet;
 
-    return GlField(
-      label: l10n.watermarkFont,
-      child: ValueListenableBuilder<List<CustomFontEntry>>(
-        valueListenable: widget.controller.customFonts,
-        builder: (
-          BuildContext context,
-          List<CustomFontEntry> customFonts,
-          Widget? _,
-        ) {
+    final Widget picker = ValueListenableBuilder<List<CustomFontEntry>>(
+      valueListenable: widget.controller.customFonts,
+      builder: (
+        BuildContext context,
+        List<CustomFontEntry> customFonts,
+        Widget? _,
+      ) {
           final CustomFontEntry? activeCustom =
               widget.selectedCustomFontFamily.isEmpty
               ? null
@@ -519,8 +533,9 @@ class _FontPickerFieldState extends State<FontPickerField>
             ),
           );
         },
-      ),
-    );
+      );
+    if (!widget.showLabel) return picker;
+    return GlField(label: l10n.watermarkFont, child: picker);
   }
 }
 
@@ -557,6 +572,7 @@ class _DesktopFontPopoverState extends State<_DesktopFontPopover> {
   final List<GlobalKey> _rowKeys = <GlobalKey>[];
   int? _hoveredIndex;
   int? _keyboardIndex;
+  CustomFontEntry? _pendingDeleteFont;
 
   @override
   void initState() {
@@ -741,19 +757,7 @@ class _DesktopFontPopoverState extends State<_DesktopFontPopover> {
               onTap: () => widget.onCommit(opt),
               onRemove: customEntry == null
                   ? null
-                  : () {
-                      setState(() {
-                        if (_hoveredIndex != null &&
-                            _hoveredIndex! >= options.length - 1) {
-                          _hoveredIndex = null;
-                        }
-                        if (_keyboardIndex != null &&
-                            _keyboardIndex! >= options.length - 1) {
-                          _keyboardIndex = null;
-                        }
-                      });
-                      widget.onRemoveCustomFont(customEntry);
-                    },
+                  : () => setState(() => _pendingDeleteFont = customEntry),
               removeTooltip: l10n.watermarkFontRemove,
             ),
           );
@@ -812,50 +816,73 @@ class _DesktopFontPopoverState extends State<_DesktopFontPopover> {
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      GlSpace.md,
-                      GlSpace.xs,
-                      GlSpace.md,
-                      GlSpace.sm,
-                    ),
-                    child: Text(
-                      l10n.fontPreviewHint,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GlType.micro.copyWith(color: p.ink3),
-                    ),
-                  ),
-                  Divider(height: 1, thickness: 1, color: p.line),
-                  InkWell(
-                    mouseCursor: SystemMouseCursors.click,
-                    onTap: widget.onImportFont,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: context.density.tapTarget,
+                  if (_pendingDeleteFont != null &&
+                      customById.containsKey(_pendingDeleteFont!.id))
+                    _FontDeleteConfirmBar(
+                      fontName: _pendingDeleteFont!.name,
+                      onCancel: () => setState(() => _pendingDeleteFont = null),
+                      onConfirm: () {
+                        final CustomFontEntry target = _pendingDeleteFont!;
+                        setState(() {
+                          _pendingDeleteFont = null;
+                          if (_hoveredIndex != null &&
+                              _hoveredIndex! >= options.length - 1) {
+                            _hoveredIndex = null;
+                          }
+                          if (_keyboardIndex != null &&
+                              _keyboardIndex! >= options.length - 1) {
+                            _keyboardIndex = null;
+                          }
+                        });
+                        widget.onRemoveCustomFont(target);
+                      },
+                    )
+                  else ...<Widget>[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        GlSpace.md,
+                        GlSpace.xs,
+                        GlSpace.md,
+                        GlSpace.sm,
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: GlSpace.md,
-                          vertical: GlSpace.sm,
+                      child: Text(
+                        l10n.fontPreviewHint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GlType.micro.copyWith(color: p.ink3),
+                      ),
+                    ),
+                    Divider(height: 1, thickness: 1, color: p.line),
+                    InkWell(
+                      mouseCursor: SystemMouseCursors.click,
+                      onTap: widget.onImportFont,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: context.density.tapTarget,
                         ),
-                        child: Row(
-                          children: <Widget>[
-                            Icon(Icons.add, size: 15, color: p.ink2),
-                            const SizedBox(width: GlSpace.sm),
-                            Expanded(
-                              child: Text(
-                                l10n.fontImportLocal,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GlType.label.copyWith(color: p.ink),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: GlSpace.md,
+                            vertical: GlSpace.sm,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(Icons.add, size: 15, color: p.ink2),
+                              const SizedBox(width: GlSpace.sm),
+                              Expanded(
+                                child: Text(
+                                  l10n.fontImportLocal,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GlType.label.copyWith(color: p.ink),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -867,7 +894,7 @@ class _DesktopFontPopoverState extends State<_DesktopFontPopover> {
 }
 
 /// Android / compact / touch Modal Bottom Sheet font specimen drawer.
-class _MobileFontSheetBody extends StatelessWidget {
+class _MobileFontSheetBody extends StatefulWidget {
   const _MobileFontSheetBody({
     required this.controller,
     required this.applyMode,
@@ -881,7 +908,16 @@ class _MobileFontSheetBody extends StatelessWidget {
   final ValueChanged<String> onSelectCustomFont;
 
   @override
+  State<_MobileFontSheetBody> createState() => _MobileFontSheetBodyState();
+}
+
+class _MobileFontSheetBodyState extends State<_MobileFontSheetBody> {
+  CustomFontEntry? _pendingDeleteFont;
+
+  @override
   Widget build(BuildContext context) {
+    final GearLabController controller = widget.controller;
+    final ComposeMode applyMode = widget.applyMode;
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
     final EdgeInsets pad = MediaQuery.paddingOf(context);
@@ -899,17 +935,23 @@ class _MobileFontSheetBody extends StatelessWidget {
       ]),
       builder: (BuildContext context, Widget? _) {
         final List<CustomFontEntry> customFonts = controller.customFonts.value;
+        final Map<String, CustomFontEntry> customById =
+            <String, CustomFontEntry>{
+              for (final CustomFontEntry entry in customFonts) entry.id: entry,
+            };
         final List<_FontOption> options = _buildFontOptions(l10n, customFonts);
         final WatermarkFont liveFont = switch (applyMode) {
           ComposeMode.camera => controller.currentStyle.cameraFont,
           ComposeMode.collage => controller.currentStyle.collage.font,
-          ComposeMode.watermark => controller.currentStyle.watermark.font,
+          ComposeMode.watermark ||
+          ComposeMode.film => controller.currentStyle.watermark.font,
         };
         final String liveCustomFamily = switch (applyMode) {
           ComposeMode.camera => controller.currentStyle.cameraCustomFontFamily,
           ComposeMode.collage =>
             controller.currentStyle.collage.customFontFamily,
-          ComposeMode.watermark =>
+          ComposeMode.watermark ||
+          ComposeMode.film =>
             controller.currentStyle.watermark.customFontFamily,
         };
 
@@ -918,24 +960,36 @@ class _MobileFontSheetBody extends StatelessWidget {
           final bool isSelected = opt.isCustom
               ? liveCustomFamily == opt.customFamily
               : (liveCustomFamily.isEmpty && liveFont == opt.builtInFont);
+          final CustomFontEntry? customEntry = opt.customId == null
+              ? null
+              : customById[opt.customId!];
           return _FontSpecimenRow(
             specimen: _kSpecimenSample,
             label: opt.label,
             fontFamily: opt.fontFamily,
             selected: isSelected,
             onTap: () {
+              if (_pendingDeleteFont != null) {
+                setState(() => _pendingDeleteFont = null);
+              }
               if (opt.isCustom) {
-                onSelectCustomFont(opt.customFamily);
+                widget.onSelectCustomFont(opt.customFamily);
               } else {
-                onSelectFont(opt.builtInFont);
+                widget.onSelectFont(opt.builtInFont);
               }
             },
-            onRemove: opt.customId == null
+            onRemove: customEntry == null
                 ? null
-                : () => controller.removeCustomFont(opt.customId!),
+                : () => setState(() => _pendingDeleteFont = customEntry),
             removeTooltip: l10n.watermarkFontRemove,
           );
         }
+
+        final CustomFontEntry? activeConfirm =
+            (_pendingDeleteFont != null &&
+                customById.containsKey(_pendingDeleteFont!.id))
+            ? _pendingDeleteFont
+            : null;
 
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxSheetH),
@@ -993,29 +1047,105 @@ class _MobileFontSheetBody extends StatelessWidget {
               Divider(height: 1, thickness: 1, color: p.line),
               SafeArea(
                 top: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(GlSpace.md),
-                  child: GlButton(
-                    icon: Icons.add,
-                    label: l10n.fontImportLocal,
-                    variant: GlButtonVariant.secondary,
-                    expand: true,
-                    onPressed: () async {
-                      final bool imported = await controller.importCustomFont(
-                        dialogTitle: l10n.watermarkFontImport,
-                        applyToMode: applyMode,
-                      );
-                      if (imported && context.mounted) {
-                        Navigator.of(context).pop();
-                      }
-                    },
-                  ),
-                ),
+                child: activeConfirm != null
+                    ? _FontDeleteConfirmBar(
+                        fontName: activeConfirm.name,
+                        onCancel: () =>
+                            setState(() => _pendingDeleteFont = null),
+                        onConfirm: () {
+                          final String targetId = activeConfirm.id;
+                          setState(() => _pendingDeleteFont = null);
+                          controller.removeCustomFont(targetId);
+                        },
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(GlSpace.md),
+                        child: GlButton(
+                          icon: Icons.add,
+                          label: l10n.fontImportLocal,
+                          variant: GlButtonVariant.secondary,
+                          expand: true,
+                          onPressed: () async {
+                            final ScaffoldMessengerState? messenger =
+                                ScaffoldMessenger.maybeOf(context);
+                            final bool imported = await controller
+                                .importCustomFont(
+                                  dialogTitle: l10n.watermarkFontImport,
+                                  applyToMode: applyMode,
+                                );
+                            if (imported && context.mounted) {
+                              Navigator.of(context).pop();
+                            } else if (!imported &&
+                                controller.lastFontImportFailed &&
+                                context.mounted) {
+                              messenger
+                                ?..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      l10n.watermarkFontImportFailed,
+                                    ),
+                                  ),
+                                );
+                            }
+                          },
+                        ),
+                      ),
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _FontDeleteConfirmBar extends StatelessWidget {
+  const _FontDeleteConfirmBar({
+    required this.fontName,
+    required this.onCancel,
+    required this.onConfirm,
+  });
+
+  final String fontName;
+  final VoidCallback onCancel;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    return Container(
+      padding: const EdgeInsets.all(GlSpace.md),
+      color: p.danger.withValues(alpha: 0.08),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            l10n.watermarkFontDeleteConfirm(fontName),
+            style: GlType.caption.copyWith(color: p.ink),
+          ),
+          const SizedBox(height: GlSpace.sm),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: GlSpace.xs,
+            runSpacing: GlSpace.xs,
+            children: <Widget>[
+              GlButton(
+                label: l10n.cancel,
+                variant: GlButtonVariant.ghost,
+                onPressed: onCancel,
+              ),
+              GlButton(
+                label: l10n.watermarkFontRemove,
+                variant: GlButtonVariant.danger,
+                onPressed: onConfirm,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

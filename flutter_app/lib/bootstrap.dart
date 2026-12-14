@@ -88,7 +88,7 @@ Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   installSafeModeErrorHandlers();
   final AppPlatform platform = createAppPlatform();
-  CameraCatalog.maxCachedFullImages = platform.isWindows ? 12 : 6;
+  CameraCatalog.maxCachedFullImages = platform.isDesktop ? 12 : 6;
   final GearLabController controller = GearLabController(platform);
   // Mount the UI immediately so Android never hangs on a blank splash while
   // camera assets and saved library photos decode asynchronously.

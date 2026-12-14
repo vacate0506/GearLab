@@ -3,27 +3,21 @@ part of 'editor_page.dart';
 class _InspectorPane extends StatefulWidget {
   const _InspectorPane({
     required this.controller,
-    required this.titleController,
-    required this.subtitleController,
-    required this.titleFocus,
-    required this.subtitleFocus,
     required this.wmCustomController,
     required this.wmCustomFocus,
     required this.collageHeaderController,
     required this.collageHeaderFocus,
+    required this.onToggleSyncAll,
     required this.onReset,
     required this.onExport,
   });
 
   final GearLabController controller;
-  final TextEditingController titleController;
-  final TextEditingController subtitleController;
-  final FocusNode titleFocus;
-  final FocusNode subtitleFocus;
   final TextEditingController wmCustomController;
   final FocusNode wmCustomFocus;
   final TextEditingController collageHeaderController;
   final FocusNode collageHeaderFocus;
+  final VoidCallback onToggleSyncAll;
   final VoidCallback onReset;
   final ValueChanged<ExportScope?> onExport;
 
@@ -56,6 +50,12 @@ class _InspectorPaneState extends State<_InspectorPane> {
     _lastMode = mode;
     final bool hasScreen = widget.controller.template.hasScreen;
     final bool touch = context.density.touch;
+    final String paneTitle = switch (mode) {
+      ComposeMode.camera => l10n.modeCameraShort,
+      ComposeMode.watermark => l10n.stageFooterWatermark,
+      ComposeMode.film => l10n.filmSectionEdge,
+      ComposeMode.collage => l10n.stageFooterCollage,
+    };
     return Material(
       color: p.surface,
       child: Container(
@@ -65,69 +65,36 @@ class _InspectorPaneState extends State<_InspectorPane> {
         child: Column(
         children: <Widget>[
           Container(
-            constraints: BoxConstraints(minHeight: touch ? 48 : 44),
+            constraints: BoxConstraints(
+              minHeight: touch ? context.density.tapTarget : GlSize.paneHeader,
+            ),
             padding: const EdgeInsets.symmetric(
               horizontal: GlSpace.lg,
               vertical: GlSpace.xs,
             ),
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: p.line)),
+              border: Border(bottom: BorderSide(color: p.lineSoft)),
             ),
             child: Row(
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    l10n.layoutSettings,
+                    paneTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GlType.section.copyWith(color: p.ink),
+                    style: GlType.paneTitle.copyWith(color: p.ink),
                   ),
                 ),
                 if (mode != ComposeMode.collage) ...<Widget>[
                   const SizedBox(width: GlSpace.sm),
-                  if (touch)
-                    GlChoicePill(
-                      label: l10n.syncAll,
-                      selected: widget.controller.syncAll,
-                      toggled: true,
-                      onTap: () => widget.controller.setSyncAll(
-                        !widget.controller.syncAll,
-                      ),
-                    )
-                  else
-                    Semantics(
-                      toggled: widget.controller.syncAll,
-                      onTap: () => widget.controller.setSyncAll(
-                        !widget.controller.syncAll,
-                      ),
-                      excludeSemantics: true,
-                      label: l10n.syncAll,
-                      child: InkWell(
-                        mouseCursor: SystemMouseCursors.click,
-                        onTap: () => widget.controller.setSyncAll(
-                          !widget.controller.syncAll,
-                        ),
-                        borderRadius: BorderRadius.circular(GlRadius.sm),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                l10n.syncAll,
-                                style: GlType.caption.copyWith(color: p.ink3),
-                              ),
-                              ExcludeSemantics(
-                                child: GlInlineSwitch(
-                                  value: widget.controller.syncAll,
-                                  onChanged: widget.controller.setSyncAll,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                  GlCompactPill(
+                    label: l10n.syncAll,
+                    icon: Icons.link,
+                    selected: widget.controller.syncAll,
+                    toggled: true,
+                    neutralActive: true,
+                    onTap: widget.onToggleSyncAll,
+                  ),
                 ],
                 const SizedBox(width: GlSpace.xs),
                 GlIconButton(
@@ -138,13 +105,6 @@ class _InspectorPaneState extends State<_InspectorPane> {
                 ),
               ],
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: GlSpace.lg,
-              vertical: GlSpace.sm,
-            ),
-            child: _ModeSwitcher(controller: widget.controller),
           ),
           Expanded(
             child: Scrollbar(
@@ -167,6 +127,13 @@ class _InspectorPaneState extends State<_InspectorPane> {
                           customFocus: widget.wmCustomFocus,
                         ),
                     ],
+                    ComposeMode.film => <Widget>[
+                      for (int i = 0; i < 3; i++)
+                        FilmSectionContent(
+                          index: i,
+                          controller: widget.controller,
+                        ),
+                    ],
                     ComposeMode.collage => <Widget>[
                       for (int i = 0; i < 3; i++)
                         CollageSectionContent(
@@ -181,10 +148,6 @@ class _InspectorPaneState extends State<_InspectorPane> {
                         _SectionContent(
                           index: i,
                           controller: widget.controller,
-                          titleController: widget.titleController,
-                          subtitleController: widget.subtitleController,
-                          titleFocus: widget.titleFocus,
-                          subtitleFocus: widget.subtitleFocus,
                         ),
                     ],
                   },
@@ -234,6 +197,7 @@ class _DesktopActionBar extends StatelessWidget {
         ],
       );
     }
+    final bool multiPhoto = controller.photos.length >= 2;
     return GlActionBar(
       padding: const EdgeInsets.fromLTRB(
         GlSpace.lg,
@@ -242,24 +206,28 @@ class _DesktopActionBar extends StatelessWidget {
         GlSpace.md,
       ),
       children: <Widget>[
-        GlButton(
-          label: l10n.exportCurrent,
-          onPressed: controller.selectedPhoto == null
-              ? null
-              : () => onExport(ExportScope.current),
-        ),
-        const SizedBox(width: GlSpace.sm),
+        if (multiPhoto) ...<Widget>[
+          GlButton(
+            label: l10n.exportCurrent,
+            onPressed: controller.selectedPhoto == null
+                ? null
+                : () => onExport(ExportScope.current),
+          ),
+          const SizedBox(width: GlSpace.sm),
+        ],
         Expanded(
-          flex: 2,
+          flex: multiPhoto ? 2 : 1,
           child: GlButton(
-            label: controller.photos.length == 1
-                ? l10n.exportAllOne
-                : l10n.exportAll(controller.photos.length),
+            label: multiPhoto
+                ? l10n.exportAll(controller.photos.length)
+                : l10n.exportWork,
             icon: Icons.download_outlined,
             variant: GlButtonVariant.primary,
             onPressed: controller.photos.isEmpty
                 ? null
-                : () => onExport(ExportScope.all),
+                : () => onExport(
+                    multiPhoto ? ExportScope.all : ExportScope.current,
+                  ),
           ),
         ),
       ],

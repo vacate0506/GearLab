@@ -104,18 +104,6 @@ abstract class AppLocalizations {
   /// **'GearLab 器材研究所'**
   String get appTitle;
 
-  /// No description provided for @brandSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'器材研究所'**
-  String get brandSubtitle;
-
-  /// No description provided for @localOnlyNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'本地处理 · 照片不离开设备'**
-  String get localOnlyNote;
-
   /// No description provided for @importPhotos.
   ///
   /// In zh, this message translates to:
@@ -128,17 +116,17 @@ abstract class AppLocalizations {
   /// **'导出作品'**
   String get exportWork;
 
+  /// No description provided for @exportShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出'**
+  String get exportShort;
+
   /// No description provided for @exportAll.
   ///
   /// In zh, this message translates to:
   /// **'导出 {count} 张作品'**
   String exportAll(Object count);
-
-  /// No description provided for @exportAllOne.
-  ///
-  /// In zh, this message translates to:
-  /// **'导出 1 张作品'**
-  String get exportAllOne;
 
   /// No description provided for @exportCurrent.
   ///
@@ -151,18 +139,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'照片库'**
   String get library;
-
-  /// No description provided for @preview.
-  ///
-  /// In zh, this message translates to:
-  /// **'预览'**
-  String get preview;
-
-  /// No description provided for @layoutSettings.
-  ///
-  /// In zh, this message translates to:
-  /// **'版面设置'**
-  String get layoutSettings;
 
   /// No description provided for @syncAll.
   ///
@@ -253,12 +229,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'背景'**
   String get tabBackground;
-
-  /// No description provided for @cameraHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'左右滑动浏览'**
-  String get cameraHint;
 
   /// No description provided for @browseAllCameras.
   ///
@@ -362,6 +332,18 @@ abstract class AppLocalizations {
   /// **'美能达'**
   String get cameraAliasMinolta;
 
+  /// No description provided for @cameraAliasSigma.
+  ///
+  /// In zh, this message translates to:
+  /// **'适马'**
+  String get cameraAliasSigma;
+
+  /// No description provided for @cameraAliasDji.
+  ///
+  /// In zh, this message translates to:
+  /// **'大疆 灵眸 pocket 御 晓 悟'**
+  String get cameraAliasDji;
+
   /// No description provided for @filterAll.
   ///
   /// In zh, this message translates to:
@@ -422,6 +404,12 @@ abstract class AppLocalizations {
   /// **'橙'**
   String get cameraFinishOrange;
 
+  /// No description provided for @cameraFinishRed.
+  ///
+  /// In zh, this message translates to:
+  /// **'红'**
+  String get cameraFinishRed;
+
   /// No description provided for @noCameraMatch.
   ///
   /// In zh, this message translates to:
@@ -446,53 +434,41 @@ abstract class AppLocalizations {
   /// **'标题'**
   String get titleLabel;
 
-  /// No description provided for @showTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'显示标题'**
-  String get showTitle;
-
   /// No description provided for @titleHint.
   ///
   /// In zh, this message translates to:
   /// **'留空则使用相机型号'**
   String get titleHint;
 
-  /// No description provided for @subtitleLabel.
+  /// No description provided for @cameraFieldDate.
   ///
   /// In zh, this message translates to:
-  /// **'副标题'**
-  String get subtitleLabel;
+  /// **'拍摄时间'**
+  String get cameraFieldDate;
 
-  /// No description provided for @showSubtitle.
+  /// No description provided for @cameraFieldLocation.
   ///
   /// In zh, this message translates to:
-  /// **'显示副标题'**
-  String get showSubtitle;
+  /// **'地点'**
+  String get cameraFieldLocation;
 
-  /// No description provided for @subtitleHint.
+  /// No description provided for @cameraLocationHint.
   ///
   /// In zh, this message translates to:
-  /// **'留空则自动显示拍摄参数'**
-  String get subtitleHint;
+  /// **'输入拍摄地点（支持同步全部）'**
+  String get cameraLocationHint;
 
-  /// No description provided for @photoRatio.
+  /// No description provided for @cameraLocationSyncNote.
   ///
   /// In zh, this message translates to:
-  /// **'照片比例'**
-  String get photoRatio;
+  /// **'地点支持同步应用到全部照片'**
+  String get cameraLocationSyncNote;
 
-  /// No description provided for @photoRatioValue.
+  /// No description provided for @cameraTitleSyncNote.
   ///
   /// In zh, this message translates to:
-  /// **'跟随原图'**
-  String get photoRatioValue;
-
-  /// No description provided for @split.
-  ///
-  /// In zh, this message translates to:
-  /// **'版面分配'**
-  String get split;
+  /// **'留空则自动显示当前相机型号'**
+  String get cameraTitleSyncNote;
 
   /// No description provided for @splitValue.
   ///
@@ -632,12 +608,6 @@ abstract class AppLocalizations {
   /// **'选择导出文件夹'**
   String get exportPickFolderTitle;
 
-  /// No description provided for @saveToGallery.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存到相册'**
-  String get saveToGallery;
-
   /// No description provided for @galleryFolder.
   ///
   /// In zh, this message translates to:
@@ -739,18 +709,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已保存到系统相册 GearLab。'**
   String get exportGallerySaved;
-
-  /// No description provided for @resetConfirmTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'重置版面？'**
-  String get resetConfirmTitle;
-
-  /// No description provided for @resetConfirmBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'会把当前照片的模板、文字、颜色和屏幕设置恢复为默认。'**
-  String get resetConfirmBody;
 
   /// No description provided for @clearPhotos.
   ///
@@ -911,7 +869,7 @@ abstract class AppLocalizations {
   /// No description provided for @watermarkSectionText.
   ///
   /// In zh, this message translates to:
-  /// **'水印文字与 EXIF'**
+  /// **'文字与 EXIF'**
   String get watermarkSectionText;
 
   /// No description provided for @watermarkSectionBackdrop.
@@ -1055,7 +1013,7 @@ abstract class AppLocalizations {
   /// No description provided for @watermarkCustomHint.
   ///
   /// In zh, this message translates to:
-  /// **'输入签名、地点或一句话（支持同步全部）'**
+  /// **'添加签名、地点或一句话'**
   String get watermarkCustomHint;
 
   /// No description provided for @watermarkMoveUp.
@@ -1094,12 +1052,6 @@ abstract class AppLocalizations {
   /// **'自动'**
   String get watermarkTextColorAuto;
 
-  /// No description provided for @watermarkTextColorNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'自动随背景明暗反色，或点选色板/色号自定义字体颜色。'**
-  String get watermarkTextColorNote;
-
   /// No description provided for @stageFooterWatermark.
   ///
   /// In zh, this message translates to:
@@ -1115,8 +1067,14 @@ abstract class AppLocalizations {
   /// No description provided for @modeWatermarkShort.
   ///
   /// In zh, this message translates to:
-  /// **'水印'**
+  /// **'印框'**
   String get modeWatermarkShort;
+
+  /// No description provided for @modeFilmShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'胶卷'**
+  String get modeFilmShort;
 
   /// No description provided for @modeCollage.
   ///
@@ -1127,14 +1085,26 @@ abstract class AppLocalizations {
   /// No description provided for @cameraCategoryDigital.
   ///
   /// In zh, this message translates to:
-  /// **'数码相机'**
+  /// **'数码'**
   String get cameraCategoryDigital;
 
   /// No description provided for @cameraCategoryFilm.
   ///
   /// In zh, this message translates to:
-  /// **'胶片相机'**
+  /// **'胶片'**
   String get cameraCategoryFilm;
+
+  /// No description provided for @cameraCategoryDrone.
+  ///
+  /// In zh, this message translates to:
+  /// **'无人机'**
+  String get cameraCategoryDrone;
+
+  /// No description provided for @cameraCategoryCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义'**
+  String get cameraCategoryCustom;
 
   /// No description provided for @collageSectionTemplate.
   ///
@@ -1169,7 +1139,7 @@ abstract class AppLocalizations {
   /// No description provided for @collageTabStyle.
   ///
   /// In zh, this message translates to:
-  /// **'标题'**
+  /// **'样式'**
   String get collageTabStyle;
 
   /// No description provided for @collageTplGrid9.
@@ -1265,7 +1235,7 @@ abstract class AppLocalizations {
   /// No description provided for @collageShowNumbers.
   ///
   /// In zh, this message translates to:
-  /// **'显示序号 (01-09)'**
+  /// **'显示序号'**
   String get collageShowNumbers;
 
   /// No description provided for @collageShowBaLabels.
@@ -1303,6 +1273,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'收起'**
   String get dockCollapse;
+
+  /// No description provided for @sheetExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开面板'**
+  String get sheetExpand;
 
   /// No description provided for @cancelExport.
   ///
@@ -1453,24 +1429,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'左右分栏'**
   String get watermarkLayoutSplit;
-
-  /// No description provided for @watermarkSplitHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'左侧显示机型与日期，右侧显示拍摄参数与镜头'**
-  String get watermarkSplitHint;
-
-  /// No description provided for @watermarkSlotLeft.
-  ///
-  /// In zh, this message translates to:
-  /// **'左'**
-  String get watermarkSlotLeft;
-
-  /// No description provided for @watermarkSlotRight.
-  ///
-  /// In zh, this message translates to:
-  /// **'右'**
-  String get watermarkSlotRight;
 
   /// No description provided for @watermarkFont.
   ///
@@ -1958,12 +1916,6 @@ abstract class AppLocalizations {
   /// **'已取消导入'**
   String get importCancelled;
 
-  /// No description provided for @watermarkLayoutFilm.
-  ///
-  /// In zh, this message translates to:
-  /// **'胶卷'**
-  String get watermarkLayoutFilm;
-
   /// No description provided for @filmSectionEdge.
   ///
   /// In zh, this message translates to:
@@ -2183,19 +2135,19 @@ abstract class AppLocalizations {
   /// No description provided for @filmBodyAndRollLabel.
   ///
   /// In zh, this message translates to:
-  /// **'机身与过片'**
+  /// **'片门与编号'**
   String get filmBodyAndRollLabel;
 
   /// No description provided for @filmSwapCamera.
   ///
   /// In zh, this message translates to:
-  /// **'换一台机身'**
+  /// **'随机片门质感'**
   String get filmSwapCamera;
 
   /// No description provided for @filmAdvanceFrame.
   ///
   /// In zh, this message translates to:
-  /// **'再过一格'**
+  /// **'切换齿孔/编号'**
   String get filmAdvanceFrame;
 
   /// No description provided for @filmCustomEdgeLabel.
@@ -2363,7 +2315,7 @@ abstract class AppLocalizations {
   /// No description provided for @cameraSubtitleScale.
   ///
   /// In zh, this message translates to:
-  /// **'副标题字号'**
+  /// **'信息字号'**
   String get cameraSubtitleScale;
 
   /// No description provided for @cameraLandscapeLayout.
@@ -2486,6 +2438,36 @@ abstract class AppLocalizations {
   /// **'左右 1:1'**
   String get splitSideBySideValue;
 
+  /// No description provided for @cameraLayoutPhotoAndBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'图文拼排'**
+  String get cameraLayoutPhotoAndBody;
+
+  /// No description provided for @cameraLayoutBodyOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅显示相机'**
+  String get cameraLayoutBodyOnly;
+
+  /// No description provided for @cameraSoloFooterValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅相机 {aspect}'**
+  String cameraSoloFooterValue(String aspect);
+
+  /// No description provided for @cameraSoloLayoutNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'照片继续嵌入相机屏幕，可搭配纯色、毛玻璃或图片背景。'**
+  String get cameraSoloLayoutNote;
+
+  /// No description provided for @cameraSoloFilmLayoutNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'无屏机身展示正视图，可搭配纯色、毛玻璃或图片背景。'**
+  String get cameraSoloFilmLayoutNote;
+
   /// No description provided for @releaseNotesTag.
   ///
   /// In zh, this message translates to:
@@ -2501,20 +2483,26 @@ abstract class AppLocalizations {
   /// No description provided for @releaseHighlight1.
   ///
   /// In zh, this message translates to:
-  /// **'新增多款相机机身模板，机身库达 119 款'**
-  String get releaseHighlight1;
+  /// **'机身库扩充至 {count} 款并支持 EXIF 自动匹配，新增「自定义相机模板」（含实时去白底与 2× 屏幕框选）'**
+  String releaseHighlight1(int count);
 
   /// No description provided for @releaseHighlight2.
   ///
   /// In zh, this message translates to:
-  /// **'机身背景支持毛玻璃模糊、吸管取色与自定义背景图'**
+  /// **'胶卷升级为独立顶级模式；机身模式新增「仅显示相机」、加粗/斜体与 EXIF 拖拽排序'**
   String get releaseHighlight2;
 
   /// No description provided for @releaseHighlight3.
   ///
   /// In zh, this message translates to:
-  /// **'新增 4 款复古精选字体，并支持导入本地字体文件'**
+  /// **'新增 20 步样式与 EXIF 撤销/重做（Ctrl/Cmd+Z / Shift+Z）、局部重置与同步全部可撤销'**
   String get releaseHighlight3;
+
+  /// No description provided for @releaseHighlight4.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增平板/分屏拼图选图排序、跨模式 35mm 等效焦距、macOS 原生体验与每日首次打开更新检测'**
+  String get releaseHighlight4;
 
   /// No description provided for @releaseStarNote.
   ///
@@ -2599,6 +2587,528 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'悬停或按 ↑↓ 键实时预览'**
   String get fontPreviewHint;
+
+  /// No description provided for @watermarkGroupLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'左栏内容'**
+  String get watermarkGroupLeft;
+
+  /// No description provided for @watermarkGroupRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'右栏内容'**
+  String get watermarkGroupRight;
+
+  /// No description provided for @watermarkGroupOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示顺序 · 拖拽调整'**
+  String get watermarkGroupOrder;
+
+  /// No description provided for @watermarkGroupStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体与样式'**
+  String get watermarkGroupStyle;
+
+  /// No description provided for @watermarkTapToEditHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击填写'**
+  String get watermarkTapToEditHint;
+
+  /// No description provided for @watermarkEditTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑{field}'**
+  String watermarkEditTitle(String field);
+
+  /// No description provided for @watermarkExifOriginalNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'原图 EXIF：{value}'**
+  String watermarkExifOriginalNote(String value);
+
+  /// No description provided for @watermarkExifManualNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'未读取到 EXIF，手动填写仅作用于当前照片'**
+  String get watermarkExifManualNote;
+
+  /// No description provided for @watermarkCustomSyncNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义文字支持同步应用到全部照片'**
+  String get watermarkCustomSyncNote;
+
+  /// No description provided for @watermarkClearText.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空文字'**
+  String get watermarkClearText;
+
+  /// No description provided for @watermarkDragHandle.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖拽排序'**
+  String get watermarkDragHandle;
+
+  /// No description provided for @emptyStageWatermarkTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'给照片加上画廊印框'**
+  String get emptyStageWatermarkTitle;
+
+  /// No description provided for @emptyStageWatermarkBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动读取机型、镜头与拍摄参数，支持毛玻璃或纯色画廊印框。'**
+  String get emptyStageWatermarkBody;
+
+  /// No description provided for @emptyStageFilmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'把照片装进经典胶卷片边'**
+  String get emptyStageFilmTitle;
+
+  /// No description provided for @emptyStageFilmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置 25 款正片/负片/黑白胶卷与石英日期后背，还原暗房片边质感。'**
+  String get emptyStageFilmBody;
+
+  /// No description provided for @emptyStageCollageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'把多张照片拼成画册'**
+  String get emptyStageCollageTitle;
+
+  /// No description provided for @emptyStageCollageBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持九宫格、长图、前后对比与社交切图，画布内可拖动微调构图。'**
+  String get emptyStageCollageBody;
+
+  /// No description provided for @exifPendingImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入照片后自动读取'**
+  String get exifPendingImport;
+
+  /// No description provided for @resetConfirmTitleMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置「{mode}」设置？'**
+  String resetConfirmTitleMode(String mode);
+
+  /// No description provided for @resetConfirmBodyScoped.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅将「{mode}」恢复默认（{scope}），不影响其他模式，重置后可撤销。'**
+  String resetConfirmBodyScoped(String mode, String scope);
+
+  /// No description provided for @resetScopeCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅当前照片'**
+  String get resetScopeCurrent;
+
+  /// No description provided for @resetScopeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部 {count} 张照片'**
+  String resetScopeAll(int count);
+
+  /// No description provided for @resetDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重置「{mode}」设置'**
+  String resetDone(String mode);
+
+  /// No description provided for @syncAllApplied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启同步全部，并应用到 {count} 张照片'**
+  String syncAllApplied(int count);
+
+  /// No description provided for @workspaceSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存工作区'**
+  String get workspaceSaved;
+
+  /// No description provided for @watermarkFontImportFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法导入字体，请选择有效的 TTF 或 OTF 文件'**
+  String get watermarkFontImportFailed;
+
+  /// No description provided for @galleryPickerLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取相册失败'**
+  String get galleryPickerLoadFailed;
+
+  /// No description provided for @galleryPickerLoadFailedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请检查存储权限后重试'**
+  String get galleryPickerLoadFailedHint;
+
+  /// No description provided for @retry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get retry;
+
+  /// No description provided for @exportStarInvite.
+  ///
+  /// In zh, this message translates to:
+  /// **'喜欢 GearLab？去 GitHub 点颗 Star 支持一下'**
+  String get exportStarInvite;
+
+  /// No description provided for @exportStarAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'点 Star'**
+  String get exportStarAction;
+
+  /// No description provided for @exportErrorTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'渲染超时，请尝试较低输出尺寸后重试'**
+  String get exportErrorTimeout;
+
+  /// No description provided for @exportErrorStorage.
+  ///
+  /// In zh, this message translates to:
+  /// **'写入文件失败，请检查存储空间或目录权限'**
+  String get exportErrorStorage;
+
+  /// No description provided for @menuFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件'**
+  String get menuFile;
+
+  /// No description provided for @menuEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑'**
+  String get menuEdit;
+
+  /// No description provided for @menuWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'窗口'**
+  String get menuWindow;
+
+  /// No description provided for @menuSaveWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存工作区'**
+  String get menuSaveWorkspace;
+
+  /// No description provided for @customCameraAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加自定义模板'**
+  String get customCameraAdd;
+
+  /// No description provided for @customCameraAddShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增模板'**
+  String get customCameraAddShort;
+
+  /// No description provided for @customCameraEditTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑自定义模板'**
+  String get customCameraEditTitle;
+
+  /// No description provided for @customCameraCreateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加自定义相机模板'**
+  String get customCameraCreateTitle;
+
+  /// No description provided for @customCameraSpecTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'模板图片规格建议'**
+  String get customCameraSpecTitle;
+
+  /// No description provided for @customCameraSpecBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐透明底 PNG / WebP（也兼容白底 JPG），建议长边 600–1200 px，导入自动等比缩至 ≤960 px 本地托管。'**
+  String get customCameraSpecBody;
+
+  /// No description provided for @customCameraPickImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择模板图片'**
+  String get customCameraPickImage;
+
+  /// No description provided for @customCameraReplaceImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'更换图片'**
+  String get customCameraReplaceImage;
+
+  /// No description provided for @customCameraInvalidImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取该图片，请选择有效的 PNG / WebP / JPG（≥32 px）'**
+  String get customCameraInvalidImage;
+
+  /// No description provided for @customCameraImageInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{width} × {height} · {alpha}'**
+  String customCameraImageInfo(int width, int height, String alpha);
+
+  /// No description provided for @customCameraAlphaTransparent.
+  ///
+  /// In zh, this message translates to:
+  /// **'透明底'**
+  String get customCameraAlphaTransparent;
+
+  /// No description provided for @customCameraAlphaOpaque.
+  ///
+  /// In zh, this message translates to:
+  /// **'不透明底'**
+  String get customCameraAlphaOpaque;
+
+  /// No description provided for @customCameraRemoveWhiteBg.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动去除纯白背景'**
+  String get customCameraRemoveWhiteBg;
+
+  /// No description provided for @customCameraRemoveWhiteBgHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'适用于白底产品图，导入时自动抠去外围纯白底色'**
+  String get customCameraRemoveWhiteBgHint;
+
+  /// No description provided for @customCameraModelLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'机型名称'**
+  String get customCameraModelLabel;
+
+  /// No description provided for @customCameraModelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如 Mavic 3 Pro、GR III'**
+  String get customCameraModelHint;
+
+  /// No description provided for @customCameraBrandLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'品牌（选填）'**
+  String get customCameraBrandLabel;
+
+  /// No description provided for @customCameraBrandHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如 DJI、RICOH（留空归为 CUSTOM）'**
+  String get customCameraBrandHint;
+
+  /// No description provided for @customCameraHasScreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'含机内屏幕（套入照片）'**
+  String get customCameraHasScreen;
+
+  /// No description provided for @customCameraHasScreenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后在下方框选屏幕区域；胶片机、无人机等无屏器材请关闭'**
+  String get customCameraHasScreenHint;
+
+  /// No description provided for @customCameraScreenDragHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动框内移动位置，拖动四边或四角调整范围'**
+  String get customCameraScreenDragHint;
+
+  /// No description provided for @customCameraZoomIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'放大 2×'**
+  String get customCameraZoomIn;
+
+  /// No description provided for @customCameraZoomReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'还原 1×'**
+  String get customCameraZoomReset;
+
+  /// No description provided for @customCameraResetScreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'居中重置'**
+  String get customCameraResetScreen;
+
+  /// No description provided for @customCameraSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存模板'**
+  String get customCameraSave;
+
+  /// No description provided for @customCameraDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除模板'**
+  String get customCameraDelete;
+
+  /// No description provided for @customCameraDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除「{name}」？使用该模板的照片将自动切回默认机身。'**
+  String customCameraDeleteConfirm(String name);
+
+  /// No description provided for @customCameraEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有自定义模板'**
+  String get customCameraEmptyTitle;
+
+  /// No description provided for @customCameraEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'上传透明底或白底相机/无人机图片，自由框选屏幕区域并长期保存。'**
+  String get customCameraEmptyHint;
+
+  /// No description provided for @customCameraEditTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑模板'**
+  String get customCameraEditTooltip;
+
+  /// No description provided for @exportStarDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'不再提示'**
+  String get exportStarDismiss;
+
+  /// No description provided for @collageSlotLimitReached.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前模板最多 {max} 张，请先取消一张'**
+  String collageSlotLimitReached(int max);
+
+  /// No description provided for @collageMinOnePhoto.
+  ///
+  /// In zh, this message translates to:
+  /// **'拼图至少需要保留 1 张照片'**
+  String get collageMinOnePhoto;
+
+  /// No description provided for @redo.
+  ///
+  /// In zh, this message translates to:
+  /// **'重做'**
+  String get redo;
+
+  /// No description provided for @undoApplied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已撤销'**
+  String get undoApplied;
+
+  /// No description provided for @redoApplied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重做'**
+  String get redoApplied;
+
+  /// No description provided for @menuCut.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪切'**
+  String get menuCut;
+
+  /// No description provided for @menuCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制'**
+  String get menuCopy;
+
+  /// No description provided for @menuPaste.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴'**
+  String get menuPaste;
+
+  /// No description provided for @menuSelectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全选'**
+  String get menuSelectAll;
+
+  /// No description provided for @watermarkFontDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除自定义字体「{name}」？使用该字体的排版将恢复为默认字体。'**
+  String watermarkFontDeleteConfirm(String name);
+
+  /// No description provided for @exifCameraSuggestionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到 EXIF：{camera}'**
+  String exifCameraSuggestionLabel(String camera);
+
+  /// No description provided for @exifCameraSuggestionApply.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换机身'**
+  String get exifCameraSuggestionApply;
+
+  /// No description provided for @collageSelectReorder.
+  ///
+  /// In zh, this message translates to:
+  /// **'选图与排序'**
+  String get collageSelectReorder;
+
+  /// No description provided for @customCameraCutoutPreviewing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在预览去白底…'**
+  String get customCameraCutoutPreviewing;
+
+  /// No description provided for @customCameraScreenSemantics.
+  ///
+  /// In zh, this message translates to:
+  /// **'位置 {x}%，{y}%，尺寸 {w}% × {h}%'**
+  String customCameraScreenSemantics(int x, int y, int w, int h);
+
+  /// No description provided for @customCameraActionMoveLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'左移屏幕框'**
+  String get customCameraActionMoveLeft;
+
+  /// No description provided for @customCameraActionMoveRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'右移屏幕框'**
+  String get customCameraActionMoveRight;
+
+  /// No description provided for @customCameraActionMoveUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上移屏幕框'**
+  String get customCameraActionMoveUp;
+
+  /// No description provided for @customCameraActionMoveDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'下移屏幕框'**
+  String get customCameraActionMoveDown;
 }
 
 class _AppLocalizationsDelegate

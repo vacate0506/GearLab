@@ -13,18 +13,25 @@ class GlColorPickerDialog extends StatefulWidget {
     super.key,
     required this.initial,
     this.title,
+    this.enableAlpha = false,
   });
 
   final Color initial;
   final String? title;
+  final bool enableAlpha;
 
   static Future<Color?> pick(
     BuildContext context, {
     required Color initial,
     String? title,
+    bool enableAlpha = false,
   }) => showDialog<Color>(
     context: context,
-    builder: (_) => GlColorPickerDialog(initial: initial, title: title),
+    builder: (_) => GlColorPickerDialog(
+      initial: initial,
+      title: title,
+      enableAlpha: enableAlpha,
+    ),
   );
 
   @override
@@ -40,8 +47,8 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
   void initState() {
     super.initState();
     _hsv = HSVColor.fromColor(widget.initial);
-    _alpha = widget.initial.a;
-    _hexController = TextEditingController(text: _hex(widget.initial));
+    _alpha = widget.enableAlpha ? widget.initial.a : 1.0;
+    _hexController = TextEditingController(text: _hex(_color));
   }
 
   @override
@@ -50,13 +57,16 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
     super.dispose();
   }
 
-  Color get _color => _hsv.withAlpha(_alpha).toColor();
+  Color get _color => _hsv.withAlpha(widget.enableAlpha ? _alpha : 1.0).toColor();
 
   void _setColor(Color color, {bool syncHex = true}) {
+    final Color normalized = widget.enableAlpha
+        ? color
+        : color.withValues(alpha: 1.0);
     setState(() {
-      _hsv = HSVColor.fromColor(color);
-      _alpha = color.a;
-      if (syncHex) _hexController.text = _hex(color);
+      _hsv = HSVColor.fromColor(normalized);
+      _alpha = widget.enableAlpha ? normalized.a : 1.0;
+      if (syncHex) _hexController.text = _hex(normalized);
     });
   }
 
@@ -68,6 +78,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
   }
 
   void _setAlpha(double value) {
+    if (!widget.enableAlpha) return;
     setState(() {
       _alpha = value.clamp(0, 1);
       _hexController.text = _hex(_color);
@@ -79,6 +90,9 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
     if (raw.length != 6 && raw.length != 8) return null;
     final int? parsed = int.tryParse(raw, radix: 16);
     if (parsed == null) return null;
+    if (!widget.enableAlpha) {
+      return Color(0xFF000000 | (parsed & 0xFFFFFF));
+    }
     final int argb = raw.length == 6 ? (0xFF000000 | parsed) : parsed;
     return Color(argb);
   }
@@ -155,16 +169,17 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
               );
             },
           ),
-          _SliderField(
-            barHeight: 16,
-            hitHeight: sliderHitHeight,
-            value: _alpha,
-            semanticLabel: l10n.colorOpacity,
-            semanticValue: '${(_alpha * 100).round()}%',
-            formatValue: (double v) => '${(v * 100).round()}%',
-            painter: _AlphaPainter(_hsv.withAlpha(1).toColor(), _alpha),
-            onChanged: _setAlpha,
-          ),
+          if (widget.enableAlpha)
+            _SliderField(
+              barHeight: 16,
+              hitHeight: sliderHitHeight,
+              value: _alpha,
+              semanticLabel: l10n.colorOpacity,
+              semanticValue: '${(_alpha * 100).round()}%',
+              formatValue: (double v) => '${(v * 100).round()}%',
+              painter: _AlphaPainter(_hsv.withAlpha(1).toColor(), _alpha),
+              onChanged: _setAlpha,
+            ),
           const SizedBox(height: GlSpace.md),
           Row(
             children: <Widget>[

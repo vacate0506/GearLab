@@ -20,6 +20,7 @@ analyzer:
     - windows/**
     # flutter gen-l10n output imports flutter_localizations deprecated shims.
     - lib/l10n/generated/**
+    - macos/**
 
 linter:
   # The lint rules applied to this project can be customized in the

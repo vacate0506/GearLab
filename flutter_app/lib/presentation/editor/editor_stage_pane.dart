@@ -5,11 +5,13 @@ class _StagePane extends StatelessWidget {
     required this.controller,
     required this.onImport,
     this.minimalChrome = false,
+    this.onBackdropTap,
   });
 
   final GearLabController controller;
   final VoidCallback onImport;
   final bool minimalChrome;
+  final VoidCallback? onBackdropTap;
 
   @override
   Widget build(BuildContext context) {
@@ -24,11 +26,34 @@ class _StagePane extends StatelessWidget {
     final String dimensions = photo == null
         ? '—'
         : '${photo.sourceWidth} × ${photo.sourceHeight}';
+    final (IconData emptyIcon, String emptyTitle, String emptyBody) =
+        switch (mode) {
+          ComposeMode.camera => (
+            Icons.camera_outlined,
+            l10n.emptyStageTitle,
+            l10n.emptyStageBody,
+          ),
+          ComposeMode.watermark => (
+            Icons.branding_watermark_outlined,
+            l10n.emptyStageWatermarkTitle,
+            l10n.emptyStageWatermarkBody,
+          ),
+          ComposeMode.film => (
+            Icons.camera_roll_outlined,
+            l10n.emptyStageFilmTitle,
+            l10n.emptyStageFilmBody,
+          ),
+          ComposeMode.collage => (
+            Icons.grid_view_outlined,
+            l10n.emptyStageCollageTitle,
+            l10n.emptyStageCollageBody,
+          ),
+        };
     final Widget stageBody = photo == null
         ? GlEmptyState(
-            icon: Icons.camera_outlined,
-            title: l10n.emptyStageTitle,
-            message: l10n.emptyStageBody,
+            icon: emptyIcon,
+            title: emptyTitle,
+            message: emptyBody,
             action: GlButton(
               label: l10n.importPhotos,
               icon: Icons.add_photo_alternate_outlined,
@@ -39,6 +64,7 @@ class _StagePane extends StatelessWidget {
         : _PosterStage(
             controller: controller,
             minimalChrome: minimalChrome,
+            onBackdropTap: onBackdropTap,
           );
 
     if (minimalChrome) {
@@ -62,40 +88,47 @@ class _StagePane extends StatelessWidget {
         );
       }
       return Container(
-        color: p.canvas,
+        color: p.stage,
         child: Column(
           children: <Widget>[
             if (photo != null)
               Padding(
                 padding: EdgeInsets.fromLTRB(
-                  GlSpace.md + safe.left,
+                  GlSpace.lg + safe.left,
                   GlSpace.xs,
-                  GlSpace.md + safe.right,
+                  GlSpace.lg + safe.right,
                   0,
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: context.density.touch
-                        ? context.density.tapTarget
-                        : 40,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[
-                      Flexible(child: _StageBadge(label: leftLabel)),
-                      if (showMotionPill || !isCollage || isSlice) ...<Widget>[
-                        const SizedBox(width: GlSpace.sm),
-                        if (showMotionPill)
-                          Flexible(
-                            child: _StageMotionPreviewToggle(
-                              controller: controller,
-                            ),
-                          )
-                        else
-                          Flexible(child: _StageBadge(label: dimensions)),
-                      ],
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        leftLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GlType.numericSmall.copyWith(color: p.ink2),
+                      ),
+                    ),
+                    if (showMotionPill || !isCollage || isSlice) ...<Widget>[
+                      const SizedBox(width: GlSpace.sm),
+                      if (showMotionPill)
+                        Flexible(
+                          child: _StageMotionPreviewToggle(
+                            controller: controller,
+                          ),
+                        )
+                      else
+                        Flexible(
+                          child: Text(
+                            dimensions,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GlType.numericSmall.copyWith(color: p.ink2),
+                          ),
+                        ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             Expanded(child: stageBody),
@@ -105,158 +138,135 @@ class _StagePane extends StatelessWidget {
     }
 
     return Container(
-      color: p.canvas,
+      color: p.stage,
       child: Column(
         children: <Widget>[
-          Container(
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: const EdgeInsets.symmetric(
-              horizontal: GlSpace.lg,
-              vertical: GlSpace.xs,
-            ),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: p.line),
-              ),
-            ),
-            child: Row(
-              children: <Widget>[
-                Container(width: 5, height: 5, color: p.accent),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    l10n.preview,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GlType.section.copyWith(color: p.ink),
-                  ),
-                ),
-                const SizedBox(width: GlSpace.sm),
-                Text(
-                  isSlice
-                      ? '$dimensions · ${l10n.collageSliceBadge(sliceCount)}'
-                      : isCollage
-                      ? l10n.collageSelectedCount(
-                          controller.collagePhotos.length,
-                        )
-                      : dimensions,
-                  style: GlType.numeric.copyWith(color: p.ink2),
-                ),
-              ],
-            ),
-          ),
           Expanded(child: stageBody),
           if (photo != null)
             Container(
-              constraints: const BoxConstraints(minHeight: 34),
+              constraints: const BoxConstraints(minHeight: GlSize.action),
               padding: const EdgeInsets.symmetric(
                 horizontal: GlSpace.lg,
                 vertical: GlSpace.xs,
               ),
               decoration: BoxDecoration(
+                color: p.surface,
                 border: Border(top: BorderSide(color: p.lineSoft)),
               ),
-              child: Row(
-                children: <Widget>[
-                  Text(
-                    isSlice
-                        ? l10n.currentOf(
-                            controller.selectedIndex + 1,
-                            controller.photos.length,
-                          )
-                        : isCollage
-                        ? l10n.collageSelectedCount(
-                            controller.collagePhotos.length,
-                          )
-                        : l10n.currentOf(
-                            controller.selectedIndex + 1,
-                            controller.photos.length,
-                          ),
-                    style: GlType.numeric.copyWith(color: p.ink2),
-                  ),
-                  const SizedBox(width: GlSpace.md),
-                  Expanded(
-                    child: Text(
-                      (isCollage && !isSlice) ? '' : photo.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  final String modeLabel = switch (mode) {
+                    ComposeMode.camera => _cameraLayoutLabel(
+                      l10n,
+                      controller.currentStyle,
+                      isPortrait: photo.aspect < 0.99,
+                    ),
+                    ComposeMode.watermark => l10n.stageFooterWatermark,
+                    ComposeMode.film => l10n.filmSectionEdge,
+                    ComposeMode.collage =>
+                      isSlice
+                          ? l10n.stageFooterSlice
+                          : l10n.stageFooterCollage,
+                  };
+                  final String? dimLabel = (!isCollage || isSlice)
+                      ? (isSlice
+                            ? '$dimensions · ${l10n.collageSliceBadge(sliceCount)}'
+                            : dimensions)
+                      : null;
+                  final TextSpan dotSpan = TextSpan(
+                    text: ' · ',
+                    style: GlType.caption.copyWith(color: p.lineStrong),
+                  );
+                  final List<InlineSpan> metaSpans = <InlineSpan>[
+                    if (dimLabel != null) ...<InlineSpan>[
+                      TextSpan(
+                        text: dimLabel,
+                        style: GlType.numericSmall.copyWith(color: p.ink3),
+                      ),
+                      dotSpan,
+                    ],
+                    TextSpan(
+                      text: modeLabel,
                       style: GlType.caption.copyWith(color: p.ink3),
                     ),
-                  ),
-                  const SizedBox(width: GlSpace.sm),
-                  Flexible(
-                    child: Text(
-                      switch (mode) {
-                        ComposeMode.camera =>
-                          photo.aspect < 0.99
-                              ? _portraitSplitLabel(
-                                  l10n,
-                                  controller.currentStyle.portraitLayout,
-                                )
-                              : _landscapeSplitLabel(
-                                  l10n,
-                                  controller.currentStyle.landscapeLayout,
+                    dotSpan,
+                    TextSpan(
+                      text: l10n.stageFooterFormat,
+                      style: GlType.numeric.copyWith(color: p.ink3),
+                    ),
+                  ];
+                  final bool showName = !isCollage || isSlice;
+                  final double maxMetaW = math.max(
+                    120.0,
+                    constraints.maxWidth * (showName ? 0.62 : 0.72),
+                  );
+                  return Row(
+                    children: <Widget>[
+                      Text(
+                        isSlice
+                            ? l10n.currentOf(
+                                controller.selectedIndex + 1,
+                                controller.photos.length,
+                              )
+                            : isCollage
+                            ? l10n.collageSelectedCount(
+                                controller.collagePhotos.length,
+                              )
+                            : l10n.currentOf(
+                                controller.selectedIndex + 1,
+                                controller.photos.length,
+                              ),
+                        style: GlType.numeric.copyWith(color: p.ink2),
+                      ),
+                      const SizedBox(width: GlSpace.md),
+                      Expanded(
+                        child: showName
+                            ? Text(
+                                photo.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GlType.caption.copyWith(color: p.ink3),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      const SizedBox(width: GlSpace.md),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxMetaW),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Flexible(
+                              child: Text.rich(
+                                TextSpan(children: metaSpans),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: GlSpace.xs,
+                              ),
+                              child: Text(
+                                '·',
+                                style: GlType.caption.copyWith(
+                                  color: p.lineStrong,
                                 ),
-                        ComposeMode.watermark => l10n.stageFooterWatermark,
-                        ComposeMode.collage =>
-                          isSlice
-                              ? l10n.stageFooterSlice
-                              : l10n.stageFooterCollage,
-                      },
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GlType.caption.copyWith(color: p.ink3),
-                    ),
-                  ),
-                  const SizedBox(width: GlSpace.sm),
-                  Flexible(
-                    child: Text(
-                      l10n.stageFooterFormat,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GlType.numeric.copyWith(color: p.ink3),
-                    ),
-                  ),
-                  const SizedBox(width: GlSpace.sm),
-                  Flexible(
-                    child: Text(
-                      l10n.stageFooterWidth(controller.exportWidth),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GlType.numeric.copyWith(color: p.ink3),
-                    ),
-                  ),
-                ],
+                              ),
+                            ),
+                            Text(
+                              l10n.stageFooterWidth(controller.exportWidth),
+                              maxLines: 1,
+                              style: GlType.numeric.copyWith(color: p.ink3),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _StageBadge extends StatelessWidget {
-  const _StageBadge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
-    return IgnorePointer(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: p.surface.withValues(alpha: 0.86),
-          borderRadius: BorderRadius.circular(GlRadius.sm),
-          border: Border.all(color: p.line),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: GlType.numericSmall.copyWith(color: p.ink2),
-        ),
       ),
     );
   }
@@ -266,10 +276,12 @@ class _PosterStage extends StatefulWidget {
   const _PosterStage({
     required this.controller,
     this.minimalChrome = false,
+    this.onBackdropTap,
   });
 
   final GearLabController controller;
   final bool minimalChrome;
+  final VoidCallback? onBackdropTap;
 
   @override
   State<_PosterStage> createState() => _PosterStageState();
@@ -572,27 +584,25 @@ class _PosterStageState extends State<_PosterStage> {
     WatermarkPlan? watermarkProbe;
     PosterPlan? posterProbe;
     switch (mode) {
+      case ComposeMode.film:
+        final FilmEdgePlan filmProbe = FilmEdgePlan.compute(
+          outputWidth: 1000.0,
+          photoAspect: aspect,
+          settings: style.watermark.filmEdge,
+        );
+        stageAspect = filmProbe.aspect;
       case ComposeMode.watermark:
-        if (style.watermark.layout == WatermarkLayout.film) {
-          final FilmEdgePlan filmProbe = FilmEdgePlan.compute(
-            outputWidth: 1000.0,
-            photoAspect: aspect,
-            settings: style.watermark.filmEdge,
-          );
-          stageAspect = filmProbe.aspect;
-        } else {
-          final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
-            settings: style.watermark,
-            exif: photo.exif,
-          );
-          watermarkProbe = WatermarkPlan.compute(
-            outputWidth: 1000.0,
-            photoAspect: aspect,
-            settings: style.watermark,
-            lineCount: effectiveLineCount,
-          );
-          stageAspect = watermarkProbe.aspect;
-        }
+        final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
+          settings: style.watermark,
+          exif: photo.exif,
+        );
+        watermarkProbe = WatermarkPlan.compute(
+          outputWidth: 1000.0,
+          photoAspect: aspect,
+          settings: style.watermark,
+          lineCount: effectiveLineCount,
+        );
+        stageAspect = watermarkProbe.aspect;
       case ComposeMode.collage:
         final CollagePlan plan = CollagePlan.compute(
           outputWidth: 1000.0,
@@ -607,6 +617,8 @@ class _PosterStageState extends State<_PosterStage> {
           landscapeLayout: style.landscapeLayout,
           portraitLayout: style.portraitLayout,
           portraitOrder: style.portraitOrder,
+          cameraOnly: style.cameraOnly,
+          soloCameraAspect: style.soloCameraAspect,
         );
         stageAspect = posterProbe.aspect;
     }
@@ -651,17 +663,27 @@ class _PosterStageState extends State<_PosterStage> {
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool wideStrip =
             mode == ComposeMode.collage && stageAspect > 2.4;
-        final double horizontalMargin = wideStrip
-            ? (widget.minimalChrome ? 16 : 48)
-            : (widget.minimalChrome ? 24 : 120);
-        final double verticalMargin = widget.minimalChrome ? 20 : 74;
-        final double maxWidth = math.max(80, constraints.maxWidth - horizontalMargin);
-        final double maxHeight = math.max(120, constraints.maxHeight - verticalMargin);
+        final EdgeInsets safe = widget.minimalChrome
+            ? MediaQuery.paddingOf(context)
+            : EdgeInsets.zero;
+        final double horizontalMargin =
+            (wideStrip
+                ? (widget.minimalChrome ? 16 : 48)
+                : (widget.minimalChrome ? 24 : 120)) +
+            safe.horizontal;
+        final double verticalMargin = widget.minimalChrome ? 12 : 56;
+        final double maxWidth = math.max(
+          1.0,
+          constraints.maxWidth - horizontalMargin,
+        );
+        final double maxHeight = math.max(
+          1.0,
+          constraints.maxHeight - verticalMargin,
+        );
         final double width = math.min(maxWidth, maxHeight * stageAspect);
         final double height = width / stageAspect;
         final bool supportsFilmCropPan =
-            mode == ComposeMode.watermark &&
-            style.watermark.layout == WatermarkLayout.film &&
+            mode == ComposeMode.film &&
             style.watermark.filmEdge.format.forcedCropAspect != null &&
             (aspect - style.watermark.filmEdge.format.forcedCropAspect!).abs() >
                 0.01;
@@ -709,12 +731,21 @@ class _PosterStageState extends State<_PosterStage> {
                 : const <Offset>[];
             return CustomPaint(
               painter: switch (mode) {
+                ComposeMode.film => FilmEdgePainter(
+                  film: style.watermark.filmEdge,
+                  dateBack: style.watermark.dateBack,
+                  exif: photo.exif,
+                  photo: photo.image,
+                  frameIndex: index,
+                  use35mmFocal: style.watermark.use35mmFocal,
+                  filmCropDragging: _draggingFilmCrop,
+                  fontFamily: defaultText.fontFamily,
+                  fontFamilyFallback: defaultText.fontFamilyFallback,
+                ),
                 ComposeMode.watermark => WatermarkPainter(
                   settings: style.watermark,
                   exif: photo.exif,
                   photo: photo.image,
-                  frameIndex: index,
-                  filmCropDragging: _draggingFilmCrop,
                   preblurredBackdrop: activeBlurredBackdrop,
                   fontFamily: defaultText.fontFamily,
                   fontFamilyFallback: defaultText.fontFamilyFallback,
@@ -778,20 +809,27 @@ class _PosterStageState extends State<_PosterStage> {
             landscapeLayout: style.landscapeLayout,
             portraitLayout: style.portraitLayout,
             portraitOrder: style.portraitOrder,
+            cameraOnly: style.cameraOnly,
+            soloCameraAspect: style.soloCameraAspect,
           );
           final Widget baseCameraCanvas = canvasWidget;
           canvasWidget = ValueListenableBuilder<bool>(
             valueListenable: widget.controller.eyedropperActive,
             builder: (BuildContext context, bool picking, Widget? _) {
-              if (!picking) {
+              final bool effectivePicking = picking && !style.cameraOnly;
+              if (!effectivePicking) {
                 if (_sampleRgba != null ||
                     _sampleLoading ||
                     _eyedropperOriginColor != null) {
-                  _clearSampleBytes(restoreOriginColor: true);
+                  _clearSampleBytes(
+                    restoreOriginColor:
+                        _samplePhotoId ==
+                        identityHashCode(photo.previewThumbnail),
+                  );
                 }
                 return baseCameraCanvas;
               }
-              _ensureSampleBytes(photo.image);
+              _ensureSampleBytes(photo.previewThumbnail);
               final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
               void updateLoupe(Offset localPos, {required bool applyPreview}) {
@@ -833,7 +871,7 @@ class _PosterStageState extends State<_PosterStage> {
                 _eyedropperOriginColor = null;
                 _eyedropperCommittedColor = null;
                 if (origin != null) {
-                  widget.controller.previewTopColor(origin);
+                  widget.controller.cancelTopColorPreview(origin);
                 }
                 if (_loupePos != null || _loupeColor != null) {
                   setState(() {
@@ -1094,143 +1132,197 @@ class _PosterStageState extends State<_PosterStage> {
             ),
           ),
         );
+        final bool allowMobileSwipe =
+            widget.minimalChrome &&
+            showArrows &&
+            !supportsFilmCropPan &&
+            !supportsCellPan &&
+            !isLongStrip;
+        final Map<CustomSemanticsAction, VoidCallback> stageActions =
+            <CustomSemanticsAction, VoidCallback>{
+              if (allowMobileSwipe && index > 0)
+                CustomSemanticsAction(label: l10n.previousPhoto): () =>
+                    _step(-1),
+              if (allowMobileSwipe && index >= 0 && index < total - 1)
+                CustomSemanticsAction(label: l10n.nextPhoto): () => _step(1),
+            };
         return MouseRegion(
           onEnter: (_) => setState(() => _hover = true),
           onExit: (_) => setState(() => _hover = false),
-          child: Stack(
-            children: <Widget>[
-              if (!widget.minimalChrome)
+          child: ValueListenableBuilder<bool>(
+            valueListenable: widget.controller.eyedropperActive,
+            builder: (BuildContext context, bool picking, Widget? child) {
+              return Semantics(
+                customSemanticsActions: picking || stageActions.isEmpty
+                    ? null
+                    : stageActions,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: picking ? null : widget.onBackdropTap,
+                  onHorizontalDragEnd: !picking && allowMobileSwipe
+                      ? (DragEndDetails d) {
+                          final double v = d.primaryVelocity ?? 0;
+                          if (v > 240) {
+                            _step(-1);
+                          } else if (v < -240) {
+                            _step(1);
+                          }
+                        }
+                      : null,
+                  child: child,
+                ),
+              );
+            },
+            child: Stack(
+              children: <Widget>[
                 Positioned.fill(
                   child: GlCropMarks(
-                    color: p.lineStrong.withValues(alpha: 0.5),
-                    inset: 18,
-                  ),
-                ),
-              if (isLongStrip)
-                Positioned.fill(
-                  child: InteractiveViewer(
-                    key: ValueKey<CollageTemplate>(style.collage.template),
-                    minScale: 1.0,
-                    maxScale: 6.0,
-                    child: artwork,
-                  ),
-                )
-              else
-                artwork,
-              if (!widget.minimalChrome &&
-                  widget.controller.activeCollageHasMotionPhoto)
-                Positioned(
-                  bottom: 12,
-                  right: 12,
-                  child: _StageMotionPreviewToggle(
-                    controller: widget.controller,
-                  ),
-                ),
-              ValueListenableBuilder<bool>(
-                valueListenable: widget.controller.eyedropperActive,
-                builder: (BuildContext context, bool picking, Widget? _) {
-                  if (!picking) return const SizedBox.shrink();
-                  return Positioned(
-                    top: GlSpace.sm,
-                    left: GlSpace.md,
-                    right: GlSpace.md,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Center(
-                        child: Material(
-                          color: p.surface.withValues(alpha: 0.95),
-                          elevation: 2,
-                          shadowColor: p.shadow,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(GlRadius.pill),
-                            side: BorderSide(
-                              color: p.accent.withValues(alpha: 0.55),
-                            ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              left: GlSpace.md,
-                              right: GlSpace.xs,
-                              top: GlSpace.xxs,
-                              bottom: GlSpace.xxs,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Icon(Icons.colorize, size: 15, color: p.accentText),
-                                const SizedBox(width: GlSpace.xs),
-                                Flexible(
-                                  child: Text(
-                                    l10n.cameraEyedropperHint,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GlType.caption.copyWith(
-                                      color: p.ink,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: GlSpace.xs),
-                                GlIconButton(
-                                  icon: Icons.close,
-                                  tooltip: l10n.cancel,
-                                  size: 16,
-                                  onPressed: () =>
-                                      widget.controller.setEyedropperActive(false),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                    color: p.lineStrong.withValues(
+                      alpha: widget.minimalChrome ? 0.35 : 0.45,
                     ),
-                  );
-                },
-              ),
-              if (showArrows)
+                    inset: widget.minimalChrome ? GlSpace.md : GlSpace.lg,
+                  ),
+                ),
+                if (isLongStrip)
+                  Positioned.fill(
+                    child: InteractiveViewer(
+                      key: ValueKey<CollageTemplate>(style.collage.template),
+                      minScale: 1.0,
+                      maxScale: 6.0,
+                      child: artwork,
+                    ),
+                  )
+                else
+                  artwork,
+                if (!widget.minimalChrome &&
+                    widget.controller.activeCollageHasMotionPhoto)
+                  Positioned(
+                    bottom: GlSpace.md,
+                    right: GlSpace.md,
+                    child: _StageMotionPreviewToggle(
+                      controller: widget.controller,
+                    ),
+                  ),
                 ValueListenableBuilder<bool>(
                   valueListenable: widget.controller.eyedropperActive,
-                  builder: (BuildContext context, bool picking, Widget? child) =>
-                      picking ? const SizedBox.shrink() : child!,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      Positioned(
-                        left: 6 + (widget.minimalChrome ? MediaQuery.paddingOf(context).left : 0),
-                        top: 0,
-                        bottom: 0,
+                  builder: (BuildContext context, bool picking, Widget? _) {
+                    if (!picking) return const SizedBox.shrink();
+                    return Positioned(
+                      top: GlSpace.sm,
+                      left: GlSpace.md,
+                      right: GlSpace.md,
+                      child: Semantics(
+                        liveRegion: true,
                         child: Center(
-                          child: _StageArrow(
-                            icon: Icons.chevron_left,
-                            tooltip: touch
-                                ? l10n.previousPhoto
-                                : '${l10n.previousPhoto} (←)',
-                            enabled: index > 0,
-                            visible: _hover || touch,
-                            onPressed: () => _step(-1),
+                          child: Material(
+                            color: p.surface.withValues(alpha: 0.95),
+                            elevation: 2,
+                            shadowColor: p.shadow,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(GlRadius.pill),
+                              side: BorderSide(
+                                color: p.accent.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                left: GlSpace.md,
+                                right: GlSpace.xs,
+                                top: GlSpace.xxs,
+                                bottom: GlSpace.xxs,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.colorize,
+                                    size: 15,
+                                    color: p.accentText,
+                                  ),
+                                  const SizedBox(width: GlSpace.xs),
+                                  Flexible(
+                                    child: Text(
+                                      l10n.cameraEyedropperHint,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GlType.caption.copyWith(
+                                        color: p.ink,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: GlSpace.xs),
+                                  GlIconButton(
+                                    icon: Icons.close,
+                                    tooltip: l10n.cancel,
+                                    size: 16,
+                                    onPressed: () => widget.controller
+                                        .setEyedropperActive(false),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                      Positioned(
-                        right: 6 + (widget.minimalChrome ? MediaQuery.paddingOf(context).right : 0),
-                        top: 0,
-                        bottom: 0,
-                        child: Center(
-                          child: _StageArrow(
-                            icon: Icons.chevron_right,
-                            tooltip: touch
-                                ? l10n.nextPhoto
-                                : '${l10n.nextPhoto} (→)',
-                            enabled: index >= 0 && index < total - 1,
-                            visible: _hover || touch,
-                            onPressed: () => _step(1),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-            ],
+                if (showArrows &&
+                    constraints.maxHeight >=
+                        context.density.tapTarget + GlSpace.md)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: widget.controller.eyedropperActive,
+                    builder: (BuildContext context, bool picking, Widget? child) =>
+                        picking ? const SizedBox.shrink() : child!,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        Positioned(
+                          left: GlSpace.sm + safe.left,
+                          top: 0,
+                          bottom: 0,
+                          child: Center(
+                            child: _StageArrow(
+                              icon: Icons.chevron_left,
+                              tooltip: touch
+                                  ? l10n.previousPhoto
+                                  : '${l10n.previousPhoto} (←)',
+                              enabled: index > 0,
+                              visible:
+                                  !_draggingFilmCrop &&
+                                  _draggingCellIndex == null &&
+                                  (_hover || touch || widget.minimalChrome),
+                              translucent: widget.minimalChrome,
+                              onPressed: () => _step(-1),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: GlSpace.sm + safe.right,
+                          top: 0,
+                          bottom: 0,
+                          child: Center(
+                            child: _StageArrow(
+                              icon: Icons.chevron_right,
+                              tooltip: touch
+                                  ? l10n.nextPhoto
+                                  : '${l10n.nextPhoto} (→)',
+                              enabled: index >= 0 && index < total - 1,
+                              visible:
+                                  !_draggingFilmCrop &&
+                                  _draggingCellIndex == null &&
+                                  (_hover || touch || widget.minimalChrome),
+                              translucent: widget.minimalChrome,
+                              onPressed: () => _step(1),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -1329,6 +1421,7 @@ class _StageArrow extends StatefulWidget {
     required this.enabled,
     required this.visible,
     required this.onPressed,
+    this.translucent = false,
   });
 
   final IconData icon;
@@ -1336,6 +1429,7 @@ class _StageArrow extends StatefulWidget {
   final bool enabled;
   final bool visible;
   final VoidCallback onPressed;
+  final bool translucent;
 
   @override
   State<_StageArrow> createState() => _StageArrowState();
@@ -1343,13 +1437,14 @@ class _StageArrow extends StatefulWidget {
 
 class _StageArrowState extends State<_StageArrow> {
   bool _hover = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    final bool touch = context.density.touch;
-    final double size = touch ? 48 : 36;
-    final bool shown = widget.visible && widget.enabled;
+    final double size = context.density.tapTarget;
+    final bool shown = (widget.visible || _focused) && widget.enabled;
+    final bool active = _hover || _focused;
     return ExcludeSemantics(
       excluding: !shown,
       child: IgnorePointer(
@@ -1372,24 +1467,31 @@ class _StageArrowState extends State<_StageArrow> {
                 excludeFromSemantics: true,
                 waitDuration: const Duration(milliseconds: 450),
                 child: Material(
-                color: p.raised,
-                elevation: 4,
-                shadowColor: p.shadow,
-                shape: CircleBorder(
-                  side: BorderSide(color: _hover ? p.lineStrong : p.line),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: widget.onPressed,
-                  customBorder: const CircleBorder(),
-                  child: SizedBox(
-                    width: size,
-                    height: size,
-                    child: Icon(
-                      widget.icon,
-                      size: 18,
-                      color: _hover ? p.ink : p.ink2,
+                  color: widget.translucent
+                      ? p.raised.withValues(alpha: 0.90)
+                      : p.raised,
+                  elevation: 4,
+                  shadowColor: p.shadow,
+                  shape: CircleBorder(
+                    side: BorderSide(color: active ? p.lineStrong : p.line),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    mouseCursor: SystemMouseCursors.click,
+                    canRequestFocus: widget.enabled,
+                    onFocusChange: (bool v) {
+                      if (_focused != v) setState(() => _focused = v);
+                    },
+                    onTap: widget.onPressed,
+                    customBorder: const CircleBorder(),
+                    child: SizedBox(
+                      width: size,
+                      height: size,
+                      child: Icon(
+                        widget.icon,
+                        size: 18,
+                        color: active ? p.ink : p.ink2,
+                      ),
                     ),
                   ),
                 ),
@@ -1397,7 +1499,6 @@ class _StageArrowState extends State<_StageArrow> {
             ),
           ),
         ),
-      ),
       ),
     );
   }

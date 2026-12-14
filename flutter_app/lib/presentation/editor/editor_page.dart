@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path_util;
@@ -15,6 +16,7 @@ import '../../domain/app_update.dart';
 import '../../domain/canvas_utils.dart' show deferDisposeImage;
 import '../../domain/catalog.dart';
 import '../../domain/collage_renderer.dart';
+import '../../domain/exif_metadata.dart';
 import '../../domain/film_edge_renderer.dart';
 import '../../domain/models.dart';
 import '../../domain/poster_renderer.dart';
@@ -25,12 +27,14 @@ import 'android_gallery_picker.dart';
 import 'camera_panel.dart';
 import 'collage_sections.dart';
 import 'color_picker_dialog.dart';
+import 'custom_camera_dialog.dart';
 import 'editor_controller.dart';
 import 'export_dialog.dart';
 import 'font_picker_field.dart';
 import 'import_progress_overlay.dart';
 import 'preferences_dialog.dart';
 import 'release_notes_dialog.dart';
+import 'reorderable_field_list.dart';
 import 'watermark_sections.dart';
 
 part 'editor_shell_desktop.dart';
@@ -50,35 +54,25 @@ class EditorPage extends StatefulWidget {
 }
 
 class _EditorPageState extends State<EditorPage> {
-  late final TextEditingController _titleController;
-  late final TextEditingController _subtitleController;
   late final TextEditingController _wmCustomController;
   late final TextEditingController _collageHeaderController;
-  final FocusNode _titleFocus = FocusNode();
-  final FocusNode _subtitleFocus = FocusNode();
   final FocusNode _wmCustomFocus = FocusNode();
   final FocusNode _collageHeaderFocus = FocusNode();
   int? _mobileSheet;
   ComposeMode _lastMode = ComposeMode.camera;
   String? _fieldPath;
   bool _startupDialogOpen = false;
+  ({Object token, VoidCallback undo})? _pendingUndo;
 
   GearLabController get controller => widget.controller;
 
   bool get _textInputFocused =>
-      _titleFocus.hasFocus ||
-      _subtitleFocus.hasFocus ||
-      _wmCustomFocus.hasFocus ||
-      _collageHeaderFocus.hasFocus;
+      _wmCustomFocus.hasFocus || _collageHeaderFocus.hasFocus;
 
   @override
   void initState() {
     super.initState();
     _lastMode = controller.currentStyle.mode;
-    _titleController = TextEditingController(text: controller.currentStyle.title);
-    _subtitleController = TextEditingController(
-      text: controller.currentStyle.subtitle,
-    );
     _wmCustomController = TextEditingController(
       text: controller.currentStyle.watermark.customText,
     );
@@ -95,17 +89,34 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   @override
+  void didUpdateWidget(covariant EditorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      oldWidget.controller.eyedropperActive.removeListener(_onEyedropperChanged);
+      oldWidget.controller.pendingReleasePrompt
+          .removeListener(_onStartupPromptsChanged);
+      oldWidget.controller.availableUpdate
+          .removeListener(_onStartupPromptsChanged);
+      widget.controller.addListener(_onControllerChanged);
+      widget.controller.eyedropperActive.addListener(_onEyedropperChanged);
+      widget.controller.pendingReleasePrompt
+          .addListener(_onStartupPromptsChanged);
+      widget.controller.availableUpdate.addListener(_onStartupPromptsChanged);
+      _lastMode = widget.controller.currentStyle.mode;
+      _fieldPath = null;
+      _syncTextFields();
+    }
+  }
+
+  @override
   void dispose() {
     controller.removeListener(_onControllerChanged);
     controller.eyedropperActive.removeListener(_onEyedropperChanged);
     controller.pendingReleasePrompt.removeListener(_onStartupPromptsChanged);
     controller.availableUpdate.removeListener(_onStartupPromptsChanged);
-    _titleController.dispose();
-    _subtitleController.dispose();
     _wmCustomController.dispose();
     _collageHeaderController.dispose();
-    _titleFocus.dispose();
-    _subtitleFocus.dispose();
     _wmCustomFocus.dispose();
     _collageHeaderFocus.dispose();
     super.dispose();
@@ -115,6 +126,7 @@ class _EditorPageState extends State<EditorPage> {
     return switch (mode) {
       ComposeMode.camera => 3,
       ComposeMode.watermark => 2,
+      ComposeMode.film => 2,
       ComposeMode.collage => 2,
     };
   }
@@ -143,21 +155,43 @@ class _EditorPageState extends State<EditorPage> {
     if (!mounted || _startupDialogOpen) return;
     _startupDialogOpen = true;
     bool clickedStar = false;
+    final bool useSheet = context.useTouchSheet;
     try {
-      await showDialog<void>(
-        context: context,
-        builder: (BuildContext dialogContext) {
-          return ReleaseNotesDialog(
-            hasClickedStar: controller.hasClickedGitHubStar,
-            onDismiss: () => Navigator.of(dialogContext).pop(),
-            onStarGitHub: () {
-              clickedStar = true;
-              Navigator.of(dialogContext).pop();
-              unawaited(controller.openExternalUrl(kGitHubRepoUrl));
-            },
-          );
-        },
-      );
+      if (useSheet) {
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          backgroundColor: Colors.transparent,
+          builder: (BuildContext dialogContext) {
+            return ReleaseNotesDialog(
+              hasClickedStar: controller.hasClickedGitHubStar,
+              asBottomSheet: true,
+              onDismiss: () => Navigator.of(dialogContext).pop(),
+              onStarGitHub: () {
+                clickedStar = true;
+                Navigator.of(dialogContext).pop();
+                unawaited(controller.openExternalUrl(kGitHubRepoUrl));
+              },
+            );
+          },
+        );
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (BuildContext dialogContext) {
+            return ReleaseNotesDialog(
+              hasClickedStar: controller.hasClickedGitHubStar,
+              onDismiss: () => Navigator.of(dialogContext).pop(),
+              onStarGitHub: () {
+                clickedStar = true;
+                Navigator.of(dialogContext).pop();
+                unawaited(controller.openExternalUrl(kGitHubRepoUrl));
+              },
+            );
+          },
+        );
+      }
     } finally {
       _startupDialogOpen = false;
       controller.markReleasePromptSeen(clickedStar: clickedStar);
@@ -226,8 +260,6 @@ class _EditorPageState extends State<EditorPage> {
     final String? path = controller.selectedPhoto?.path;
     final bool selectionChanged = path != _fieldPath;
     _fieldPath = path;
-    _syncField(_titleController, _titleFocus, style.title, selectionChanged);
-    _syncField(_subtitleController, _subtitleFocus, style.subtitle, selectionChanged);
     _syncField(
       _wmCustomController,
       _wmCustomFocus,
@@ -298,29 +330,176 @@ class _EditorPageState extends State<EditorPage> {
       _announce(AppLocalizations.of(context).emptyExport);
       return;
     }
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) => ExportDialog(
-        controller: controller,
-        initialScope: scope,
-        executeInline: true,
-      ),
-    );
+    if (context.useTouchSheet) {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        isDismissible: true,
+        enableDrag: true,
+        backgroundColor: Colors.transparent,
+        builder: (BuildContext sheetContext) => ExportDialog(
+          controller: controller,
+          initialScope: scope,
+          executeInline: true,
+          asBottomSheet: true,
+        ),
+      );
+    } else {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (BuildContext dialogContext) => ExportDialog(
+          controller: controller,
+          initialScope: scope,
+          executeInline: true,
+        ),
+      );
+    }
     _onStartupPromptsChanged();
+  }
+
+  String _modeDisplayName(AppLocalizations l10n, ComposeMode mode) {
+    return switch (mode) {
+      ComposeMode.camera => l10n.modeCameraShort,
+      ComposeMode.watermark => l10n.modeWatermarkShort,
+      ComposeMode.film => l10n.modeFilmShort,
+      ComposeMode.collage => l10n.modeCollage,
+    };
+  }
+
+  Duration _undoSnackDuration(BuildContext context) {
+    final bool extended =
+        MediaQuery.accessibleNavigationOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    return Duration(milliseconds: extended ? 6000 : 5000);
+  }
+
+  void _setPendingUndo(({Object token, VoidCallback undo})? next) {
+    if (_pendingUndo == next) return;
+    if (mounted) {
+      setState(() => _pendingUndo = next);
+    } else {
+      _pendingUndo = next;
+    }
+  }
+
+  void _showUndoSnack({
+    required Object token,
+    required String message,
+    required VoidCallback onUndo,
+    VoidCallback? onClosed,
+  }) {
+    if (!mounted) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    _setPendingUndo((token: token, undo: onUndo));
+    final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> snack =
+        messenger.showSnackBar(
+          SnackBar(
+            persist: false,
+            duration: _undoSnackDuration(context),
+            dismissDirection: DismissDirection.horizontal,
+            margin: _compactSnackMargin(),
+            content: Text(
+              message,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            action: SnackBarAction(
+              label: l10n.undo,
+              onPressed: () {
+                if (_pendingUndo?.token == token) {
+                  _setPendingUndo(null);
+                }
+                onUndo();
+              },
+            ),
+          ),
+        );
+    snack.closed.then((SnackBarClosedReason _) {
+      if (_pendingUndo?.token == token) {
+        _setPendingUndo(null);
+      }
+      onClosed?.call();
+    });
+  }
+
+  bool _performUndo() {
+    if (!mounted || _isEditingText) return false;
+    final ({Object token, VoidCallback undo})? pending = _pendingUndo;
+    final bool usePending =
+        pending != null &&
+        (pending.token is RemovedPhotoEntry ||
+            controller.isTopStyleUndo(pending.token));
+    if (usePending) {
+      _setPendingUndo(null);
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      pending.undo();
+      return true;
+    }
+    if (controller.undoStyle()) {
+      _announce(AppLocalizations.of(context).undoApplied);
+      return true;
+    }
+    return false;
+  }
+
+  bool _performRedo() {
+    if (!mounted || _isEditingText) return false;
+    if (controller.redoStyle()) {
+      _announce(AppLocalizations.of(context).redoApplied);
+      return true;
+    }
+    return false;
+  }
+
+  void _invokeFocusedTextIntent(Intent intent) {
+    final BuildContext? focusContext =
+        FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return;
+    Actions.maybeInvoke(focusContext, intent);
+  }
+
+  void _toggleSyncAll() {
+    final bool next = !controller.syncAll;
+    final StyleUndoSnapshot? snapshot = controller.setSyncAll(next);
+    if (snapshot == null || !mounted) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    _showUndoSnack(
+      token: snapshot,
+      message: l10n.syncAllApplied(controller.photos.length),
+      onUndo: () => controller.restoreStyleSnapshot(snapshot),
+    );
   }
 
   Future<void> _confirmReset() async {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final ComposeMode mode = controller.currentStyle.mode;
+    final String modeName = _modeDisplayName(l10n, mode);
+    final bool affectsAll =
+        mode == ComposeMode.collage ||
+        (controller.syncAll && controller.photos.length > 1);
+    final String scopeLabel = affectsAll
+        ? l10n.resetScopeAll(controller.photos.length)
+        : l10n.resetScopeCurrent;
     final bool? yes = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => _ConfirmDialog(
-        title: l10n.resetConfirmTitle,
-        message: l10n.resetConfirmBody,
+        title: l10n.resetConfirmTitleMode(modeName),
+        message: l10n.resetConfirmBodyScoped(modeName, scopeLabel),
         confirmLabel: l10n.reset,
       ),
     );
-    if (yes == true) controller.resetStyle();
+    if (yes == true && mounted) {
+      final StyleUndoSnapshot snapshot = controller.resetStyle();
+      _showUndoSnack(
+        token: snapshot,
+        message: l10n.resetDone(modeName),
+        onUndo: () => controller.restoreStyleSnapshot(snapshot),
+      );
+    }
     _onStartupPromptsChanged();
   }
 
@@ -336,16 +515,35 @@ class _EditorPageState extends State<EditorPage> {
         destructive: true,
       ),
     );
-    if (yes == true) controller.clearPhotos();
+    if (yes == true) {
+      _setPendingUndo(null);
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      }
+      controller.clearPhotos();
+    }
     _onStartupPromptsChanged();
   }
 
   Future<void> _showPreferences() async {
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext context) =>
-          PreferencesDialog(controller: controller),
-    );
+    if (context.useTouchSheet) {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (BuildContext sheetContext) => PreferencesDialog(
+          controller: controller,
+          asBottomSheet: true,
+        ),
+      );
+    } else {
+      await showDialog<void>(
+        context: context,
+        builder: (BuildContext dialogContext) =>
+            PreferencesDialog(controller: controller),
+      );
+    }
     _onStartupPromptsChanged();
   }
 
@@ -400,29 +598,12 @@ class _EditorPageState extends State<EditorPage> {
     final RemovedPhotoEntry? entry = controller.removePhotoUndoable(index);
     if (entry == null || !mounted) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> snack =
-        messenger.showSnackBar(
-          SnackBar(
-            persist: false,
-            duration: const Duration(milliseconds: 2200),
-            dismissDirection: DismissDirection.horizontal,
-            margin: _compactSnackMargin(),
-            content: Text(
-              l10n.photoRemoved(entry.photo.name),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            action: SnackBarAction(
-              label: l10n.undo,
-              onPressed: () => controller.restoreRemovedPhoto(entry),
-            ),
-          ),
-        );
-    snack.closed.then((SnackBarClosedReason _) {
-      controller.finalizeRemovedPhoto(entry);
-    });
+    _showUndoSnack(
+      token: entry,
+      message: l10n.photoRemoved(entry.photo.name),
+      onUndo: () => controller.restoreRemovedPhoto(entry),
+      onClosed: () => controller.finalizeRemovedPhoto(entry),
+    );
   }
 
   void _removeSelected() {
@@ -444,9 +625,30 @@ class _EditorPageState extends State<EditorPage> {
 
     final LogicalKeyboardKey key = event.logicalKey;
     final HardwareKeyboard hw = HardwareKeyboard.instance;
-    final bool ctrl = hw.isControlPressed && !hw.isAltPressed && !hw.isMetaPressed;
+    final bool primaryModifier = controller.platform.isMacOS
+        ? (hw.isMetaPressed && !hw.isControlPressed && !hw.isAltPressed)
+        : (hw.isControlPressed && !hw.isMetaPressed && !hw.isAltPressed);
 
-    if (ctrl) {
+    if (primaryModifier) {
+      if (key == LogicalKeyboardKey.keyZ) {
+        if (!_isEditingText) {
+          final bool didAct = hw.isShiftPressed
+              ? _performRedo()
+              : _performUndo();
+          if (didAct) return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
+      if (key == LogicalKeyboardKey.keyY && !controller.platform.isMacOS) {
+        if (!_isEditingText && _performRedo()) {
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
+      if (key == LogicalKeyboardKey.comma && controller.platform.isMacOS) {
+        _showPreferences();
+        return KeyEventResult.handled;
+      }
       if (key == LogicalKeyboardKey.keyO) {
         _import();
         return KeyEventResult.handled;
@@ -456,7 +658,8 @@ class _EditorPageState extends State<EditorPage> {
         return KeyEventResult.handled;
       }
       if (key == LogicalKeyboardKey.keyS) {
-        controller.persistNow();
+        unawaited(controller.persistNow());
+        _announce(AppLocalizations.of(context).workspaceSaved);
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -500,7 +703,7 @@ class _EditorPageState extends State<EditorPage> {
                   0,
                   _maxMobileSheetFor(controller.currentStyle.mode),
                 ));
-    return Focus(
+    final Widget root = Focus(
       autofocus: !touch,
       onKeyEvent: _handleKeyEvent,
       child: Scaffold(
@@ -510,15 +713,13 @@ class _EditorPageState extends State<EditorPage> {
             LayoutBuilder(
               builder: (BuildContext context, BoxConstraints constraints) {
                 final double width = constraints.maxWidth;
-                final bool compact = width < GlBreakpoint.compact;
+                final bool compact =
+                    width < GlBreakpoint.compact ||
+                    constraints.maxHeight < GlBreakpoint.compactHeight;
                 final bool medium = width < GlBreakpoint.medium;
                 final Widget layoutChild = compact
                     ? _AndroidScheme2Shell(
                         controller: controller,
-                        titleController: _titleController,
-                        subtitleController: _subtitleController,
-                        titleFocus: _titleFocus,
-                        subtitleFocus: _subtitleFocus,
                         wmCustomController: _wmCustomController,
                         wmCustomFocus: _wmCustomFocus,
                         collageHeaderController: _collageHeaderController,
@@ -533,6 +734,7 @@ class _EditorPageState extends State<EditorPage> {
                             setState(() => _mobileSheet = null),
                         onImport: _import,
                         onExport: _openExport,
+                        onToggleSyncAll: _toggleSyncAll,
                         onReset: _confirmReset,
                         onClear: _confirmClear,
                         onRemovePhoto: _removePhotoWithUndo,
@@ -546,8 +748,6 @@ class _EditorPageState extends State<EditorPage> {
                               bottom: false,
                               child: _TopBar(
                                 controller: controller,
-                                onImport: _import,
-                                onExport: _openExport,
                                 onPreferences: _showPreferences,
                               ),
                             ),
@@ -557,10 +757,6 @@ class _EditorPageState extends State<EditorPage> {
                               top: false,
                               child: _DesktopLayout(
                                 controller: controller,
-                                titleController: _titleController,
-                                subtitleController: _subtitleController,
-                                titleFocus: _titleFocus,
-                                subtitleFocus: _subtitleFocus,
                                 wmCustomController: _wmCustomController,
                                 wmCustomFocus: _wmCustomFocus,
                                 collageHeaderController:
@@ -570,6 +766,7 @@ class _EditorPageState extends State<EditorPage> {
                                 windowPadding: MediaQuery.paddingOf(context),
                                 onImport: _import,
                                 onExport: _openExport,
+                                onToggleSyncAll: _toggleSyncAll,
                                 onReset: _confirmReset,
                                 onClear: _confirmClear,
                                 onRemovePhoto: _removePhotoWithUndo,
@@ -615,6 +812,217 @@ class _EditorPageState extends State<EditorPage> {
           ],
         ),
       ),
+    );
+    if (!controller.platform.isMacOS) return root;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    bool isTopRoute() => mounted && ModalRoute.of(context)?.isCurrent == true;
+    return PlatformMenuBar(
+      menus: <PlatformMenuItem>[
+        PlatformMenu(
+          label: 'GearLab',
+          menus: <PlatformMenuItem>[
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.about,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.about,
+              ),
+            PlatformMenuItemGroup(
+              members: <PlatformMenuItem>[
+                PlatformMenuItem(
+                  label: l10n.preferences,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.comma,
+                    meta: true,
+                  ),
+                  onSelected: () {
+                    if (isTopRoute()) unawaited(_showPreferences());
+                  },
+                ),
+              ],
+            ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.servicesSubmenu,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.servicesSubmenu,
+              ),
+            PlatformMenuItemGroup(
+              members: <PlatformMenuItem>[
+                if (PlatformProvidedMenuItem.hasMenu(
+                  PlatformProvidedMenuItemType.hide,
+                ))
+                  const PlatformProvidedMenuItem(
+                    type: PlatformProvidedMenuItemType.hide,
+                  ),
+                if (PlatformProvidedMenuItem.hasMenu(
+                  PlatformProvidedMenuItemType.hideOtherApplications,
+                ))
+                  const PlatformProvidedMenuItem(
+                    type: PlatformProvidedMenuItemType.hideOtherApplications,
+                  ),
+                if (PlatformProvidedMenuItem.hasMenu(
+                  PlatformProvidedMenuItemType.showAllApplications,
+                ))
+                  const PlatformProvidedMenuItem(
+                    type: PlatformProvidedMenuItemType.showAllApplications,
+                  ),
+              ],
+            ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.quit,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.quit,
+              ),
+          ],
+        ),
+        PlatformMenu(
+          label: l10n.menuFile,
+          menus: <PlatformMenuItem>[
+            PlatformMenuItem(
+              label: l10n.importPhotos,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyO,
+                meta: true,
+              ),
+              onSelected: () {
+                if (isTopRoute()) unawaited(_import());
+              },
+            ),
+            PlatformMenuItem(
+              label: l10n.exportWork,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyE,
+                meta: true,
+              ),
+              onSelected: controller.photos.isEmpty
+                  ? null
+                  : () {
+                      if (isTopRoute()) unawaited(_openExport(null));
+                    },
+            ),
+            PlatformMenuItem(
+              label: l10n.menuSaveWorkspace,
+              shortcut: const SingleActivator(
+                LogicalKeyboardKey.keyS,
+                meta: true,
+              ),
+              onSelected: () {
+                if (!isTopRoute()) return;
+                unawaited(controller.persistNow());
+                _announce(l10n.workspaceSaved);
+              },
+            ),
+          ],
+        ),
+        PlatformMenu(
+          label: l10n.menuEdit,
+          menus: <PlatformMenuItem>[
+            // Keep Cmd+Z / Cmd+X/C/V/A unbound on the menu bar so EditableText
+            // retains native text shortcuts without double-firing, while
+            // clicking Edit menu actions dispatches cleanly to the workspace
+            // or focused text field.
+            PlatformMenuItemGroup(
+              members: <PlatformMenuItem>[
+                PlatformMenuItem(
+                  label: l10n.undo,
+                  onSelected:
+                      (_isEditingText ||
+                          _pendingUndo != null ||
+                          controller.canUndoStyle)
+                      ? () {
+                          if (_isEditingText) {
+                            _invokeFocusedTextIntent(
+                              const UndoTextIntent(
+                                SelectionChangedCause.keyboard,
+                              ),
+                            );
+                          } else if (isTopRoute()) {
+                            _performUndo();
+                          }
+                        }
+                      : null,
+                ),
+                PlatformMenuItem(
+                  label: l10n.redo,
+                  onSelected: (_isEditingText || controller.canRedoStyle)
+                      ? () {
+                          if (_isEditingText) {
+                            _invokeFocusedTextIntent(
+                              const RedoTextIntent(
+                                SelectionChangedCause.keyboard,
+                              ),
+                            );
+                          } else if (isTopRoute()) {
+                            _performRedo();
+                          }
+                        }
+                      : null,
+                ),
+              ],
+            ),
+            PlatformMenuItemGroup(
+              members: <PlatformMenuItem>[
+                PlatformMenuItem(
+                  label: l10n.menuCut,
+                  onSelected: () => _invokeFocusedTextIntent(
+                    CopySelectionTextIntent.cut(SelectionChangedCause.keyboard),
+                  ),
+                ),
+                PlatformMenuItem(
+                  label: l10n.menuCopy,
+                  onSelected: () => _invokeFocusedTextIntent(
+                    CopySelectionTextIntent.copy,
+                  ),
+                ),
+                PlatformMenuItem(
+                  label: l10n.menuPaste,
+                  onSelected: () => _invokeFocusedTextIntent(
+                    const PasteTextIntent(SelectionChangedCause.keyboard),
+                  ),
+                ),
+                PlatformMenuItem(
+                  label: l10n.menuSelectAll,
+                  onSelected: () => _invokeFocusedTextIntent(
+                    const SelectAllTextIntent(SelectionChangedCause.keyboard),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        PlatformMenu(
+          label: l10n.menuWindow,
+          menus: <PlatformMenuItem>[
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.minimizeWindow,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.minimizeWindow,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.zoomWindow,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.zoomWindow,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.toggleFullScreen,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.toggleFullScreen,
+              ),
+            if (PlatformProvidedMenuItem.hasMenu(
+              PlatformProvidedMenuItemType.arrangeWindowsInFront,
+            ))
+              const PlatformProvidedMenuItem(
+                type: PlatformProvidedMenuItemType.arrangeWindowsInFront,
+              ),
+          ],
+        ),
+      ],
+      child: root,
     );
   }
 }

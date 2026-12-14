@@ -6,9 +6,9 @@ import 'dart:ui' show Color, Offset, Rect;
 
 import 'exif_metadata.dart';
 
-enum ComposeMode { camera, watermark, collage }
+enum ComposeMode { camera, watermark, film, collage }
 
-enum CameraCategory { digital, film }
+enum CameraCategory { digital, film, drone, custom }
 
 enum ScreenFitMode { fill, fit }
 
@@ -16,17 +16,49 @@ enum ExportFormat { jpg }
 
 enum ExportScope { current, all }
 
-enum CameraFinish { black, silver, green, white, orange }
+enum CameraFinish { black, silver, green, white, orange, red }
 
 enum CameraBgStyle { solid, blur, image }
 
-enum LandscapePosterLayout { stackBalanced, stackCompact, stackSquare, stackPortrait45 }
+enum LandscapePosterLayout {
+  stackBalanced,
+  stackCompact,
+  stackSquare,
+  stackPortrait45,
+}
 
-enum PortraitPosterLayout { sideBalanced, sideCompact, sideSquare, sideWide169 }
+enum PortraitPosterLayout {
+  sideBalanced,
+  sideCompact,
+  sideSquare,
+  sideWide169,
+}
 
 enum PortraitSplitOrder { photoLeft, cameraLeft }
 
 enum PortraitCameraOrientation { cw90, ccw90, horizontal }
+
+enum SoloCameraAspect { r1x1, r3x4, r4x5, r4x3, r16x9 }
+
+extension SoloCameraAspectInfo on SoloCameraAspect {
+  double get ratio => switch (this) {
+    SoloCameraAspect.r1x1 => 1.0,
+    SoloCameraAspect.r3x4 => 3.0 / 4.0,
+    SoloCameraAspect.r4x5 => 4.0 / 5.0,
+    SoloCameraAspect.r4x3 => 4.0 / 3.0,
+    SoloCameraAspect.r16x9 => 16.0 / 9.0,
+  };
+
+  String get label => switch (this) {
+    SoloCameraAspect.r1x1 => '1:1',
+    SoloCameraAspect.r3x4 => '3:4',
+    SoloCameraAspect.r4x5 => '4:5',
+    SoloCameraAspect.r4x3 => '4:3',
+    SoloCameraAspect.r16x9 => '16:9',
+  };
+}
+
+enum CameraTextField { title, params, lens, date, location }
 
 enum CollageTemplate {
   grid9,
@@ -90,7 +122,7 @@ enum CollageAspect { auto, r3x4, r4x5, r1x1, r9x16, r16x9 }
 
 enum WatermarkBgStyle { blur, solid }
 
-enum WatermarkLayout { centered, splitBar, film }
+enum WatermarkLayout { centered, splitBar }
 
 enum FilmStockId {
   // Slide / Reversal (正片)
@@ -338,6 +370,7 @@ class CameraTemplate {
     required this.displayName,
     required this.aspect,
     required this.screen,
+    this.customFilePath,
     this.screenInset = 0.06,
     this.finish,
     this.category = CameraCategory.digital,
@@ -345,6 +378,10 @@ class CameraTemplate {
 
   final String id;
   final String asset;
+
+  /// Absolute managed file path for user-imported custom templates; null for
+  /// built-in bundled assets.
+  final String? customFilePath;
   final String brand;
   final String model;
   final String displayName;
@@ -361,12 +398,60 @@ class CameraTemplate {
   /// (e.g. black vs silver α7C II / S9).
   final CameraFinish? finish;
 
-  /// Digital back-view camera (photo rendered inside LCD) vs front-view film
-  /// camera (no screen cutout, pure camera body paired with the photo).
+  /// Category governing picker filtering and screen-composite behavior.
   final CameraCategory category;
 
   bool get isFilm => category == CameraCategory.film;
-  bool get hasScreen => !isFilm && !screen.isEmpty;
+  bool get isDrone => category == CameraCategory.drone;
+  bool get isCustom => category == CameraCategory.custom;
+
+  /// Tall upright bodies (such as gimbal cameras like DJI Osmo Pocket) keep
+  /// vertical orientation in side-by-side and solo layouts instead of rotating.
+  bool get isTallBody => aspect < 0.85;
+
+  bool get hasScreen => !isFilm && !isDrone && !screen.isEmpty;
+}
+
+/// Persisted metadata for a user-uploaded custom camera template stored under
+/// `appData/custom_cameras/`.
+class CustomCameraTemplate {
+  const CustomCameraTemplate({
+    required this.id,
+    required this.brand,
+    required this.model,
+    required this.filePath,
+    required this.aspect,
+    this.screen = Rect.zero,
+  });
+
+  final String id;
+  final String brand;
+  final String model;
+  final String filePath;
+  final double aspect;
+  final Rect screen;
+
+  bool get hasScreen => !screen.isEmpty;
+
+  CameraTemplate toCameraTemplate() {
+    final String cleanBrand = brand.trim();
+    final String cleanModel = model.trim();
+    final String display = cleanBrand.isEmpty
+        ? cleanModel
+        : '$cleanBrand $cleanModel';
+    return CameraTemplate(
+      id: id,
+      asset: '',
+      customFilePath: filePath,
+      brand: cleanBrand.isEmpty ? 'CUSTOM' : cleanBrand.toUpperCase(),
+      model: cleanModel,
+      displayName: display,
+      aspect: aspect.isFinite && aspect > 0.05 ? aspect : 1.5,
+      screen: screen,
+      screenInset: 0,
+      category: CameraCategory.custom,
+    );
+  }
 }
 
 class WatermarkSettings {
@@ -600,14 +685,43 @@ class StyleSettings {
   static const double kMinSubtitleScale = 0.60;
   static const double kMaxSubtitleScale = 1.80;
 
+  static const List<CameraTextField> defaultCameraFieldOrder =
+      <CameraTextField>[
+        CameraTextField.title,
+        CameraTextField.params,
+        CameraTextField.lens,
+        CameraTextField.date,
+        CameraTextField.location,
+      ];
+
+  static List<CameraTextField> _normalizeCameraFieldOrder(
+    List<CameraTextField>? raw,
+  ) {
+    final List<CameraTextField> result = <CameraTextField>[];
+    if (raw != null) {
+      for (final CameraTextField f in raw) {
+        if (!result.contains(f)) result.add(f);
+      }
+    }
+    for (final CameraTextField f in defaultCameraFieldOrder) {
+      if (!result.contains(f)) result.add(f);
+    }
+    return result;
+  }
+
   StyleSettings({
     this.mode = ComposeMode.camera,
     this.cameraId = 'ricoh-gr4',
     this.cameraScale = 0.50,
     this.showTitle = true,
     this.showSubtitle = true,
+    this.showCameraLens = false,
+    this.showCameraDate = false,
+    this.showCameraLocation = false,
     this.title = '',
     this.subtitle = '',
+    this.cameraLocation = '',
+    List<CameraTextField>? cameraFieldOrder,
     this.titleScale = 1.0,
     this.subtitleScale = 1.0,
     this.screenFit = ScreenFitMode.fill,
@@ -620,11 +734,17 @@ class StyleSettings {
     this.portraitLayout = PortraitPosterLayout.sideBalanced,
     this.portraitOrder = PortraitSplitOrder.photoLeft,
     this.portraitCameraOrientation = PortraitCameraOrientation.cw90,
+    this.cameraOnly = false,
+    this.soloCameraAspect = SoloCameraAspect.r3x4,
+    this.soloCameraOrientation = PortraitCameraOrientation.horizontal,
     this.cameraFont = WatermarkFont.system,
     this.cameraCustomFontFamily = '',
+    this.cameraBold = true,
+    this.cameraItalic = false,
     WatermarkSettings? watermark,
     CollageSettings? collage,
-  }) : watermark = watermark ?? WatermarkSettings(),
+  }) : cameraFieldOrder = _normalizeCameraFieldOrder(cameraFieldOrder),
+       watermark = watermark ?? WatermarkSettings(),
        collage = collage ?? CollageSettings();
 
   ComposeMode mode;
@@ -632,8 +752,13 @@ class StyleSettings {
   double cameraScale;
   bool showTitle;
   bool showSubtitle;
+  bool showCameraLens;
+  bool showCameraDate;
+  bool showCameraLocation;
   String title;
   String subtitle;
+  String cameraLocation;
+  List<CameraTextField> cameraFieldOrder;
   double titleScale;
   double subtitleScale;
   ScreenFitMode screenFit;
@@ -646,8 +771,13 @@ class StyleSettings {
   PortraitPosterLayout portraitLayout;
   PortraitSplitOrder portraitOrder;
   PortraitCameraOrientation portraitCameraOrientation;
+  bool cameraOnly;
+  SoloCameraAspect soloCameraAspect;
+  PortraitCameraOrientation soloCameraOrientation;
   WatermarkFont cameraFont;
   String cameraCustomFontFamily;
+  bool cameraBold;
+  bool cameraItalic;
   WatermarkSettings watermark;
   CollageSettings collage;
 
@@ -659,8 +789,13 @@ class StyleSettings {
     cameraScale = other.cameraScale;
     showTitle = other.showTitle;
     showSubtitle = other.showSubtitle;
+    showCameraLens = other.showCameraLens;
+    showCameraDate = other.showCameraDate;
+    showCameraLocation = other.showCameraLocation;
     title = other.title;
     subtitle = other.subtitle;
+    cameraLocation = other.cameraLocation;
+    cameraFieldOrder = _normalizeCameraFieldOrder(other.cameraFieldOrder);
     titleScale = other.titleScale;
     subtitleScale = other.subtitleScale;
     screenFit = other.screenFit;
@@ -673,8 +808,13 @@ class StyleSettings {
     portraitLayout = other.portraitLayout;
     portraitOrder = other.portraitOrder;
     portraitCameraOrientation = other.portraitCameraOrientation;
+    cameraOnly = other.cameraOnly;
+    soloCameraAspect = other.soloCameraAspect;
+    soloCameraOrientation = other.soloCameraOrientation;
     cameraFont = other.cameraFont;
     cameraCustomFontFamily = other.cameraCustomFontFamily;
+    cameraBold = other.cameraBold;
+    cameraItalic = other.cameraItalic;
     watermark.copyFrom(other.watermark);
     collage.copyFrom(other.collage);
   }
@@ -692,9 +832,46 @@ class StyleSettings {
         : 0.70;
     if (title.length > 80) title = title.substring(0, 80);
     if (subtitle.length > 120) subtitle = subtitle.substring(0, 120);
+    if (cameraLocation.length > 80) {
+      cameraLocation = cameraLocation.substring(0, 80);
+    }
+    cameraFieldOrder = _normalizeCameraFieldOrder(cameraFieldOrder);
     watermark.clamp();
     collage.clamp();
   }
+
+  bool isCameraFieldEnabled(CameraTextField field) => switch (field) {
+    CameraTextField.title => showTitle,
+    CameraTextField.params => showSubtitle,
+    CameraTextField.lens => showCameraLens,
+    CameraTextField.date => showCameraDate,
+    CameraTextField.location => showCameraLocation,
+  };
+
+  void setCameraFieldEnabled(CameraTextField field, bool enabled) {
+    switch (field) {
+      case CameraTextField.title:
+        showTitle = enabled;
+      case CameraTextField.params:
+        showSubtitle = enabled;
+      case CameraTextField.lens:
+        showCameraLens = enabled;
+      case CameraTextField.date:
+        showCameraDate = enabled;
+      case CameraTextField.location:
+        showCameraLocation = enabled;
+    }
+  }
+
+  bool get hasAnyCameraTextEnabled =>
+      showTitle ||
+      showSubtitle ||
+      showCameraLens ||
+      showCameraDate ||
+      showCameraLocation;
+
+  bool get hasAnyCameraMetadataEnabled =>
+      showSubtitle || showCameraLens || showCameraDate || showCameraLocation;
 
   String resolvedTitle(CameraTemplate template) {
     final String value = title.trim();
@@ -708,6 +885,32 @@ class StyleSettings {
     if (exif.hasCustomParams) return exif.customParams!.trim();
     return exif.formatExposureSummary(use35mmFocal: watermark.use35mmFocal);
   }
+
+  String resolvedCameraLens(PhotoExif? exif) {
+    if (exif == null) return '';
+    if (exif.hasCustomLens) return exif.customLens!.trim();
+    return exif.lensModel.trim();
+  }
+
+  String resolvedCameraDate(PhotoExif? exif) {
+    if (exif == null) return '';
+    if (exif.hasCustomDate) return exif.customDate!.trim();
+    return exif.formattedDate;
+  }
+
+  String resolvedCameraLocation() => cameraLocation.trim();
+
+  String resolvedCameraFieldValue(
+    CameraTextField field, {
+    required CameraTemplate template,
+    PhotoExif? exif,
+  }) => switch (field) {
+    CameraTextField.title => resolvedTitle(template),
+    CameraTextField.params => resolvedSubtitle(exif),
+    CameraTextField.lens => resolvedCameraLens(exif),
+    CameraTextField.date => resolvedCameraDate(exif),
+    CameraTextField.location => resolvedCameraLocation(),
+  };
 }
 
 /// Extracted Motion Photo (Live Photo) sidecar video metadata attached to a [PhotoItem].

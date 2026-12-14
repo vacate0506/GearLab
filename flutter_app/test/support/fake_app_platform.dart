@@ -10,6 +10,7 @@ class FakeAppPlatform extends AppPlatform {
   FakeAppPlatform({
     this.isAndroid = false,
     this.isWindows = true,
+    this.isMacOS = false,
     this.usesGallery = false,
     this.supportShare = false,
     this.supportsDrop = false,
@@ -19,11 +20,47 @@ class FakeAppPlatform extends AppPlatform {
     this.exportDirectory = '/tmp/gearlab-test/exports',
   });
 
+  factory FakeAppPlatform.windows({
+    String dataDirectory = '/tmp/gearlab-test',
+    String exportDirectory = '/tmp/gearlab-test/exports',
+  }) {
+    return FakeAppPlatform(
+      isAndroid: false,
+      isWindows: true,
+      usesGallery: false,
+      supportsOpenFolder: true,
+      supportsDrop: true,
+      dataDirectory: dataDirectory,
+      exportDirectory: exportDirectory,
+    );
+  }
+
+  factory FakeAppPlatform.android({
+    String dataDirectory = '/tmp/gearlab-test',
+    String exportDirectory = '/tmp/gearlab-test/exports',
+    bool supportShare = true,
+    bool supportsMotionPhoto = false,
+    bool inAppGalleryEnabled = false,
+  }) {
+    return FakeAppPlatform(
+      isAndroid: true,
+      isWindows: false,
+      usesGallery: true,
+      supportShare: supportShare,
+      supportsMotionPhoto: supportsMotionPhoto,
+      dataDirectory: dataDirectory,
+      exportDirectory: exportDirectory,
+    )..inAppGalleryEnabled = inAppGalleryEnabled;
+  }
+
   @override
   final bool isAndroid;
 
   @override
   final bool isWindows;
+
+  @override
+  final bool isMacOS;
 
   @override
   final bool usesGallery;
@@ -42,15 +79,13 @@ class FakeAppPlatform extends AppPlatform {
   final String dataDirectory;
   final String exportDirectory;
 
-  final List<int> gallerySaves = <int>[];
-  final List<List<String>> sharedFiles = <List<String>>[];
   final List<String> openedFolders = <String>[];
   final List<String> openedUrls = <String>[];
-  final List<bool> windowAppearance = <bool>[];
 
   /// Value returned by [pickExportFolder]; set to simulate a picked folder.
   String? pickExportFolderResult;
   String? pickFontPathResult;
+  List<String> pickImagePathsResult = const <String>[];
   String? lastPickInitialDirectory;
   String? lastPickDialogTitle;
   bool openFolderResult = true;
@@ -69,7 +104,7 @@ class FakeAppPlatform extends AppPlatform {
 
   @override
   Future<List<String>> pickImagePaths({String? dialogTitle}) async =>
-      const <String>[];
+      pickImagePathsResult;
 
   @override
   Future<String?> pickFontPath({String? dialogTitle}) async =>
@@ -89,19 +124,14 @@ class FakeAppPlatform extends AppPlatform {
   Future<void> listenForDrops(ValueChanged<List<String>> onPaths) async {}
 
   @override
-  Future<int> saveToGallery(String path) async {
-    gallerySaves.add(1);
-    return 1;
-  }
+  Future<int> saveToGallery(String path) async => 1;
 
   @override
   Future<void> shareFiles(
     List<String> paths, {
     required String subject,
     required String text,
-  }) async {
-    sharedFiles.add(paths);
-  }
+  }) async {}
 
   @override
   Future<bool> openFolder(String path) async {
@@ -116,9 +146,7 @@ class FakeAppPlatform extends AppPlatform {
   }
 
   @override
-  Future<void> applyWindowAppearance({required bool dark}) async {
-    windowAppearance.add(dark);
-  }
+  Future<void> applyWindowAppearance({required bool dark}) async {}
 
   @override
   Future<void> applySystemBars({
@@ -200,7 +228,6 @@ class FakeAppPlatform extends AppPlatform {
     String album = 'GearLab',
   }) async {
     motionGallerySaves.add(displayName);
-    gallerySaves.add(1);
     return true;
   }
 
@@ -275,8 +302,6 @@ class FakeAppPlatform extends AppPlatform {
   @override
   Future<List<GalleryAlbum>> listGalleryAlbums() async => galleryAlbums;
 
-  Map<String, Uint8List> galleryPreviews = const <String, Uint8List>{};
-
   @override
   Future<List<GalleryAsset>> listGalleryAssets({
     String? bucketId,
@@ -304,17 +329,14 @@ class FakeAppPlatform extends AppPlatform {
     int size = 256,
   }) async => galleryThumbnails[assetId];
 
-  Map<String, String> galleryMotionVideos = const <String, String>{};
-
   @override
   Future<Uint8List?> loadGalleryPreview(
     String assetId, {
     int maxEdge = 2048,
-  }) async => galleryPreviews[assetId] ?? galleryThumbnails[assetId];
+  }) async => galleryThumbnails[assetId];
 
   @override
-  Future<String?> extractGalleryMotionVideo(String assetId) async =>
-      galleryMotionVideos[assetId];
+  Future<String?> extractGalleryMotionVideo(String assetId) async => null;
 
   int cancelGalleryMaterializeCalls = 0;
   Future<List<String>> Function(List<GalleryAsset> assets)?

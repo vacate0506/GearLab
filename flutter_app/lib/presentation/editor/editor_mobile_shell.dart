@@ -6,13 +6,9 @@ part of 'editor_page.dart';
 
 enum _AndroidMenuAction { preferences, toggleSync, reset }
 
-class _AndroidScheme2Shell extends StatelessWidget {
+class _AndroidScheme2Shell extends StatefulWidget {
   const _AndroidScheme2Shell({
     required this.controller,
-    required this.titleController,
-    required this.subtitleController,
-    required this.titleFocus,
-    required this.subtitleFocus,
     required this.wmCustomController,
     required this.wmCustomFocus,
     required this.collageHeaderController,
@@ -22,6 +18,7 @@ class _AndroidScheme2Shell extends StatelessWidget {
     required this.onCollapseSheet,
     required this.onImport,
     required this.onExport,
+    required this.onToggleSyncAll,
     required this.onReset,
     required this.onClear,
     required this.onRemovePhoto,
@@ -29,10 +26,6 @@ class _AndroidScheme2Shell extends StatelessWidget {
   });
 
   final GearLabController controller;
-  final TextEditingController titleController;
-  final TextEditingController subtitleController;
-  final FocusNode titleFocus;
-  final FocusNode subtitleFocus;
   final TextEditingController wmCustomController;
   final FocusNode wmCustomFocus;
   final TextEditingController collageHeaderController;
@@ -42,18 +35,44 @@ class _AndroidScheme2Shell extends StatelessWidget {
   final VoidCallback onCollapseSheet;
   final VoidCallback onImport;
   final ValueChanged<ExportScope?> onExport;
+  final VoidCallback onToggleSyncAll;
   final VoidCallback onReset;
   final VoidCallback onClear;
   final ValueChanged<int> onRemovePhoto;
   final VoidCallback onPreferences;
 
   @override
+  State<_AndroidScheme2Shell> createState() => _AndroidScheme2ShellState();
+}
+
+class _AndroidScheme2ShellState extends State<_AndroidScheme2Shell> {
+  bool _sheetExpanded = false;
+
+  @override
+  void didUpdateWidget(covariant _AndroidScheme2Shell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activeSheet == null && _sheetExpanded) {
+      _sheetExpanded = false;
+    }
+  }
+
+  void _handleSheetDrag(bool expand) {
+    if (expand) {
+      if (!_sheetExpanded) setState(() => _sheetExpanded = true);
+    } else if (_sheetExpanded) {
+      setState(() => _sheetExpanded = false);
+    } else {
+      widget.onCollapseSheet();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final bool multiCollagePhotoSheet =
-        activeSheet != null &&
-        activeSheet! < 0 &&
-        controller.currentStyle.mode == ComposeMode.collage &&
-        !controller.currentStyle.collage.template.isSlice;
+        widget.activeSheet != null &&
+        widget.activeSheet! < 0 &&
+        widget.controller.currentStyle.mode == ComposeMode.collage &&
+        !widget.controller.currentStyle.collage.template.isSlice;
     final EdgeInsets padding = MediaQuery.paddingOf(context);
     final bool keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return LayoutBuilder(
@@ -61,63 +80,83 @@ class _AndroidScheme2Shell extends StatelessWidget {
         final double availH = constraints.maxHeight;
         final bool showDock = !keyboardVisible;
         final double chromeReserve =
-            padding.top + 60.0 + (showDock ? padding.bottom + 64.0 : 0.0);
+            padding.top +
+            60.0 +
+            (showDock ? padding.bottom + GlSize.dockHeight + 2.0 : 0.0);
         final double bodyBudget = math.max(0.0, availH - chromeReserve);
-        // Keep enough stage preview when tall, but yield gracefully to the
-        // sheet when the soft keyboard or landscape viewport shrinks height.
+        // Keep a generous photo preview when tall, while yielding cleanly when
+        // the soft keyboard or landscape viewport compresses vertical space.
         const double kMinSheetHeight = 128.0;
         final double minStage = keyboardVisible
             ? math.min(48.0, bodyBudget * 0.16)
-            : math.min(120.0, bodyBudget * 0.34);
+            : math.min(148.0, bodyBudget * 0.36);
         final double maxSheet = math.max(0.0, bodyBudget - minStage);
         final bool hideStageForSheet =
-            activeSheet != null &&
-            (keyboardVisible ? maxSheet < kMinSheetHeight : (maxSheet < kMinSheetHeight && bodyBudget >= kMinSheetHeight));
+            widget.activeSheet != null &&
+            (keyboardVisible
+                ? maxSheet < kMinSheetHeight
+                : (maxSheet < kMinSheetHeight &&
+                      bodyBudget >= kMinSheetHeight));
         final double effectiveBudget = hideStageForSheet
             ? bodyBudget
             : maxSheet;
-        final double preferredSheet = multiCollagePhotoSheet
-            ? (availH * 0.44).clamp(296.0, 388.0)
-            : (availH * 0.48).clamp(220.0, 440.0);
+        final double preferredSheet = _sheetExpanded
+            ? (availH * 0.60).clamp(280.0, 520.0)
+            : (multiCollagePhotoSheet
+                  ? (availH * 0.42).clamp(288.0, 376.0)
+                  : (availH * 0.44).clamp(220.0, 396.0));
         final bool keepSheetOpen =
-            activeSheet != null &&
+            widget.activeSheet != null &&
             (keyboardVisible || effectiveBudget >= 96.0);
         final double sheetHeight = keepSheetOpen
             ? math.min(preferredSheet, effectiveBudget)
             : 0.0;
         final Widget? sheetWidget = keepSheetOpen
             ? _AndroidBottomSheet(
-                controller: controller,
-                sheetIndex: activeSheet!,
-                titleController: titleController,
-                subtitleController: subtitleController,
-                titleFocus: titleFocus,
-                subtitleFocus: subtitleFocus,
-                wmCustomController: wmCustomController,
-                wmCustomFocus: wmCustomFocus,
-                collageHeaderController: collageHeaderController,
-                collageHeaderFocus: collageHeaderFocus,
-                onImport: onImport,
-                onClear: onClear,
-                onRemovePhoto: onRemovePhoto,
-                onReset: onReset,
-                onCollapse: onCollapseSheet,
+                controller: widget.controller,
+                sheetIndex: widget.activeSheet!,
+                expanded: _sheetExpanded,
+                wmCustomController: widget.wmCustomController,
+                wmCustomFocus: widget.wmCustomFocus,
+                collageHeaderController: widget.collageHeaderController,
+                collageHeaderFocus: widget.collageHeaderFocus,
+                onImport: widget.onImport,
+                onClear: widget.onClear,
+                onRemovePhoto: widget.onRemovePhoto,
+                onToggleSyncAll: widget.onToggleSyncAll,
+                onReset: widget.onReset,
+                onExpandToggle: () => _handleSheetDrag(!_sheetExpanded),
+                onDragUp: () => _handleSheetDrag(true),
+                onDragDown: () => _handleSheetDrag(false),
+                onCollapse: () {
+                  if (_sheetExpanded) setState(() => _sheetExpanded = false);
+                  widget.onCollapseSheet();
+                },
               )
             : null;
         return Column(
           children: <Widget>[
             _AndroidTopBar(
-              controller: controller,
-              onExport: onExport,
-              onReset: onReset,
-              onPreferences: onPreferences,
+              controller: widget.controller,
+              onExport: widget.onExport,
+              onToggleSyncAll: widget.onToggleSyncAll,
+              onReset: widget.onReset,
+              onPreferences: widget.onPreferences,
             ),
             if (!hideStageForSheet)
               Expanded(
                 child: _StagePane(
-                  controller: controller,
-                  onImport: onImport,
+                  controller: widget.controller,
+                  onImport: widget.onImport,
                   minimalChrome: true,
+                  onBackdropTap: keepSheetOpen
+                      ? () {
+                          if (_sheetExpanded) {
+                            setState(() => _sheetExpanded = false);
+                          }
+                          widget.onCollapseSheet();
+                        }
+                      : null,
                 ),
               ),
             if (sheetWidget != null)
@@ -126,9 +165,9 @@ class _AndroidScheme2Shell extends StatelessWidget {
                   : SizedBox(height: sheetHeight, child: sheetWidget),
             if (showDock)
               _AndroidDock(
-                controller: controller,
-                activeSheet: activeSheet,
-                onTapItem: onToggleSheet,
+                controller: widget.controller,
+                activeSheet: widget.activeSheet,
+                onTapItem: widget.onToggleSheet,
               ),
           ],
         );
@@ -141,12 +180,14 @@ class _AndroidTopBar extends StatelessWidget {
   const _AndroidTopBar({
     required this.controller,
     required this.onExport,
+    required this.onToggleSyncAll,
     required this.onReset,
     required this.onPreferences,
   });
 
   final GearLabController controller;
   final ValueChanged<ExportScope?> onExport;
+  final VoidCallback onToggleSyncAll;
   final VoidCallback onReset;
   final VoidCallback onPreferences;
 
@@ -157,106 +198,120 @@ class _AndroidTopBar extends StatelessWidget {
     final bool canExport = controller.photos.isNotEmpty;
     final EdgeInsets safe = MediaQuery.paddingOf(context);
     final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final String exportLabel = _exportActionLabel(controller, l10n);
+    final String exportLabel =
+        controller.currentStyle.mode == ComposeMode.collage
+        ? _exportActionLabel(controller, l10n)
+        : l10n.exportShort;
+    final String exportTooltip = _exportActionLabel(controller, l10n);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double availWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
         final bool iconOnlyExport =
+            availWidth < GlBreakpoint.mobileExportIconOnly ||
             (textScale > 1.25 && availWidth < GlBreakpoint.contactGrid4) ||
             (textScale > 1.15 &&
                 availWidth < GlBreakpoint.mobileExportCompact &&
-                exportLabel.length > 8);
+                exportLabel.length > 6);
         return Container(
-      padding: EdgeInsets.fromLTRB(
-        GlSpace.md + safe.left,
-        safe.top + 6,
-        GlSpace.md + safe.right,
-        6,
-      ),
-      decoration: BoxDecoration(
-        color: p.surface,
-        border: Border(bottom: BorderSide(color: p.line)),
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: _ModeSwitcher(controller: controller, compact: true),
+          padding: EdgeInsets.fromLTRB(
+            GlSpace.md + safe.left,
+            safe.top + GlSpace.xs,
+            GlSpace.md + safe.right,
+            GlSpace.xs,
           ),
-          const SizedBox(width: GlSpace.sm),
-          Material(
-            color: p.raised,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(GlRadius.sm),
-              side: BorderSide(color: p.line),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: PopupMenuButton<_AndroidMenuAction>(
-              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-              padding: EdgeInsets.zero,
-              onSelected: (_AndroidMenuAction action) {
-                switch (action) {
-                  case _AndroidMenuAction.preferences:
-                    onPreferences();
-                  case _AndroidMenuAction.toggleSync:
-                    controller.setSyncAll(!controller.syncAll);
-                  case _AndroidMenuAction.reset:
-                    onReset();
-                }
-              },
-              itemBuilder: (BuildContext context) =>
-                  <PopupMenuEntry<_AndroidMenuAction>>[
-                    CheckedPopupMenuItem<_AndroidMenuAction>(
-                      value: _AndroidMenuAction.toggleSync,
-                      checked: controller.syncAll,
-                      child: Text(l10n.syncAll),
-                    ),
-                    PopupMenuItem<_AndroidMenuAction>(
-                      value: _AndroidMenuAction.reset,
-                      child: Text(l10n.reset),
-                    ),
-                    const PopupMenuDivider(),
-                    PopupMenuItem<_AndroidMenuAction>(
-                      value: _AndroidMenuAction.preferences,
-                      child: Text(l10n.preferences),
-                    ),
-                  ],
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Icon(Icons.more_vert, size: 20, color: p.ink2),
-                ),
+          decoration: BoxDecoration(
+            color: p.surface,
+            border: Border(bottom: BorderSide(color: p.line)),
+          ),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: _ModeSwitcher(controller: controller, compact: true),
               ),
-            ),
-          ),
-          const SizedBox(width: GlSpace.sm),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Tooltip(
-              message: exportLabel,
-              child: FilledButton(
-                onPressed: canExport ? () => onExport(null) : null,
-                style: FilledButton.styleFrom(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: iconOnlyExport ? 12 : GlSpace.md,
+              const SizedBox(width: GlSpace.xs),
+              Material(
+                type: MaterialType.transparency,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(GlRadius.md),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: PopupMenuButton<_AndroidMenuAction>(
+                  tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+                  padding: EdgeInsets.zero,
+                  onSelected: (_AndroidMenuAction action) {
+                    switch (action) {
+                      case _AndroidMenuAction.preferences:
+                        onPreferences();
+                      case _AndroidMenuAction.toggleSync:
+                        onToggleSyncAll();
+                      case _AndroidMenuAction.reset:
+                        onReset();
+                    }
+                  },
+                  itemBuilder: (BuildContext context) =>
+                      <PopupMenuEntry<_AndroidMenuAction>>[
+                        if (controller.currentStyle.mode != ComposeMode.collage)
+                          CheckedPopupMenuItem<_AndroidMenuAction>(
+                            value: _AndroidMenuAction.toggleSync,
+                            checked: controller.syncAll,
+                            child: Text(l10n.syncAll),
+                          ),
+                        PopupMenuItem<_AndroidMenuAction>(
+                          value: _AndroidMenuAction.reset,
+                          child: Text(l10n.reset),
+                        ),
+                        const PopupMenuDivider(),
+                        PopupMenuItem<_AndroidMenuAction>(
+                          value: _AndroidMenuAction.preferences,
+                          child: Text(l10n.preferences),
+                        ),
+                      ],
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Icon(Icons.more_vert, size: 20, color: p.ink2),
+                    ),
                   ),
-                  minimumSize: const Size(48, 48),
                 ),
-                child: iconOnlyExport
-                    ? Icon(_exportActionIcon(controller), size: 20)
-                    : Text(
-                        exportLabel,
-                        style: GlType.button,
-                      ),
               ),
-            ),
+              const SizedBox(width: GlSpace.xs),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Tooltip(
+                  message: exportTooltip,
+                  child: FilledButton(
+                    onPressed: canExport ? () => onExport(null) : null,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GlSpace.md,
+                      ),
+                      minimumSize: const Size(48, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(GlRadius.md),
+                      ),
+                    ),
+                    child: iconOnlyExport
+                        ? Icon(_exportActionIcon(controller), size: 20)
+                        : (exportLabel.length <= 6
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(_exportActionIcon(controller), size: 16),
+                                    const SizedBox(width: GlSpace.xs),
+                                    Text(exportLabel, style: GlType.button),
+                                  ],
+                                )
+                              : Text(exportLabel, style: GlType.button)),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
       },
     );
   }
@@ -266,10 +321,7 @@ class _AndroidBottomSheet extends StatelessWidget {
   const _AndroidBottomSheet({
     required this.controller,
     required this.sheetIndex,
-    required this.titleController,
-    required this.subtitleController,
-    required this.titleFocus,
-    required this.subtitleFocus,
+    required this.expanded,
     required this.wmCustomController,
     required this.wmCustomFocus,
     required this.collageHeaderController,
@@ -277,16 +329,17 @@ class _AndroidBottomSheet extends StatelessWidget {
     required this.onImport,
     required this.onClear,
     required this.onRemovePhoto,
+    required this.onToggleSyncAll,
     required this.onReset,
+    required this.onExpandToggle,
+    required this.onDragUp,
+    required this.onDragDown,
     required this.onCollapse,
   });
 
   final GearLabController controller;
   final int sheetIndex;
-  final TextEditingController titleController;
-  final TextEditingController subtitleController;
-  final FocusNode titleFocus;
-  final FocusNode subtitleFocus;
+  final bool expanded;
   final TextEditingController wmCustomController;
   final FocusNode wmCustomFocus;
   final TextEditingController collageHeaderController;
@@ -294,7 +347,11 @@ class _AndroidBottomSheet extends StatelessWidget {
   final VoidCallback onImport;
   final VoidCallback onClear;
   final ValueChanged<int> onRemovePhoto;
+  final VoidCallback onToggleSyncAll;
   final VoidCallback onReset;
+  final VoidCallback onExpandToggle;
+  final VoidCallback onDragUp;
+  final VoidCallback onDragDown;
   final VoidCallback onCollapse;
 
   String _sheetTitle(AppLocalizations l10n, ComposeMode mode) {
@@ -309,17 +366,16 @@ class _AndroidBottomSheet extends StatelessWidget {
           _ => l10n.sectionScreen,
         };
       case ComposeMode.watermark:
-        if (controller.currentStyle.watermark.layout == WatermarkLayout.film) {
-          return switch (sheetIndex) {
-            0 => l10n.filmSectionEdge,
-            1 => l10n.filmSectionDateBack,
-            _ => l10n.filmSectionCraft,
-          };
-        }
         return switch (sheetIndex) {
           0 => l10n.watermarkSectionText,
           1 => l10n.watermarkSectionBackdrop,
           _ => l10n.watermarkSectionFrame,
+        };
+      case ComposeMode.film:
+        return switch (sheetIndex) {
+          0 => l10n.filmSectionEdge,
+          1 => l10n.filmSectionDateBack,
+          _ => l10n.filmSectionCraft,
         };
       case ComposeMode.collage:
         return switch (sheetIndex) {
@@ -344,9 +400,9 @@ class _AndroidBottomSheet extends StatelessWidget {
       color: p.surface,
       shape: RoundedRectangleBorder(
         borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(GlRadius.lg),
+          top: Radius.circular(GlRadius.xl),
         ),
-        side: BorderSide(color: p.lineStrong),
+        side: BorderSide(color: p.line),
       ),
       elevation: 8,
       shadowColor: p.shadow,
@@ -356,30 +412,76 @@ class _AndroidBottomSheet extends StatelessWidget {
         child: isMultiCollagePhotoSheet
           ? _AndroidCollageContactSheet(
               controller: controller,
+              expanded: expanded,
               onImport: onImport,
               onClear: onClear,
               onRemovePhoto: onRemovePhoto,
+              onExpandToggle: onExpandToggle,
+              onDragUp: onDragUp,
+              onDragDown: onDragDown,
               onCollapse: onCollapse,
             )
           : Column(
               children: <Widget>[
                 _SheetHeaderChrome(
+                  expanded: expanded,
                   onCollapse: onCollapse,
-                  leading: Text(
-                    _sheetTitle(l10n, mode),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GlType.section.copyWith(color: p.ink),
-                  ),
+                  onDragUp: onDragUp,
+                  onDragDown: onDragDown,
+                  onTapHandle: onExpandToggle,
+                  leading: sheetIndex < 0 && controller.photos.isNotEmpty
+                      ? Row(
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                _sheetTitle(l10n, mode),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GlType.section.copyWith(color: p.ink),
+                              ),
+                            ),
+                            const SizedBox(width: GlSpace.sm),
+                            Text(
+                              controller.photos.length.toString().padLeft(
+                                2,
+                                '0',
+                              ),
+                              style: GlType.numeric.copyWith(color: p.ink3),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          _sheetTitle(l10n, mode),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.section.copyWith(color: p.ink),
+                        ),
                   actions: <Widget>[
-                    if (sheetIndex >= 0 && mode != ComposeMode.collage) ...<Widget>[
+                    if (sheetIndex < 0) ...<Widget>[
+                      if (controller.photos.isNotEmpty) ...<Widget>[
+                        const SizedBox(width: GlSpace.xs),
+                        GlCompactPill(
+                          label: l10n.clearPhotos,
+                          outlined: true,
+                          onTap: onClear,
+                        ),
+                      ],
+                      const SizedBox(width: GlSpace.xs),
+                      GlCompactPill(
+                        label: l10n.collageImportShort,
+                        icon: Icons.add,
+                        outlined: true,
+                        onTap: onImport,
+                      ),
+                    ] else if (mode != ComposeMode.collage) ...<Widget>[
                       const SizedBox(width: GlSpace.sm),
                       GlCompactPill(
                         label: l10n.syncAll,
+                        icon: Icons.link,
                         selected: controller.syncAll,
                         toggled: true,
-                        showStatusDot: true,
-                        onTap: () => controller.setSyncAll(!controller.syncAll),
+                        neutralActive: true,
+                        onTap: onToggleSyncAll,
                       ),
                       const SizedBox(width: GlSpace.xs),
                       GlIconButton(
@@ -395,10 +497,10 @@ class _AndroidBottomSheet extends StatelessWidget {
                       ? _AndroidPhotoSheet(
                           controller: controller,
                           onImport: onImport,
-                          onClear: onClear,
                           onRemovePhoto: onRemovePhoto,
                         )
                       : SingleChildScrollView(
+                          key: ValueKey<(ComposeMode, int)>((mode, sheetIndex)),
                           padding: const EdgeInsets.only(bottom: GlSpace.lg),
                           child: switch (mode) {
                             ComposeMode.watermark => WatermarkSectionContent(
@@ -406,6 +508,11 @@ class _AndroidBottomSheet extends StatelessWidget {
                               controller: controller,
                               customController: wmCustomController,
                               customFocus: wmCustomFocus,
+                              compact: true,
+                            ),
+                            ComposeMode.film => FilmSectionContent(
+                              index: sheetIndex,
+                              controller: controller,
                               compact: true,
                             ),
                             ComposeMode.collage => CollageSectionContent(
@@ -418,10 +525,6 @@ class _AndroidBottomSheet extends StatelessWidget {
                             ComposeMode.camera => _SectionContent(
                               index: sheetIndex,
                               controller: controller,
-                              titleController: titleController,
-                              subtitleController: subtitleController,
-                              titleFocus: titleFocus,
-                              subtitleFocus: subtitleFocus,
                               compact: true,
                             ),
                           },
@@ -437,13 +540,21 @@ class _AndroidBottomSheet extends StatelessWidget {
 class _SheetHeaderChrome extends StatelessWidget {
   const _SheetHeaderChrome({
     required this.leading,
+    required this.expanded,
     required this.onCollapse,
+    this.onDragUp,
+    this.onDragDown,
+    this.onTapHandle,
     this.actions = const <Widget>[],
   });
 
   final Widget leading;
+  final bool expanded;
   final List<Widget> actions;
   final VoidCallback onCollapse;
+  final VoidCallback? onDragUp;
+  final VoidCallback? onDragDown;
+  final VoidCallback? onTapHandle;
 
   @override
   Widget build(BuildContext context) {
@@ -452,21 +563,56 @@ class _SheetHeaderChrome extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onVerticalDragEnd: (DragEndDetails d) {
-        if ((d.primaryVelocity ?? 0) > 220) onCollapse();
+        final double v = d.primaryVelocity ?? 0;
+        if (v > 220) {
+          (onDragDown ?? onCollapse)();
+        } else if (v < -220) {
+          onDragUp?.call();
+        }
       },
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const GlSheetHandle(bottomMargin: 0),
+          ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTapHandle,
+              child: const SizedBox(
+                width: double.infinity,
+                child: GlSheetHandle(bottomMargin: GlSpace.xxs),
+              ),
+            ),
+          ),
           Container(
             constraints: BoxConstraints(minHeight: context.density.tapTarget),
             padding: const EdgeInsets.only(left: GlSpace.md, right: GlSpace.xs),
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: p.line)),
+              border: Border(bottom: BorderSide(color: p.lineSoft)),
             ),
             child: Row(
               children: <Widget>[
-                Expanded(child: leading),
+                Expanded(
+                  child: onTapHandle != null
+                      ? Semantics(
+                          button: true,
+                          onTap: onTapHandle,
+                          hint: expanded ? l10n.dockCollapse : l10n.sheetExpand,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onTapHandle,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: context.density.tapTarget,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: leading,
+                              ),
+                            ),
+                          ),
+                        )
+                      : leading,
+                ),
                 ...actions,
                 GlIconButton(
                   icon: Icons.keyboard_arrow_down,
@@ -487,13 +633,11 @@ class _AndroidPhotoSheet extends StatelessWidget {
   const _AndroidPhotoSheet({
     required this.controller,
     required this.onImport,
-    required this.onClear,
     required this.onRemovePhoto,
   });
 
   final GearLabController controller;
   final VoidCallback onImport;
-  final VoidCallback onClear;
   final ValueChanged<int> onRemovePhoto;
 
   @override
@@ -501,74 +645,54 @@ class _AndroidPhotoSheet extends StatelessWidget {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
 
-    return Column(
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            GlSpace.md,
-            GlSpace.sm,
-            GlSpace.md,
-            GlSpace.sm,
-          ),
-          child: Row(
+    if (controller.photos.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(GlSpace.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Expanded(
-                child: GlButton(
-                  label: l10n.importPhotos,
-                  icon: Icons.add_photo_alternate_outlined,
-                  variant: GlButtonVariant.primary,
-                  onPressed: onImport,
-                ),
+              Text(
+                l10n.emptyLibraryBody,
+                textAlign: TextAlign.center,
+                style: GlType.caption.copyWith(color: p.ink3),
               ),
-              if (controller.photos.isNotEmpty) ...<Widget>[
-                const SizedBox(width: GlSpace.sm),
-                GlButton(
-                  label: l10n.clearPhotos,
-                  icon: Icons.delete_sweep_outlined,
-                  onPressed: onClear,
-                ),
-              ],
+              const SizedBox(height: GlSpace.md),
+              GlButton(
+                label: l10n.importPhotos,
+                icon: Icons.add_photo_alternate_outlined,
+                variant: GlButtonVariant.primary,
+                onPressed: onImport,
+              ),
             ],
           ),
         ),
-        Expanded(
-          child: controller.photos.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(GlSpace.lg),
-                    child: Text(
-                      l10n.emptyLibraryBody,
-                      textAlign: TextAlign.center,
-                      style: GlType.caption.copyWith(color: p.ink3),
-                    ),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: GlSpace.md),
-                  itemCount: controller.photos.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    final PhotoItem photo = controller.photos[index];
-                    return GlPhotoRow(
-                      index: index,
-                      name: photo.name,
-                      meta: _photoMetaLabel(photo, l10n),
-                      thumbnail: RawImage(
-                        image: photo.previewThumbnail,
-                        fit: BoxFit.cover,
-                      ),
-                      selected: index == controller.selectedIndex,
-                      isMotionPhoto:
-                          controller.currentStyle.mode == ComposeMode.collage &&
-                          photo.isMotionPhoto,
-                      motionBadgeLabel: l10n.motionLiveBadge,
-                      onTap: () => controller.selectPhoto(index),
-                      onRemove: () => onRemovePhoto(index),
-                      removeTooltip: l10n.deletePhoto,
-                    );
-                  },
-                ),
-        ),
-      ],
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: GlSpace.md),
+      itemCount: controller.photos.length,
+      itemBuilder: (BuildContext context, int index) {
+        final PhotoItem photo = controller.photos[index];
+        return GlPhotoRow(
+          index: index,
+          name: photo.name,
+          meta: _photoMetaLabel(photo, l10n),
+          thumbnail: RawImage(
+            image: photo.previewThumbnail,
+            fit: BoxFit.cover,
+          ),
+          selected: index == controller.selectedIndex,
+          isMotionPhoto:
+              controller.currentStyle.mode == ComposeMode.collage &&
+              photo.isMotionPhoto,
+          motionBadgeLabel: l10n.motionLiveBadge,
+          onTap: () => controller.selectPhoto(index),
+          onRemove: () => onRemovePhoto(index),
+          removeTooltip: l10n.deletePhoto,
+        );
+      },
     );
   }
 }
@@ -576,16 +700,24 @@ class _AndroidPhotoSheet extends StatelessWidget {
 class _AndroidCollageContactSheet extends StatefulWidget {
   const _AndroidCollageContactSheet({
     required this.controller,
+    required this.expanded,
     required this.onImport,
     required this.onClear,
     required this.onRemovePhoto,
+    required this.onExpandToggle,
+    required this.onDragUp,
+    required this.onDragDown,
     required this.onCollapse,
   });
 
   final GearLabController controller;
+  final bool expanded;
   final VoidCallback onImport;
   final VoidCallback onClear;
   final ValueChanged<int> onRemovePhoto;
+  final VoidCallback onExpandToggle;
+  final VoidCallback onDragUp;
+  final VoidCallback onDragDown;
   final VoidCallback onCollapse;
 
   @override
@@ -615,7 +747,11 @@ class _AndroidCollageContactSheetState
     return Column(
       children: <Widget>[
         _SheetHeaderChrome(
+          expanded: widget.expanded,
           onCollapse: widget.onCollapse,
+          onDragUp: widget.onDragUp,
+          onDragDown: widget.onDragDown,
+          onTapHandle: widget.onExpandToggle,
           leading: Row(
             children: <Widget>[
               Flexible(
@@ -644,6 +780,7 @@ class _AndroidCollageContactSheetState
                 label: manageMode ? l10n.done : l10n.collageManage,
                 selected: manageMode,
                 toggled: true,
+                neutralActive: true,
                 onTap: () => setState(() => _manageMode = !manageMode),
               ),
             ],
@@ -712,13 +849,22 @@ class _AndroidCollageContactSheetState
                       itemBuilder: (BuildContext context, int index) {
                         final PhotoItem photo = photos[index];
                         final int orderPos = activeCollage.indexOf(photo);
+                        final int? maxSlots = controller.collageMaxSlots;
+                        final bool slotsFull =
+                            maxSlots != null &&
+                            activeCollage.length >= maxSlots;
                         return _ContactSheetTile(
                           key: ValueKey<PhotoItem>(photo),
                           index: index,
                           photo: photo,
                           orderNumber: orderPos >= 0 ? orderPos + 1 : null,
+                          slotsFull: slotsFull,
                           manageMode: manageMode,
-                          onToggle: () => controller.toggleCollagePhoto(index),
+                          onToggle: () => _toggleCollagePhotoWithFeedback(
+                            context,
+                            controller,
+                            index,
+                          ),
                           onRemove: () => widget.onRemovePhoto(index),
                           onDropFrom: (int fromIndex) =>
                               controller.reorderPhoto(fromIndex, index),
@@ -768,6 +914,7 @@ class _ContactSheetTile extends StatelessWidget {
     required this.index,
     required this.photo,
     required this.orderNumber,
+    this.slotsFull = false,
     required this.manageMode,
     required this.onToggle,
     required this.onRemove,
@@ -777,6 +924,7 @@ class _ContactSheetTile extends StatelessWidget {
   final int index;
   final PhotoItem photo;
   final int? orderNumber;
+  final bool slotsFull;
   final bool manageMode;
   final VoidCallback onToggle;
   final VoidCallback onRemove;
@@ -804,11 +952,11 @@ class _ContactSheetTile extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              Opacity(
-                opacity: active || manageMode ? 1.0 : 0.42,
-                child: RawImage(
-                  image: photo.previewThumbnail,
-                  fit: BoxFit.cover,
+              RawImage(
+                image: photo.previewThumbnail,
+                fit: BoxFit.cover,
+                opacity: AlwaysStoppedAnimation<double>(
+                  active || manageMode ? 1.0 : (slotsFull ? 0.28 : 0.42),
                 ),
               ),
               if (!ghost && !manageMode)
@@ -1014,18 +1162,16 @@ class _AndroidDock extends StatelessWidget {
               (index: 2, icon: Icons.aspect_ratio, label: l10n.tabLayout, badge: null),
               (index: 3, icon: Icons.palette_outlined, label: l10n.tabBackground, badge: null),
             ],
-            ComposeMode.watermark =>
-              controller.currentStyle.watermark.layout == WatermarkLayout.film
-                  ? <({int index, IconData icon, String label, String? badge})>[
-                      (index: 0, icon: Icons.camera_roll_outlined, label: l10n.filmTabEdge, badge: null),
-                      (index: 1, icon: Icons.schedule_outlined, label: l10n.filmTabDateBack, badge: null),
-                      (index: 2, icon: Icons.flare_outlined, label: l10n.filmTabCraft, badge: null),
-                    ]
-                  : <({int index, IconData icon, String label, String? badge})>[
-                      (index: 0, icon: Icons.text_fields, label: l10n.watermarkTabText, badge: null),
-                      (index: 1, icon: Icons.blur_on, label: l10n.watermarkTabBackdrop, badge: null),
-                      (index: 2, icon: Icons.crop_free, label: l10n.watermarkTabFrame, badge: null),
-                    ],
+            ComposeMode.watermark => <({int index, IconData icon, String label, String? badge})>[
+              (index: 0, icon: Icons.text_fields, label: l10n.watermarkTabText, badge: null),
+              (index: 1, icon: Icons.blur_on, label: l10n.watermarkTabBackdrop, badge: null),
+              (index: 2, icon: Icons.crop_free, label: l10n.watermarkTabFrame, badge: null),
+            ],
+            ComposeMode.film => <({int index, IconData icon, String label, String? badge})>[
+              (index: 0, icon: Icons.camera_roll_outlined, label: l10n.filmTabEdge, badge: null),
+              (index: 1, icon: Icons.schedule_outlined, label: l10n.filmTabDateBack, badge: null),
+              (index: 2, icon: Icons.flare_outlined, label: l10n.filmTabCraft, badge: null),
+            ],
             ComposeMode.collage => <({int index, IconData icon, String label, String? badge})>[
               (index: 0, icon: Icons.grid_view_outlined, label: l10n.collageTabTemplate, badge: null),
               (index: 1, icon: Icons.space_dashboard_outlined, label: l10n.collageTabLayout, badge: null),
@@ -1042,7 +1188,7 @@ class _AndroidDock extends StatelessWidget {
           border: Border(top: BorderSide(color: p.line)),
         ),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
+          constraints: const BoxConstraints(minHeight: GlSize.dockHeight),
           child: Row(
             children: items.map((({int index, IconData icon, String label, String? badge}) item) {
               final bool selected = activeSheet == item.index;
@@ -1057,64 +1203,101 @@ class _AndroidDock extends StatelessWidget {
                   excludeSemantics: true,
                   label: semanticLabel,
                   child: InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: () => onTapItem(item.index),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: GlSpace.xxs,
-                      vertical: GlSpace.xs,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: <Widget>[
-                            Icon(
-                              item.icon,
-                              size: 20,
-                              color: selected ? p.accent : p.ink2,
-                            ),
-                            if (item.badge != null)
-                              Positioned(
-                                right: -9,
-                                top: -5,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: GlSpace.xs,
-                                    vertical: GlSpace.xxs,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: selected ? p.accent : p.ink2,
-                                    borderRadius: BorderRadius.circular(GlRadius.md),
-                                  ),
-                                  child: Text(
-                                    item.badge!,
-                                    style: GlType.micro.copyWith(
-                                      height: 1.1,
-                                      color: p.onAccent,
-                                      fontFeatures: const <FontFeature>[GlType.tabular],
-                                    ),
+                    mouseCursor: SystemMouseCursors.click,
+                    onTap: () => onTapItem(item.index),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: GlSize.dockHeight,
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: <Widget>[
+                          if (selected)
+                            Positioned(
+                              top: 0,
+                              child: Container(
+                                width: GlSpace.xl,
+                                height: GlSpace.xxs,
+                                decoration: BoxDecoration(
+                                  color: p.accent,
+                                  borderRadius: const BorderRadius.vertical(
+                                    bottom: Radius.circular(GlRadius.xs),
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
-                        const SizedBox(height: GlSpace.xs),
-                        Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GlType.captionSmall.copyWith(
-                            color: selected ? p.accentText : p.ink2,
-                            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: GlSpace.xxs,
+                              vertical: GlSpace.xs,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Stack(
+                                  clipBehavior: Clip.none,
+                                  children: <Widget>[
+                                    Icon(
+                                      item.icon,
+                                      size: 20,
+                                      color: selected ? p.accent : p.ink2,
+                                    ),
+                                    if (item.badge != null)
+                                      Positioned(
+                                        right: -10,
+                                        top: -5,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: GlSpace.xs,
+                                            vertical: GlSpace.xxs,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: selected
+                                                ? p.accent
+                                                : p.sunken,
+                                            borderRadius: BorderRadius.circular(
+                                              GlRadius.xs,
+                                            ),
+                                            border: selected
+                                                ? null
+                                                : Border.all(color: p.line),
+                                          ),
+                                          child: Text(
+                                            item.badge!,
+                                            style: GlType.micro.copyWith(
+                                              height: 1.1,
+                                              color: selected
+                                                  ? p.onAccent
+                                                  : p.ink2,
+                                              fontFeatures: const <FontFeature>[
+                                                GlType.tabular,
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: GlSpace.xs),
+                                Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GlType.captionSmall.copyWith(
+                                    color: selected ? p.accentText : p.ink2,
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
               ),
             );
           }).toList(growable: false),

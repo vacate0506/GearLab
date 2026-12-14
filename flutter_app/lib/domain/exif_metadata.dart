@@ -457,12 +457,17 @@ String formatCameraModel({required String make, required String model}) {
       'ILCE-7C': 'α7C',
       'ILCE-7M4': 'α7 IV',
       'ILCE-7M3': 'α7 III',
+      'ILCE-7M2': 'α7 II',
       'ILCE-7RM5': 'α7R V',
       'ILCE-7RM4': 'α7R IV',
+      'ILCE-7RM3': 'α7R III',
       'ILCE-7SM3': 'α7S III',
       'ILCE-9M3': 'α9 III',
+      'ILCE-1M2': 'α1 II',
       'ILCE-1': 'α1',
       'ILCE-6700': 'α6700',
+      'ILCE-6400': 'α6400',
+      'ILCE-6000': 'α6000',
     };
     final String upper = text.toUpperCase();
     if (sonyMap.containsKey(upper)) {

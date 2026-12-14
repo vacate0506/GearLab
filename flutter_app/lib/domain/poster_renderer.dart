@@ -28,6 +28,7 @@ class PosterPlan {
     required this.cameraRect,
     required this.photoRect,
     required this.isSideBySide,
+    this.isCameraOnly = false,
   });
 
   final double width;
@@ -39,6 +40,7 @@ class PosterPlan {
   final Rect cameraRect;
   final Rect photoRect;
   final bool isSideBySide;
+  final bool isCameraOnly;
 
   static const double kPortraitCompactPhotoShare = 0.62;
   static const double kPortraitMinSquareCameraShare = 0.32;
@@ -57,8 +59,24 @@ class PosterPlan {
     LandscapePosterLayout landscapeLayout = LandscapePosterLayout.stackBalanced,
     PortraitPosterLayout portraitLayout = PortraitPosterLayout.sideBalanced,
     PortraitSplitOrder portraitOrder = PortraitSplitOrder.photoLeft,
+    bool cameraOnly = false,
+    SoloCameraAspect soloCameraAspect = SoloCameraAspect.r3x4,
   }) {
     final int w = math.max(2, width.round());
+    if (cameraOnly) {
+      final int h = math.max(2, (w / soloCameraAspect.ratio).round());
+      final double totalW = w.toDouble();
+      final double totalH = h.toDouble();
+      return PosterPlan(
+        width: totalW,
+        height: totalH,
+        band: totalH,
+        cameraRect: Rect.fromLTWH(0, 0, totalW, totalH),
+        photoRect: Rect.zero,
+        isSideBySide: false,
+        isCameraOnly: true,
+      );
+    }
     final double safeAspect = (aspect.isFinite && aspect > 0.01 ? aspect : 1.5)
         .clamp(0.35, 3.0)
         .toDouble();
@@ -223,10 +241,10 @@ void paintPoster(
     mutedInk = mutedInkOn(background);
   }
 
-  // 2. Camera artwork + title/subtitle inside camRect
-  final String title = style.resolvedTitle(template);
-  final String subtitle = style.showSubtitle ? style.resolvedSubtitle(exif) : '';
-  final double refSpan = plan.isSideBySide ? cw * 1.32 : cw;
+  // 2. Camera artwork + ordered caption lines inside camRect
+  final double refSpan = plan.isCameraOnly
+      ? math.min(cw, ch * 1.15)
+      : (plan.isSideBySide ? cw * 1.32 : cw);
   final double margin = refSpan * 0.026;
   final double titleScale = style.titleScale.isFinite
       ? style.titleScale
@@ -243,19 +261,15 @@ void paintPoster(
       : 1.0;
   final double titleSize = math.max(8, refSpan * 0.0335 * titleScale);
   final double subtitleSize = math.max(6, refSpan * 0.0175 * subtitleScale);
-  final double captionLeadSize = style.showTitle
-      ? titleSize * 0.95
-      : subtitleSize * 1.15;
-  final double cameraToTitleGap = math.min(
-    ch * 0.085,
-    math.max(refSpan * 0.020, captionLeadSize),
-  );
   final double titleToSubtitleGap = math.min(
     ch * 0.045,
     math.max(titleSize * 0.36, subtitleSize * 0.55),
   );
+  final double metaGap = math.min(ch * 0.032, subtitleSize * 0.44);
 
-  final List<Shadow>? textShadows = (useBlur || useImage)
+  final bool hasPhotoBackdrop =
+      (useBlur && (preblurredBackdrop != null || photo != null)) || useImage;
+  final List<Shadow>? textShadows = hasPhotoBackdrop
       ? <Shadow>[
           Shadow(
             color: const Color(0x99000000),
@@ -277,14 +291,30 @@ void paintPoster(
     customFontFamily: style.cameraCustomFontFamily,
   );
 
-  final TextPainter? titlePainter = style.showTitle
-      ? layoutSingleLine(
-          title,
+  final FontStyle captionFontStyle = style.cameraItalic
+      ? FontStyle.italic
+      : FontStyle.normal;
+  final List<({CameraTextField field, TextPainter painter})> captionLines =
+      <({CameraTextField field, TextPainter painter})>[];
+
+  try {
+    for (final CameraTextField field in style.cameraFieldOrder) {
+      if (!style.isCameraFieldEnabled(field)) continue;
+      final String text = style.resolvedCameraFieldValue(
+        field,
+        template: template,
+        exif: exif,
+      );
+      if (text.isEmpty) continue;
+      final TextPainter painter = switch (field) {
+        CameraTextField.title => layoutSingleLine(
+          text,
           TextStyle(
             color: ink,
             fontSize: titleSize,
             height: 1.10,
-            fontWeight: FontWeight.w700,
+            fontWeight: style.cameraBold ? FontWeight.w700 : FontWeight.w500,
+            fontStyle: captionFontStyle,
             letterSpacing: -refSpan * 0.00035,
             shadows: textShadows,
             fontFamily: effectiveFont,
@@ -292,18 +322,15 @@ void paintPoster(
           ),
           maxWidth: cw * 0.90,
           ellipsis: '…',
-        )
-      : null;
-
-  final TextPainter? subtitlePainter =
-      (style.showSubtitle && subtitle.isNotEmpty)
-      ? layoutSingleLine(
-          subtitle,
+        ),
+        CameraTextField.params => layoutSingleLine(
+          text,
           TextStyle(
             color: mutedInk,
             fontSize: subtitleSize,
             height: 1.15,
-            fontWeight: FontWeight.w500,
+            fontWeight: style.cameraBold ? FontWeight.w500 : FontWeight.w400,
+            fontStyle: captionFontStyle,
             letterSpacing: refSpan * 0.0018,
             shadows: textShadows,
             fontFamily: effectiveFont,
@@ -311,27 +338,96 @@ void paintPoster(
           ),
           maxWidth: cw * 0.88,
           ellipsis: '…',
-        )
-      : null;
+        ),
+        CameraTextField.lens => layoutSingleLine(
+          text,
+          TextStyle(
+            color: mutedInk.withValues(alpha: mutedInk.a * 0.92),
+            fontSize: math.max(6, subtitleSize * 0.92),
+            height: 1.15,
+            fontWeight: FontWeight.w400,
+            fontStyle: captionFontStyle,
+            letterSpacing: refSpan * 0.0010,
+            shadows: textShadows,
+            fontFamily: effectiveFont,
+            fontFamilyFallback: effectiveFallback,
+          ),
+          maxWidth: cw * 0.88,
+          ellipsis: '…',
+        ),
+        CameraTextField.date => layoutSingleLine(
+          text,
+          TextStyle(
+            color: mutedInk.withValues(alpha: mutedInk.a * 0.86),
+            fontSize: math.max(6, subtitleSize * 0.86),
+            height: 1.15,
+            fontWeight: FontWeight.w400,
+            fontStyle: captionFontStyle,
+            letterSpacing: refSpan * 0.0014,
+            fontFeatures: const <ui.FontFeature>[
+              ui.FontFeature.tabularFigures(),
+            ],
+            shadows: textShadows,
+            fontFamily: effectiveFont,
+            fontFamilyFallback: effectiveFallback,
+          ),
+          maxWidth: cw * 0.88,
+          ellipsis: '…',
+        ),
+        CameraTextField.location => layoutSingleLine(
+          text,
+          TextStyle(
+            color: mutedInk.withValues(alpha: mutedInk.a * 0.90),
+            fontSize: math.max(6, subtitleSize * 0.88),
+            height: 1.15,
+            fontWeight: FontWeight.w400,
+            fontStyle: captionFontStyle,
+            letterSpacing: refSpan * 0.0008,
+            shadows: textShadows,
+            fontFamily: effectiveFont,
+            fontFamilyFallback: effectiveFallback,
+          ),
+          maxWidth: cw * 0.88,
+          ellipsis: '…',
+        ),
+      };
+      captionLines.add((field: field, painter: painter));
+    }
 
-  try {
-    final bool hasCaption = titlePainter != null || subtitlePainter != null;
-    final double titleBlock = titlePainter != null
-        ? titlePainter.height +
-              (subtitlePainter == null
-                  ? 0
-                  : titleToSubtitleGap + subtitlePainter.height)
-        : (subtitlePainter?.height ?? 0);
+    double lineGap(CameraTextField prev, CameraTextField next) =>
+        (prev == CameraTextField.title || next == CameraTextField.title)
+        ? titleToSubtitleGap
+        : metaGap;
+
+    final bool hasCaption = captionLines.isNotEmpty;
+    final double captionLeadSize =
+        (hasCaption && captionLines.first.field == CameraTextField.title)
+        ? titleSize * 0.95
+        : subtitleSize * 1.15;
+    final double cameraToTitleGap = math.min(
+      ch * 0.085,
+      math.max(refSpan * 0.020, captionLeadSize),
+    );
+    double titleBlock = 0;
+    for (int i = 0; i < captionLines.length; i++) {
+      if (i > 0) {
+        titleBlock += lineGap(captionLines[i - 1].field, captionLines[i].field);
+      }
+      titleBlock += captionLines[i].painter.height;
+    }
     final double topPadding = math.min(margin, ch * 0.06);
     final double titleReserve = hasCaption
         ? cameraToTitleGap + titleBlock
         : 0;
+    final PortraitCameraOrientation activeOrientation = plan.isCameraOnly
+        ? style.soloCameraOrientation
+        : style.portraitCameraOrientation;
+    final bool allowRotate =
+        (plan.isSideBySide || plan.isCameraOnly) && !template.isTallBody;
     final bool rotateCw =
-        plan.isSideBySide &&
-        style.portraitCameraOrientation == PortraitCameraOrientation.cw90;
+        allowRotate && activeOrientation == PortraitCameraOrientation.cw90;
     final bool rotateCcw =
-        plan.isSideBySide &&
-        style.portraitCameraOrientation == PortraitCameraOrientation.ccw90;
+        allowRotate && activeOrientation == PortraitCameraOrientation.ccw90;
     final bool isRotated = rotateCw || rotateCcw;
     final double rawAspect = math.max(0.1, template.aspect);
     final double displayAspect = isRotated ? (1.0 / rawAspect) : rawAspect;
@@ -344,23 +440,22 @@ void paintPoster(
     );
     double artW;
     double artH;
-    if (isRotated) {
-      artH = math.min(
-        maxArtH,
-        ch * (style.cameraScale * 1.08).clamp(0.34, 0.82),
-      );
+    if (isRotated || template.isTallBody) {
+      final double tallRatio = plan.isCameraOnly
+          ? (style.cameraScale * 1.18).clamp(0.40, 0.86)
+          : (style.cameraScale * 1.08).clamp(0.34, 0.82);
+      artH = math.min(maxArtH, ch * tallRatio);
       artW = artH * displayAspect;
       if (artW > maxArtW) {
         artW = maxArtW;
         artH = artW / displayAspect;
       }
     } else {
-      artW = math.min(
-        maxArtW,
-        cw *
-            (plan.isSideBySide ? style.cameraScale * 1.22 : style.cameraScale)
-                .clamp(0.34, 0.88),
-      );
+      final double horizontalRatio = plan.isCameraOnly
+          ? (style.cameraScale * 1.18).clamp(0.40, 0.86)
+          : (plan.isSideBySide ? style.cameraScale * 1.22 : style.cameraScale)
+                .clamp(0.34, 0.88);
+      artW = math.min(maxArtW, cw * horizontalRatio);
       artH = artW / rawAspect;
       if (artH > maxArtH) {
         artH = maxArtH;
@@ -381,8 +476,9 @@ void paintPoster(
     );
 
     // Soft studio shadow under the cutout.
-    final double shadowRefH = isRotated ? math.min(artW, artH) : artH;
-    final double shadowRefW = isRotated ? math.min(artW, artH) : artW;
+    final bool tallShadow = isRotated || template.isTallBody;
+    final double shadowRefH = tallShadow ? math.min(artW, artH) : artH;
+    final double shadowRefW = tallShadow ? math.min(artW, artH) : artW;
     final Rect shadowRect = Rect.fromCenter(
       center: Offset(camRect.center.dx, artRect.bottom - shadowRefH * 0.035),
       width: artW * 0.72,
@@ -524,55 +620,49 @@ void paintPoster(
       canvas.restore();
     }
 
-    if (titlePainter != null) {
-      final double titleY = artRect.bottom + cameraToTitleGap;
-      titlePainter.paint(
-        canvas,
-        Offset(camRect.left + (cw - titlePainter.width) / 2, titleY),
-      );
-      if (subtitlePainter != null) {
-        subtitlePainter.paint(
+    if (captionLines.isNotEmpty) {
+      double y = artRect.bottom + cameraToTitleGap;
+      for (int i = 0; i < captionLines.length; i++) {
+        if (i > 0) {
+          y += lineGap(captionLines[i - 1].field, captionLines[i].field);
+        }
+        final TextPainter painter = captionLines[i].painter;
+        painter.paint(
           canvas,
-          Offset(
-            camRect.left + (cw - subtitlePainter.width) / 2,
-            titleY + titlePainter.height + titleToSubtitleGap,
-          ),
+          Offset(camRect.left + (cw - painter.width) / 2, y),
         );
+        y += painter.height;
       }
-    } else if (subtitlePainter != null) {
-      subtitlePainter.paint(
-        canvas,
-        Offset(
-          camRect.left + (cw - subtitlePainter.width) / 2,
-          artRect.bottom + cameraToTitleGap,
-        ),
-      );
     }
   } finally {
-    titlePainter?.dispose();
-    subtitlePainter?.dispose();
+    for (final ({CameraTextField field, TextPainter painter}) line
+        in captionLines) {
+      line.painter.dispose();
+    }
   }
   canvas.restore();
 
-  // 3. Full photo half
+  // 3. Full photo half (omitted in camera-only showcase mode)
   final Rect photoRect = plan.photoRect;
-  if (photo != null) {
-    canvas.drawImageRect(
-      photo,
-      Rect.fromLTWH(0, 0, photo.width.toDouble(), photo.height.toDouble()),
-      photoRect,
-      Paint()..filterQuality = FilterQuality.high,
-    );
-  } else {
-    canvas.drawRect(
-      photoRect,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          photoRect.topLeft,
-          photoRect.bottomRight,
-          <Color>[const Color(0xFF202327), const Color(0xFF101113)],
-        ),
-    );
+  if (!plan.isCameraOnly && !photoRect.isEmpty) {
+    if (photo != null) {
+      canvas.drawImageRect(
+        photo,
+        Rect.fromLTWH(0, 0, photo.width.toDouble(), photo.height.toDouble()),
+        photoRect,
+        Paint()..filterQuality = FilterQuality.high,
+      );
+    } else {
+      canvas.drawRect(
+        photoRect,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            photoRect.topLeft,
+            photoRect.bottomRight,
+            <Color>[const Color(0xFF202327), const Color(0xFF101113)],
+          ),
+      );
+    }
   }
 }
 
@@ -584,9 +674,9 @@ void _drawBackdropScrim(Canvas canvas, Rect rect, {required bool strong}) {
       rect.topCenter,
       rect.bottomCenter,
       <Color>[
-        Color(strong ? 0x3D000000 : 0x42000000),
-        Color(strong ? 0x52000000 : 0x56000000),
-        Color(strong ? 0x7A000000 : 0x7E000000),
+        Color(strong ? 0x4A000000 : 0x42000000),
+        Color(strong ? 0x62000000 : 0x56000000),
+        Color(strong ? 0x8A000000 : 0x7E000000),
       ],
       const <double>[0.0, 0.58, 1.0],
     );
@@ -719,11 +809,20 @@ class PosterPainter extends CustomPainter {
   }) : style = style.clone(),
        _signature = Object.hashAll(<Object?>[
          template.id,
+         template.displayName,
+         template.aspect,
+         template.screen,
+         template.customFilePath,
          style.cameraScale,
          style.showTitle,
          style.showSubtitle,
+         style.showCameraLens,
+         style.showCameraDate,
+         style.showCameraLocation,
          style.title,
          style.subtitle,
+         style.cameraLocation,
+         Object.hashAll(style.cameraFieldOrder),
          style.titleScale,
          style.subtitleScale,
          style.watermark.use35mmFocal,
@@ -738,8 +837,13 @@ class PosterPainter extends CustomPainter {
          style.portraitLayout,
          style.portraitOrder,
          style.portraitCameraOrientation,
+         style.cameraOnly,
+         style.soloCameraAspect,
+         style.soloCameraOrientation,
          style.cameraFont,
          style.cameraCustomFontFamily,
+         style.cameraBold,
+         style.cameraItalic,
          identityHashCode(photo),
          identityHashCode(camera),
          identityHashCode(preblurredBackdrop),
@@ -768,6 +872,8 @@ class PosterPainter extends CustomPainter {
       landscapeLayout: style.landscapeLayout,
       portraitLayout: style.portraitLayout,
       portraitOrder: style.portraitOrder,
+      cameraOnly: style.cameraOnly,
+      soloCameraAspect: style.soloCameraAspect,
     );
     paintPoster(
       canvas,

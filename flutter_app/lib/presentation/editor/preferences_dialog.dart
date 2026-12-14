@@ -9,9 +9,14 @@ import '../../l10n/generated/app_localizations.dart';
 import 'editor_controller.dart';
 
 class PreferencesDialog extends StatefulWidget {
-  const PreferencesDialog({super.key, required this.controller});
+  const PreferencesDialog({
+    super.key,
+    required this.controller,
+    this.asBottomSheet = false,
+  });
 
   final GearLabController controller;
+  final bool asBottomSheet;
 
   @override
   State<PreferencesDialog> createState() => _PreferencesDialogState();
@@ -41,6 +46,7 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
       title: l10n.preferences,
       description: l10n.preferencesNote,
       maxWidth: 400,
+      asBottomSheet: widget.asBottomSheet,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
         GlButton(
@@ -170,7 +176,11 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                     const SizedBox(height: GlSpace.sm),
                     Semantics(
                       link: true,
+                      excludeSemantics: true,
                       label: kGitHubRepoUrl,
+                      onTap: () => widget.controller.openExternalUrl(
+                        kGitHubRepoUrl,
+                      ),
                       child: Material(
                         color: p.raised,
                         borderRadius: BorderRadius.circular(GlRadius.sm),

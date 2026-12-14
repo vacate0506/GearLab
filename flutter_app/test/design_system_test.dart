@@ -1,6 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gearlab/bootstrap.dart';
+import 'package:gearlab/design/components.dart';
+import 'package:gearlab/design/theme.dart';
 import 'package:gearlab/design/tokens.dart';
+import 'package:gearlab/domain/models.dart';
+import 'package:gearlab/presentation/editor/color_picker_dialog.dart';
+import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'support/fake_app_platform.dart';
+import 'support/test_helpers.dart';
 
 double _contrast(Color a, Color b) {
   final double l1 = a.computeLuminance();
@@ -27,17 +36,215 @@ void _expectPalette(String name, GlPalette p) {
       reason: '$name focus/surface');
   expect(_contrast(p.lineStrong, p.surface), greaterThanOrEqualTo(3.0),
       reason: '$name lineStrong/surface');
+  expect(_contrast(p.onInverseAccent, p.ink), greaterThanOrEqualTo(4.5),
+      reason: '$name SnackBar onInverseAccent/ink');
 }
 
 void main() {
-  test('light and dark palettes meet WCAG AA for text and controls', () {
+  test('light and dark palettes meet WCAG AA (including SnackBar inverted actions) and lerp cleanly', () {
     _expectPalette('light', GlPalette.light);
     _expectPalette('dark', GlPalette.dark);
-  });
+    expect(
+      _contrast(GlPalette.light.success, GlPalette.light.sunken),
+      greaterThanOrEqualTo(4.5),
+      reason: 'light success/sunken',
+    );
 
-  test('palettes interpolate without dropping extension identity', () {
     final GlPalette mid = GlPalette.light.lerp(GlPalette.dark, 0.5);
     expect(mid.brightness, Brightness.dark);
     expect(mid.ink, isNot(GlPalette.light.ink));
+
+    for (final Brightness brightness in Brightness.values) {
+      final ThemeData theme = GlTheme.build(brightness: brightness, touch: false);
+      expect(
+        _contrast(
+          theme.colorScheme.inversePrimary,
+          theme.colorScheme.inverseSurface,
+        ),
+        greaterThanOrEqualTo(4.5),
+        reason: '$brightness ColorScheme.inversePrimary on inverseSurface',
+      );
+    }
+    expect(GlBreakpoint.compactHeight, 480);
+  });
+
+  test('GlTheme uses PredictiveBackPageTransitionsBuilder for Android', () {
+    final ThemeData androidTheme = GlTheme.build(
+      brightness: Brightness.light,
+      touch: true,
+    );
+    expect(
+      androidTheme.pageTransitionsTheme.builders[TargetPlatform.android],
+      isA<PredictiveBackPageTransitionsBuilder>(),
+    );
+  });
+
+  testWidgets('Safe Mode ErrorWidget renders cleanly and Reduce Motion zeroes glDuration', (
+    WidgetTester tester,
+  ) async {
+    final ErrorWidgetBuilder previous = ErrorWidget.builder;
+    addTearDown(() => ErrorWidget.builder = previous);
+    installSafeModeErrorHandlers();
+
+    final Widget errWidget = ErrorWidget.builder(
+      FlutterErrorDetails(exception: StateError('synthetic boom')),
+    );
+    await tester.pumpWidget(errWidget);
+    expect(find.textContaining('Safe Mode'), findsOneWidget);
+    expect(find.textContaining('synthetic boom'), findsOneWidget);
+
+    Duration? resolved;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: Builder(
+          builder: (BuildContext context) {
+            resolved = context.glDuration(GlDuration.normal);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(resolved, Duration.zero);
+  });
+
+  testWidgets('GlButton disabled primary button does not force onAccent text color', (
+    WidgetTester tester,
+  ) async {
+    for (final Brightness brightness in Brightness.values) {
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: false,
+          brightness: brightness,
+          const Scaffold(
+            body: Center(
+              child: GlButton(
+                label: '导出',
+                variant: GlButtonVariant.primary,
+                onPressed: null,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Text label = tester.widget<Text>(find.text('导出'));
+      expect(label.style?.color, isNull);
+    }
+  });
+
+  testWidgets('GlColorPickerDialog hue slider spans full 0-360 range and hex commits on Done', (
+    WidgetTester tester,
+  ) async {
+    Color? picked;
+    await tester.pumpWidget(
+      wrapTestApp(
+        touch: false,
+        Builder(
+          builder: (BuildContext context) {
+            return Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    picked = await showDialog<Color>(
+                      context: context,
+                      builder: (BuildContext context) =>
+                          const GlColorPickerDialog(initial: Color(0xFFFF0000)),
+                    );
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final Finder hueSlider = find.bySemanticsLabel('色相');
+    expect(hueSlider, findsOneWidget);
+    final Rect hueRect = tester.getRect(hueSlider);
+    await tester.tapAt(Offset(hueRect.left + hueRect.width * 0.5, hueRect.center.dy));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(picked, isNotNull);
+    final HSVColor cyanHsv = HSVColor.fromColor(picked!);
+    expect(cyanHsv.hue, inInclusiveRange(165.0, 195.0));
+
+    picked = null;
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '#2288CC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(picked, const Color(0xFF2288CC));
+  });
+
+  testWidgets('GlSliderRow isolates transient drag via stageRevision and commits TalkBack adjustments immediately', (
+    WidgetTester tester,
+  ) async {
+    final GearLabController controller = GearLabController(
+      FakeAppPlatform.windows(),
+    );
+    addTearDown(controller.dispose);
+
+    int controllerNotifies = 0;
+    int stageTicks = 0;
+    controller.addListener(() => controllerNotifies++);
+    controller.stageRevision.addListener(() => stageTicks++);
+
+    await tester.pumpWidget(
+      wrapTestApp(
+        touch: false,
+        Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: GlSliderRow(
+              label: '机身比例',
+              value: controller.currentStyle.cameraScale,
+              min: 0.34,
+              max: 0.72,
+              valueLabelBuilder: (double v) => '${(v * 100).round()}%',
+              onChanged: (double v) => controller.previewStyleTransient(
+                (StyleSettings s) => s.cameraScale = v,
+              ),
+              onChangeEnd: controller.setCameraScale,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final Offset center = tester.getCenter(find.byType(Slider));
+    final TestGesture gesture = await tester.startGesture(center);
+    await gesture.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(stageTicks, greaterThan(0));
+    expect(controllerNotifies, 0);
+
+    await gesture.up();
+    await tester.pump();
+    expect(controllerNotifies, 1);
+
+    // Non-drag TalkBack / keyboard SemanticsAction.increase calls onChanged
+    // without onChangeStart/onChangeEnd and must commit immediately.
+    final SemanticsHandle handle = tester.ensureSemantics();
+    try {
+      final Slider slider = tester.widget<Slider>(find.byType(Slider));
+      slider.onChanged!(0.60);
+      await tester.pump();
+      expect(controller.currentStyle.cameraScale, closeTo(0.60, 0.001));
+      expect(controllerNotifies, 2);
+    } finally {
+      handle.dispose();
+    }
   });
 }

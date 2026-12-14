@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// Semantic colour roles used by every GearLab surface and control.
 ///
-/// Ratios in the design specification were checked against [surface]:
-/// light ink 15.84, ink2 7.58, ink3 4.70, accent 3.47, accentText 4.77,
-/// onAccent 4.79; dark ink 16.64, ink2 11.60, ink3 7.24, accent 6.60,
-/// accentText 9.07, onAccent 6.78.
+/// Ratios against [surface] are enforced in `test/design_system_test.dart`:
+/// light ink 17.0, ink2 8.1, ink3 5.2, accent 5.2, accentText 6.7,
+/// onAccent/accent 5.6; dark ink 16.5, ink2 11.5, ink3 7.2, accent 6.6,
+/// accentText 9.0, onAccent/accent 6.8.
 @immutable
 class GlPalette extends ThemeExtension<GlPalette> {
   const GlPalette({
@@ -70,12 +70,12 @@ class GlPalette extends ThemeExtension<GlPalette> {
 
   static const GlPalette light = GlPalette(
     brightness: Brightness.light,
-    canvas: Color(0xFFEFECE6),
-    surface: Color(0xFFF6F4EF),
-    raised: Color(0xFFFCFBF8),
-    sunken: Color(0xFFEAE6DD),
-    line: Color(0xFFDDD8CE),
-    lineSoft: Color(0xFFE7E3DA),
+    canvas: Color(0xFFECE9E2),
+    surface: Color(0xFFF8F7F4),
+    raised: Color(0xFFFFFFFF),
+    sunken: Color(0xFFF0EDE7),
+    line: Color(0xFFE4E0D8),
+    lineSoft: Color(0xFFEDEAE3),
     lineStrong: Color(0xFF837E73),
     ink: Color(0xFF171513),
     ink2: Color(0xFF4E4A43),
@@ -83,29 +83,29 @@ class GlPalette extends ThemeExtension<GlPalette> {
     accent: Color(0xFFC93E0A),
     accentHover: Color(0xFFB53608),
     accentPressed: Color(0xFF9E2E06),
-    accentSoft: Color(0xFFF7E7DF),
+    accentSoft: Color(0xFFF9ECE6),
     accentText: Color(0xFFA83308),
     onAccent: Color(0xFFFFFFFF),
     onInverseAccent: Color(0xFFFF9470),
     focus: Color(0xFFB53608),
-    stage: Color(0xFFEBE7DF),
+    stage: Color(0xFFE7E3DA),
     danger: Color(0xFFB3261E),
     dangerInk: Color(0xFFFFFFFF),
     success: Color(0xFF186449),
     warning: Color(0xFF9A6210),
     brand: Color(0xFFD94A14),
     scrim: Color(0x990B0907),
-    shadow: Color(0x1F120D08),
+    shadow: Color(0x1C120D08),
   );
 
   static const GlPalette dark = GlPalette(
     brightness: Brightness.dark,
-    canvas: Color(0xFF0E0E10),
-    surface: Color(0xFF141416),
-    raised: Color(0xFF1C1C1F),
-    sunken: Color(0xFF0A0A0C),
-    line: Color(0xFF28282C),
-    lineSoft: Color(0xFF1F1F23),
+    canvas: Color(0xFF0D0D0F),
+    surface: Color(0xFF141417),
+    raised: Color(0xFF1C1C20),
+    sunken: Color(0xFF0E0E11),
+    line: Color(0xFF26262B),
+    lineSoft: Color(0xFF1D1D21),
     lineStrong: Color(0xFF76767D),
     ink: Color(0xFFF2F0EC),
     ink2: Color(0xFFC7C5C0),
@@ -118,7 +118,7 @@ class GlPalette extends ThemeExtension<GlPalette> {
     onAccent: Color(0xFF140A06),
     onInverseAccent: Color(0xFFA83308),
     focus: Color(0xFFFFAA8C),
-    stage: Color(0xFF09090B),
+    stage: Color(0xFF08080A),
     danger: Color(0xFFE9A29A),
     dangerInk: Color(0xFF1A0A04),
     success: Color(0xFF7BC8A4),
@@ -305,7 +305,7 @@ abstract final class GlType {
     fontSize: 15,
     height: 1.3,
     fontWeight: FontWeight.w600,
-    letterSpacing: 1.8,
+    letterSpacing: -0.2,
   );
 }
 
@@ -338,28 +338,37 @@ abstract final class GlCurve {
 }
 
 abstract final class GlSize {
-  static const double topBar = 56;
+  static const double topBar = 52;
+  static const double paneHeader = 40;
   static const double action = 32;
-  static const double library = 276;
-  static const double libraryLarge = 288;
-  static const double inspector = 352;
-  static const double inspectorLarge = 368;
-  static const double inspectorMedium = 320;
+  static const double miniAction = 24;
+  static const double dragHandle = 28;
+  static const double iconToggle = 40;
+  static const double fieldRow = 40;
+  static const double fieldRowTouch = 52;
+  static const double dockHeight = 56;
+  static const double topBarModeMax = 384;
+  static const double topBarModeCompactMax = 288;
+  static const double library = 264;
+  static const double libraryLarge = 280;
+  static const double inspector = 348;
+  static const double inspectorLarge = 364;
+  static const double inspectorMedium = 316;
   static const double cameraCard = 108;
   static const double cameraStrip = 110;
-  static const double libraryRow = 64;
+  static const double libraryRow = 56;
 }
 
 /// Window width breakpoints governing compact, medium, and wide studio layouts.
 abstract final class GlBreakpoint {
+  static const double mobileExportIconOnly = 380;
   static const double narrowModal = 420;
   static const double mobileExportCompact = 460;
   static const double contactGrid4 = 520;
   static const double contactGrid5 = 680;
   static const double compact = 720;
+  static const double compactHeight = 480;
   static const double desktopTopBarCompact = 820;
-  static const double desktopTopBarMid = 880;
-  static const double topBarBrandNote = 960;
   static const double medium = 1100;
   static const double wide = 1440;
 }
@@ -401,4 +410,5 @@ abstract final class GlBackdrops {
   static const Color finishGreen = Color(0xFF1F9D76);
   static const Color finishWhite = Color(0xFFF6F5F1);
   static const Color finishOrange = Color(0xFFD95B2B);
+  static const Color finishRed = Color(0xFFC72B2B);
 }

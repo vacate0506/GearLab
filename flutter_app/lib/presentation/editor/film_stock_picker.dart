@@ -463,9 +463,9 @@ class _FilmStockSheetBodyState extends State<_FilmStockSheetBody> {
       color: p.surface,
       shape: RoundedRectangleBorder(
         borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(GlRadius.lg),
+          top: Radius.circular(GlRadius.xl),
         ),
-        side: BorderSide(color: p.lineStrong),
+        side: BorderSide(color: p.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -509,9 +509,7 @@ class _FilmStockSheetBodyState extends State<_FilmStockSheetBody> {
               ),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Wrap(
-                  spacing: GlSpace.sm,
-                  runSpacing: GlSpace.xs,
+                child: GlChoicePillStrip(
                   children: <Widget>[
                     GlChoicePill(
                       label: l10n.filmCategoryAll,

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/components.dart';
 import '../../design/theme.dart';
 import '../../design/tokens.dart';
+import '../../domain/app_update.dart';
 import '../../domain/models.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'editor_controller.dart';
@@ -15,6 +18,7 @@ class ExportDialog extends StatefulWidget {
     required this.controller,
     this.initialScope,
     this.executeInline = false,
+    this.asBottomSheet = false,
   });
 
   final GearLabController controller;
@@ -26,6 +30,10 @@ class ExportDialog extends StatefulWidget {
   /// modal dialog route (avoiding rapid consecutive showDialog pop/push cycles
   /// that trigger a Flutter Windows accessibility bridge crash).
   final bool executeInline;
+
+  /// When true, renders as a touch-friendly bottom sheet instead of a centered
+  /// dialog box.
+  final bool asBottomSheet;
 
   @override
   State<ExportDialog> createState() => _ExportDialogState();
@@ -104,12 +112,16 @@ class _ExportDialogState extends State<ExportDialog> {
   @override
   Widget build(BuildContext context) {
     if (_stage == _ExportStage.exporting) {
-      return ExportProgressDialog(controller: widget.controller);
+      return ExportProgressDialog(
+        controller: widget.controller,
+        asBottomSheet: widget.asBottomSheet,
+      );
     }
     if (_stage == _ExportStage.result && _result != null) {
       return ExportResultDialog(
         result: _result!,
         controller: widget.controller,
+        asBottomSheet: widget.asBottomSheet,
       );
     }
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -119,6 +131,8 @@ class _ExportDialogState extends State<ExportDialog> {
       title: l10n.exportTitle,
       description: controller.platform.usesGallery ? null : l10n.exportSubtitle,
       maxWidth: 540,
+      asBottomSheet: widget.asBottomSheet,
+      showDragHandle: widget.asBottomSheet,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
         GlButton(
@@ -227,42 +241,41 @@ class _ExportDialogState extends State<ExportDialog> {
             ),
           ],
           const SizedBox(height: GlSpace.lg),
-          GlField(
-            label: controller.platform.usesGallery
-                ? l10n.saveToGallery
-                : l10n.saveTo,
-            supporting: controller.platform.usesGallery
-                ? l10n.galleryNote
-                : null,
-            child: controller.platform.usesGallery
-                ? Container(
-                    decoration: BoxDecoration(
-                      color: p.sunken,
-                      borderRadius: BorderRadius.circular(GlRadius.sm),
-                      border: Border.all(color: p.line),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: GlSpace.md,
-                        vertical: GlSpace.sm,
+          if (controller.platform.usesGallery)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    Icons.photo_library_outlined,
+                    size: 15,
+                    color: p.ink3,
+                  ),
+                ),
+                const SizedBox(width: GlSpace.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        l10n.galleryFolder,
+                        style: GlType.label.copyWith(color: p.ink2),
                       ),
-                      child: Row(
-                        children: <Widget>[
-                          Icon(Icons.folder_outlined, size: 15, color: p.ink3),
-                          const SizedBox(width: GlSpace.sm),
-                          Expanded(
-                            child: Text(
-                              l10n.galleryFolder,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GlType.caption.copyWith(color: p.ink2),
-                            ),
-                          ),
-                        ],
+                      const SizedBox(height: GlSpace.xxs),
+                      Text(
+                        l10n.galleryNote,
+                        style: GlType.caption.copyWith(color: p.ink3),
                       ),
-                    ),
-                  )
-                : Row(
+                    ],
+                  ),
+                ),
+              ],
+            )
+          else
+            GlField(
+              label: l10n.saveTo,
+              child: Row(
                     children: <Widget>[
                       Expanded(
                         child: Tooltip(
@@ -327,7 +340,7 @@ class _ExportDialogState extends State<ExportDialog> {
                       ),
                     ],
                   ),
-          ),
+            ),
         ],
       ),
     );
@@ -335,118 +348,183 @@ class _ExportDialogState extends State<ExportDialog> {
 }
 
 class ExportProgressDialog extends StatelessWidget {
-  const ExportProgressDialog({super.key, required this.controller});
+  const ExportProgressDialog({
+    super.key,
+    required this.controller,
+    this.asBottomSheet = false,
+  });
 
   final GearLabController controller;
+  final bool asBottomSheet;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
+    final Widget body = AnimatedBuilder(
+      animation: Listenable.merge(<Listenable>[
+        controller.exportProgress,
+        controller,
+      ]),
+      builder: (BuildContext context, Widget? child) {
+        final ExportProgress progress = controller.progress;
+        final bool cancelling = controller.exportCancelling;
+        final String phaseLabel = cancelling
+            ? l10n.cancellingExport
+            : l10n.exporting;
+        final String progressText = l10n.exportProgress(
+          progress.done,
+          progress.total,
+        );
+        return Semantics(
+          liveRegion: true,
+          container: true,
+          label: '$phaseLabel, $progressText',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text(phaseLabel, style: GlType.heading.copyWith(color: p.ink)),
+              const SizedBox(height: GlSpace.lg),
+              LinearProgressIndicator(
+                value: (progress.total <= 0 || progress.done <= 0)
+                    ? null
+                    : progress.value,
+                minHeight: 4,
+                backgroundColor: p.sunken,
+                color: p.accent,
+              ),
+              const SizedBox(height: GlSpace.md),
+              Text(
+                progress.currentFile.isEmpty
+                    ? (progress.total == 0 ? l10n.preparingExport : '')
+                    : progress.currentFile,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GlType.caption.copyWith(color: p.ink2),
+              ),
+              const SizedBox(height: GlSpace.xs),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      progressText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GlType.numeric.copyWith(color: p.ink3),
+                    ),
+                  ),
+                  const SizedBox(width: GlSpace.sm),
+                  GlButton(
+                    label: cancelling
+                        ? l10n.cancellingExport
+                        : l10n.cancelExport,
+                    busy: cancelling,
+                    onPressed: cancelling ? null : controller.cancelExport,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (bool didPop, Object? _) {
-        if (!didPop && !controller.exportCancelling) {
-          controller.cancelExport();
-        }
-      },
-      child: Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 340),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(GlSpace.xl),
-            child: AnimatedBuilder(
-              animation: Listenable.merge(<Listenable>[
-                controller.exportProgress,
-                controller,
-              ]),
-              builder: (BuildContext context, Widget? child) {
-                final ExportProgress progress = controller.progress;
-                final bool cancelling = controller.exportCancelling;
-                final String phaseLabel = cancelling
-                    ? l10n.cancellingExport
-                    : l10n.exporting;
-                final String progressText = l10n.exportProgress(
-                  progress.done,
-                  progress.total,
-                );
-                return Semantics(
-                  liveRegion: true,
-                  container: true,
-                  label: '$phaseLabel, $progressText',
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Text(
-                        phaseLabel,
-                        style: GlType.heading.copyWith(color: p.ink),
-                      ),
-                      const SizedBox(height: GlSpace.lg),
-                      LinearProgressIndicator(
-                        value: (progress.total <= 0 || progress.done <= 0)
-                            ? null
-                            : progress.value,
-                        minHeight: 4,
-                        backgroundColor: p.sunken,
-                        color: p.accent,
-                      ),
-                      const SizedBox(height: GlSpace.md),
-                      Text(
-                        progress.currentFile.isEmpty
-                            ? (progress.total == 0 ? l10n.preparingExport : '')
-                            : progress.currentFile,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.caption.copyWith(color: p.ink2),
-                      ),
-                      const SizedBox(height: GlSpace.xs),
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              progressText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GlType.numeric.copyWith(color: p.ink3),
-                            ),
-                          ),
-                          const SizedBox(width: GlSpace.sm),
-                          GlButton(
-                            label: cancelling
-                                ? l10n.cancellingExport
-                                : l10n.cancelExport,
-                            busy: cancelling,
-                            onPressed: cancelling ? null : controller.cancelExport,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              },
+      child: asBottomSheet
+          ? Material(
+              color: p.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(GlRadius.xl),
+                ),
+                side: BorderSide(color: p.line),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  GlSpace.lg + MediaQuery.paddingOf(context).left,
+                  GlSpace.lg,
+                  GlSpace.lg + MediaQuery.paddingOf(context).right,
+                  GlSpace.xl + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: body,
+              ),
+            )
+          : Dialog(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(GlSpace.xl),
+                  child: body,
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }
 
-class ExportResultDialog extends StatelessWidget {
+class ExportResultDialog extends StatefulWidget {
   const ExportResultDialog({
     super.key,
     required this.result,
     required this.controller,
+    this.asBottomSheet = false,
   });
 
   final ExportResult result;
   final GearLabController controller;
+  final bool asBottomSheet;
+
+  @override
+  State<ExportResultDialog> createState() => _ExportResultDialogState();
+
+  static String _localizeExportError(AppLocalizations l10n, String raw) {
+    if (raw == 'export already in progress') {
+      return l10n.exportErrorInProgress;
+    }
+    if (raw == 'no photos') {
+      return l10n.emptyExport;
+    }
+    if (raw.startsWith('create folder:')) {
+      return l10n.exportErrorCreateFolder;
+    }
+    const String gallerySuffix = ': gallery save failed';
+    if (raw.endsWith(gallerySuffix)) {
+      final String name = raw.substring(0, raw.length - gallerySuffix.length);
+      return '$name: ${l10n.exportErrorGallerySave}';
+    }
+    if (raw.contains('TimeoutException')) {
+      return l10n.exportErrorTimeout;
+    }
+    if (raw.contains('FileSystemException')) {
+      return l10n.exportErrorStorage;
+    }
+    return raw;
+  }
+}
+
+class _ExportResultDialogState extends State<ExportResultDialog> {
+  bool _openFolderFailed = false;
+  bool _starredNow = false;
+  bool _dismissedStarNow = false;
+
+  @override
+  void didUpdateWidget(covariant ExportResultDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.result != widget.result) {
+      _openFolderFailed = false;
+      _starredNow = false;
+      _dismissedStarNow = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
+    final ExportResult result = widget.result;
+    final GearLabController controller = widget.controller;
     final bool hasErrors = result.errors.isNotEmpty;
     final bool cancelled = result.cancelled;
     final String title = cancelled ? l10n.exportCancelled : l10n.exportDone;
@@ -459,12 +537,23 @@ class ExportResultDialog extends StatelessWidget {
         : result.files.length == 1
         ? l10n.exportDoneBodyOne
         : l10n.exportDoneBody(result.files.length);
+    final bool showStarInvite =
+        !cancelled &&
+        !hasErrors &&
+        (result.files.isNotEmpty || result.gallerySaved > 0) &&
+        !controller.hasClickedGitHubStar &&
+        !controller.hasDismissedExportStarInvite &&
+        !_starredNow &&
+        !_dismissedStarNow;
+
     return GlDialogFrame(
       title: title,
       description: controller.platform.usesGallery
           ? l10n.galleryFolder
           : result.folder,
       maxWidth: 460,
+      asBottomSheet: widget.asBottomSheet,
+      showDragHandle: widget.asBottomSheet,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
         if (controller.platform.supportsOpenFolder && result.folder.isNotEmpty)
@@ -475,10 +564,11 @@ class ExportResultDialog extends StatelessWidget {
               final bool opened = await controller.openExportFolder(
                 result.folder,
               );
-              if (!opened && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(l10n.exportOpenFolderFailed)),
-                );
+              if (!mounted) return;
+              if (!opened) {
+                setState(() => _openFolderFailed = true);
+              } else if (_openFolderFailed) {
+                setState(() => _openFolderFailed = false);
               }
             },
           ),
@@ -533,13 +623,20 @@ class ExportResultDialog extends StatelessWidget {
               style: GlType.caption.copyWith(color: p.warning),
             ),
           ],
+          if (_openFolderFailed) ...<Widget>[
+            const SizedBox(height: GlSpace.sm),
+            Text(
+              l10n.exportOpenFolderFailed,
+              style: GlType.caption.copyWith(color: p.danger),
+            ),
+          ],
           if (hasErrors) ...<Widget>[
             const SizedBox(height: GlSpace.md),
             for (final String error in result.errors.take(4))
               Padding(
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
-                  _localizeExportError(l10n, error),
+                  ExportResultDialog._localizeExportError(l10n, error),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: GlType.caption.copyWith(color: p.danger),
@@ -551,23 +648,93 @@ class ExportResultDialog extends StatelessWidget {
                 style: GlType.caption.copyWith(color: p.ink3),
               ),
           ],
+          if (showStarInvite) ...<Widget>[
+            const SizedBox(height: GlSpace.lg),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: GlSpace.md,
+                vertical: GlSpace.sm,
+              ),
+              decoration: BoxDecoration(
+                color: p.accentSoft,
+                borderRadius: BorderRadius.circular(GlRadius.md),
+                border: Border.all(color: p.accent.withValues(alpha: 0.28)),
+              ),
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints box) {
+                  const double minInlineWidth = 280;
+                  final bool stackVertically =
+                      context.isLargeTextScale ||
+                      box.maxWidth < minInlineWidth;
+                  final Widget starButton = GlButton(
+                    label: l10n.exportStarAction,
+                    icon: Icons.open_in_new,
+                    variant: GlButtonVariant.secondary,
+                    onPressed: () {
+                      setState(() => _starredNow = true);
+                      controller.markReleasePromptSeen(clickedStar: true);
+                      unawaited(controller.openExternalUrl(kGitHubRepoUrl));
+                    },
+                  );
+                  final Widget dismissButton = GlIconButton(
+                    icon: Icons.close,
+                    tooltip: l10n.exportStarDismiss,
+                    size: 15,
+                    onPressed: () {
+                      setState(() => _dismissedStarNow = true);
+                      controller.dismissExportStarInvite();
+                    },
+                  );
+                  final Widget messageRow = Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.star_rounded,
+                        size: 16,
+                        color: p.accentText,
+                      ),
+                      const SizedBox(width: GlSpace.sm),
+                      Expanded(
+                        child: Text(
+                          l10n.exportStarInvite,
+                          style: GlType.caption.copyWith(color: p.ink),
+                        ),
+                      ),
+                    ],
+                  );
+                  if (stackVertically) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(child: messageRow),
+                            dismissButton,
+                          ],
+                        ),
+                        const SizedBox(height: GlSpace.sm),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: starButton,
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: <Widget>[
+                      Expanded(child: messageRow),
+                      const SizedBox(width: GlSpace.sm),
+                      starButton,
+                      const SizedBox(width: GlSpace.xxs),
+                      dismissButton,
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         ],
       ),
     );
-  }
-
-  static String _localizeExportError(AppLocalizations l10n, String raw) {
-    if (raw == 'export already in progress') {
-      return l10n.exportErrorInProgress;
-    }
-    if (raw.startsWith('create folder:')) {
-      return l10n.exportErrorCreateFolder;
-    }
-    const String gallerySuffix = ': gallery save failed';
-    if (raw.endsWith(gallerySuffix)) {
-      final String name = raw.substring(0, raw.length - gallerySuffix.length);
-      return '$name: ${l10n.exportErrorGallerySave}';
-    }
-    return raw;
   }
 }

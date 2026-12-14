@@ -34,8 +34,11 @@ extension GlThemeContext on BuildContext {
   Duration glDuration(Duration duration) =>
       MediaQuery.disableAnimationsOf(this) ? Duration.zero : duration;
 
-  bool get isCompactLayout =>
-      MediaQuery.sizeOf(this).width < GlBreakpoint.compact;
+  bool get isCompactLayout {
+    final Size size = MediaQuery.sizeOf(this);
+    return size.width < GlBreakpoint.compact ||
+        size.height < GlBreakpoint.compactHeight;
+  }
 
   /// True whenever modal pickers (cameras, fonts, film stocks) should present
   /// as touch-friendly bottom sheets instead of desktop popovers/dialogs
@@ -51,6 +54,7 @@ abstract final class GlTheme {
   static ThemeData build({
     required Brightness brightness,
     required bool touch,
+    TargetPlatform? platform,
   }) {
     final GlPalette p = brightness == Brightness.dark
         ? GlPalette.dark
@@ -84,7 +88,7 @@ abstract final class GlTheme {
       scrim: p.scrim,
       inverseSurface: p.ink,
       onInverseSurface: p.surface,
-      inversePrimary: p.accentText,
+      inversePrimary: p.onInverseAccent,
     );
 
     final TextTheme textTheme = TextTheme(
@@ -434,7 +438,7 @@ abstract final class GlTheme {
           TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
         },
       ),
-      platform: touch ? TargetPlatform.android : TargetPlatform.windows,
+      platform: platform ?? (touch ? TargetPlatform.android : TargetPlatform.windows),
     );
   }
 }

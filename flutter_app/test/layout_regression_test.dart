@@ -1,33 +1,23 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/design/components.dart';
-import 'package:gearlab/design/theme.dart';
 import 'package:gearlab/design/tokens.dart';
 import 'package:gearlab/domain/catalog.dart';
+import 'package:gearlab/domain/exif_metadata.dart';
 import 'package:gearlab/domain/models.dart';
-import 'package:gearlab/l10n/generated/app_localizations.dart';
-import 'support/fake_app_platform.dart';
 import 'package:gearlab/presentation/editor/camera_panel.dart';
+import 'package:gearlab/presentation/editor/color_picker_dialog.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/editor_page.dart';
+import 'package:gearlab/presentation/editor/export_dialog.dart';
+import 'package:gearlab/presentation/editor/preferences_dialog.dart';
+import 'package:gearlab/presentation/editor/reorderable_field_list.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _wrapApp(
-  Widget home, {
-  required bool touch,
-  Locale locale = const Locale('zh'),
-}) {
-  return MaterialApp(
-    locale: locale,
-    supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-      AppLocalizations.delegate,
-      ...GlobalMaterialLocalizations.delegates,
-    ],
-    theme: GlTheme.build(brightness: Brightness.light, touch: touch),
-    home: home,
-  );
-}
+import 'support/fake_app_platform.dart';
+import 'support/test_helpers.dart';
 
 void _expectCenteredCardModel(
   WidgetTester tester,
@@ -46,190 +36,20 @@ void _expectCenteredCardModel(
     matching: find.byType(GlCameraCard),
   );
   expect(cardFinder, findsOneWidget);
-  final Size cardSize = tester.getSize(cardFinder);
   expect(
-    cardSize.width,
+    tester.getSize(cardFinder).width,
     greaterThanOrEqualTo(minCardWidth),
-    reason: 'Card for "$model" is too narrow (${cardSize.width})',
+    reason: 'Card for "$model" is too narrow',
   );
 }
 
+int _firstGridColumns(WidgetTester tester) {
+  final SliverGrid grid = tester.widget<SliverGrid>(find.byType(SliverGrid).first);
+  return (grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount).crossAxisCount;
+}
+
 void main() {
-  testWidgets('GlCameraCard renders centered nameplate and finish badges', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrapApp(
-        touch: false,
-        Scaffold(
-          body: SingleChildScrollView(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final CameraTemplate template in CameraCatalog.all)
-                  SizedBox(
-                    width: 136,
-                    height: 108,
-                    child: GlCameraCard(
-                      image: null,
-                      brand: template.brand,
-                      model: template.model,
-                      selected: template.id == 'canon-eos-r8-mark-ii',
-                      width: double.infinity,
-                      stageHeight: 66,
-                      showBrand: false,
-                      finishBadge: switch (template.finish) {
-                        CameraFinish.black => const GlCameraFinishBadge(
-                          label: '黑',
-                          silver: false,
-                        ),
-                        CameraFinish.silver => const GlCameraFinishBadge(
-                          label: '银',
-                          silver: true,
-                        ),
-                        CameraFinish.green => const GlCameraFinishBadge(
-                          label: '绿',
-                          silver: false,
-                          swatchColor: GlBackdrops.finishGreen,
-                        ),
-                        CameraFinish.white => const GlCameraFinishBadge(
-                          label: '白',
-                          silver: false,
-                          swatchColor: GlBackdrops.finishWhite,
-                        ),
-                        CameraFinish.orange => const GlCameraFinishBadge(
-                          label: '橙',
-                          silver: false,
-                          swatchColor: GlBackdrops.finishOrange,
-                        ),
-                        null => null,
-                      },
-                      onTap: () {},
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    for (final String model in const <String>[
-      'EOS R5 Mark II',
-      'EOS R6 Mark III',
-      'EOS R8 Mark II',
-    ]) {
-      _expectCenteredCardModel(tester, model, minCardWidth: 130);
-    }
-    expect(find.byType(GlCameraFinishBadge), findsNWidgets(20));
-  });
-
-  testWidgets('CameraPanel uses 4-col Windows / 2-col Android brand sections', (
-    WidgetTester tester,
-  ) async {
-    final List<({Size size, bool touch, double minCardWidth})> viewports =
-        <({Size size, bool touch, double minCardWidth})>[
-          (size: const Size(1280, 680), touch: false, minCardWidth: 130),
-          (size: const Size(360, 780), touch: true, minCardWidth: 120),
-        ];
-
-    for (final ({Size size, bool touch, double minCardWidth}) vp in viewports) {
-      tester.view.physicalSize = vp.size;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      final FakeAppPlatform fake = FakeAppPlatform(
-        isAndroid: vp.touch,
-        isWindows: !vp.touch,
-        usesGallery: vp.touch,
-      );
-      final GearLabController controller = GearLabController(fake);
-      addTearDown(controller.dispose);
-
-      await tester.pumpWidget(
-        _wrapApp(
-          touch: vp.touch,
-          Scaffold(
-            body: CameraPanel(
-              key: ValueKey<Size>(vp.size),
-              controller: controller,
-              autofocusSearch: false,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // In All view, brand headers group cameras and cards omit repeated brand labels.
-      expect(find.text('RICOH'), findsNWidgets(2)); // filter chip + section header
-
-      // Filter to CANON so EOS R5 Mark II / R6 Mark III / R8 Mark II are visible.
-      await tester.tap(find.text('CANON').first);
-      await tester.pumpAndSettle();
-
-      // Single-brand filter omits repeated CANON label inside every card.
-      expect(find.text('CANON'), findsOneWidget);
-      for (final String model in const <String>[
-        'EOS R5 Mark II',
-        'EOS R6 Mark III',
-        'EOS R8 Mark II',
-      ]) {
-        await tester.scrollUntilVisible(
-          find.text(model),
-          200,
-          scrollable: find.byType(Scrollable).last,
-        );
-        await tester.pumpAndSettle();
-        _expectCenteredCardModel(tester, model, minCardWidth: vp.minCardWidth);
-      }
-
-      // Filter to SONY to confirm black/silver α7C II finish badges render.
-      await tester.tap(find.text('SONY').first);
-      await tester.pumpAndSettle();
-      expect(find.text('黑'), findsOneWidget);
-      expect(find.text('银'), findsOneWidget);
-
-      // Filter to LUMIX to verify S5, S5M2, S1RM2, S1M2 are all shown cleanly.
-      await tester.tap(find.text('LUMIX').first);
-      await tester.pumpAndSettle();
-      for (final String model in const <String>['S5', 'S5M2', 'S1RM2', 'S1M2']) {
-        expect(find.text(model), findsOneWidget);
-      }
-      if (vp.touch) {
-        // Android Scheme B sheet omits the redundant bottom Done footer.
-        expect(find.text('完成'), findsNothing);
-      }
-    }
-  });
-
-  testWidgets('EditorPage keeps bottom export bar visible on small Windows viewport', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(1280, 640);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    final FakeAppPlatform fake = FakeAppPlatform(
-      isWindows: true,
-      usesGallery: false,
-      supportsOpenFolder: true,
-    );
-    final GearLabController controller = GearLabController(fake);
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(
-      _wrapApp(touch: false, EditorPage(controller: controller)),
-    );
-    await tester.pumpAndSettle();
-
-    final Finder exportCurrent = find.text('导出当前');
-    expect(exportCurrent, findsOneWidget);
-    final Rect buttonRect = tester.getRect(exportCurrent);
-    expect(buttonRect.bottom, lessThanOrEqualTo(640));
-    expect(buttonRect.top, greaterThan(0));
-  });
+  tearDown(CameraCatalog.clearCacheForTesting);
 
   testWidgets('GlChoiceTile and GlTextField keep zero vertical jitter on state/input changes', (
     WidgetTester tester,
@@ -239,7 +59,7 @@ void main() {
     addTearDown(textCtrl.dispose);
 
     await tester.pumpWidget(
-      _wrapApp(
+      wrapTestApp(
         touch: false,
         StatefulBuilder(
           builder: (BuildContext context, StateSetter setState) {
@@ -270,10 +90,7 @@ void main() {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    GlTextField(
-                      controller: textCtrl,
-                      hint: '自动识别机型',
-                    ),
+                    GlTextField(controller: textCtrl, hint: '自动识别机型'),
                   ],
                 ),
               ),
@@ -289,44 +106,27 @@ void main() {
     final Rect fieldBefore = tester.getRect(find.byType(GlTextField));
     expect(fieldBefore.height, 32.0);
 
-    // Toggle selected option and verify 0.0px vertical shift
     await tester.tap(find.text('超清'));
     await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(GlChoiceTile).first).height, tileBefore.height);
+    expect(tester.getRect(find.text('超清')).top, labelBefore.top);
 
-    final Rect labelAfter = tester.getRect(find.text('超清'));
-    final Rect tileAfter = tester.getRect(find.byType(GlChoiceTile).first);
-    expect(tileAfter.height, tileBefore.height);
-    expect(labelAfter.top, labelBefore.top);
-
-    // Focus and type mixed Latin + CJK text, verify TextField height stays 32.0px
     await tester.enterText(find.byType(TextField), 'Sony α7C II 海边日落');
     await tester.pumpAndSettle();
-    final Rect fieldAfter = tester.getRect(find.byType(GlTextField));
-    expect(fieldAfter.height, 32.0);
+    expect(tester.getRect(find.byType(GlTextField)).height, 32.0);
   });
 
   testWidgets('EditorPage TextFields allow Backspace, Delete, and Arrow keys without swallowing them', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(1280, 760);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    final FakeAppPlatform fake = FakeAppPlatform(
-      isWindows: true,
-      usesGallery: false,
-      supportsOpenFolder: true,
-    );
-    final GearLabController controller = GearLabController(fake);
+    setViewport(tester, const Size(1280, 760));
+    final GearLabController controller = GearLabController(FakeAppPlatform.windows());
     addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      _wrapApp(touch: false, EditorPage(controller: controller)),
-    );
+    await tester.pumpWidget(wrapTestApp(EditorPage(controller: controller), touch: false));
     await tester.pumpAndSettle();
 
-    // Switch to watermark mode and open the custom text editor
-    await tester.tap(find.text('水印'));
+    await tester.tap(find.text('印框'));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
@@ -338,12 +138,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.currentStyle.watermark.customText, 'asdasd');
 
-    // Verify Backspace reaches EditableText instead of being swallowed by shortcuts
     await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
     await tester.pumpAndSettle();
     expect(controller.currentStyle.watermark.customText, 'asdas');
 
-    // Verify ArrowLeft + Delete reaches EditableText too
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.delete);
     await tester.pumpAndSettle();
@@ -351,76 +149,1098 @@ void main() {
   });
 
   testWidgets(
-    'showCameraPanel guards double-pop on desktop and uses modal sheet on touch tablets',
+    'CameraPanel adapts 4-col desktop/tablet & 2-col phone grids and showCameraPanel guards double-pop',
     (WidgetTester tester) async {
-      // 1. Desktop (1280x800, touch: false): rapid double-tap on a card pops only the dialog, never root route.
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      final List<({Size size, bool touch, int expectedCols, double minCardWidth})> cases =
+          const <({Size size, bool touch, int expectedCols, double minCardWidth})>[
+            (size: Size(1280, 680), touch: false, expectedCols: 4, minCardWidth: 130),
+            (size: Size(360, 780), touch: true, expectedCols: 2, minCardWidth: 120),
+            (size: Size(960, 720), touch: true, expectedCols: 4, minCardWidth: 120),
+          ];
 
-      final FakeAppPlatform fake = FakeAppPlatform(
-        isWindows: true,
-        usesGallery: false,
-        supportsOpenFolder: true,
-      );
-      final GearLabController controller = GearLabController(fake);
-      addTearDown(controller.dispose);
+      for (int i = 0; i < cases.length; i++) {
+        final ({Size size, bool touch, int expectedCols, double minCardWidth}) vp = cases[i];
+        setViewport(tester, vp.size, registerReset: i == 0);
+        final GearLabController ctrl = GearLabController(
+          vp.touch ? FakeAppPlatform.android() : FakeAppPlatform.windows(),
+        );
+        addTearDown(ctrl.dispose);
 
-      await tester.pumpWidget(
-        _wrapApp(
-          touch: false,
-          Scaffold(
-            body: Builder(
-              builder: (BuildContext context) => Center(
-                child: ElevatedButton(
-                  onPressed: () => showCameraPanel(context, controller),
-                  child: const Text('OPEN_PANEL'),
-                ),
+        await tester.pumpWidget(
+          wrapTestApp(
+            touch: vp.touch,
+            Scaffold(
+              body: CameraPanel(
+                key: ValueKey<Size>(vp.size),
+                controller: ctrl,
+                autofocusSearch: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(_firstGridColumns(tester), vp.expectedCols, reason: 'Viewport ${vp.size}');
+        if (vp.touch) {
+          expect(find.byType(GlSheetHandle), findsOneWidget);
+          expect(find.text('完成'), findsNothing);
+        }
+
+        if (i < 2) {
+          await tester.tap(find.text('CANON').first);
+          await tester.pumpAndSettle();
+          expect(find.text('CANON'), findsOneWidget);
+          for (final String model in const <String>[
+            'EOS R5 Mark II',
+            'EOS R6 Mark III',
+            'EOS R8 Mark II',
+          ]) {
+            await tester.scrollUntilVisible(
+              find.text(model),
+              200,
+              scrollable: find.byType(Scrollable).last,
+            );
+            await tester.pumpAndSettle();
+            _expectCenteredCardModel(tester, model, minCardWidth: vp.minCardWidth);
+          }
+          if (i == 0) {
+            await tester.tap(find.text('SONY').first);
+            await tester.pumpAndSettle();
+            expect(find.byType(GlCameraFinishBadge), findsAtLeastNWidgets(2));
+          }
+        }
+        expect(tester.takeException(), isNull);
+      }
+
+      // showCameraPanel: rapid double-tap pops only Dialog (never root route), and touch tablet uses sheet.
+      setViewport(tester, const Size(1280, 800), registerReset: false);
+      final GearLabController panelCtrl = GearLabController(FakeAppPlatform.windows());
+      addTearDown(panelCtrl.dispose);
+
+      Widget triggerButton(String label, {required bool touch}) => wrapTestApp(
+        touch: touch,
+        Scaffold(
+          body: Builder(
+            builder: (BuildContext context) => Center(
+              child: ElevatedButton(
+                onPressed: () => showCameraPanel(context, panelCtrl),
+                child: Text(label),
               ),
             ),
           ),
         ),
       );
+
+      await tester.pumpWidget(triggerButton('OPEN_PANEL', touch: false));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OPEN_PANEL'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
 
       final Finder card = find.text('GR IIIx');
-      expect(card, findsOneWidget);
       await tester.tap(card);
       await tester.pump(const Duration(milliseconds: 20));
-      // Second tap during dialog pop animation must be ignored by _dismissed guard.
       await tester.tap(card, warnIfMissed: false);
       await tester.pumpAndSettle();
-
       expect(find.byType(Dialog), findsNothing);
       expect(find.text('OPEN_PANEL'), findsOneWidget);
-      expect(controller.currentStyle.cameraId, 'ricoh-gr3x');
+      expect(panelCtrl.currentStyle.cameraId, 'ricoh-gr3x');
 
-      // 2. Android touch tablet (1024x600 landscape, touch: true): routes to modal sheet without overflow.
-      tester.view.physicalSize = const Size(1024, 600);
-      await tester.pumpWidget(
-        _wrapApp(
-          touch: true,
-          Scaffold(
-            body: Builder(
-              builder: (BuildContext context) => Center(
-                child: ElevatedButton(
-                  onPressed: () => showCameraPanel(context, controller),
-                  child: const Text('OPEN_PANEL_TABLET'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      setViewport(tester, const Size(1024, 600), registerReset: false);
+      await tester.pumpWidget(triggerButton('OPEN_PANEL_TABLET', touch: true));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OPEN_PANEL_TABLET'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
       expect(find.text('GR IIIx'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Windows desktop inspector supports EXIF override, drag/keyboard reorder, film hide-screen, export split, and undo removal',
+    (WidgetTester tester) async {
+      setViewport(tester, const Size(1280, 640));
+      final TestWorkspace ws = createTestWorkspace(prefix: 'gearlab_win_ui_');
+      final List<String> paths = <String>[
+        for (int i = 0; i < 3; i++)
+          ws.writeJpeg(
+            'sample_$i.jpg',
+            bytes: buildJpegWithExif(
+              lensModel: 'NIKKOR Z 24-200mm f/4-6.3 VR',
+              dateTimeOriginal: '2026:06:04 14:59:00',
+            ),
+          ),
+      ];
+      await tester.runAsync(() async {
+        await ws.controller.initialize();
+        await ws.controller.addPaths(<String>[paths[0]]);
+      });
+
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: ws.controller), touch: false),
+      );
+      await tester.pumpAndSettle();
+
+      // Short 1280x640 viewport: ModeSwitcher in TopBar, single export CTA visible, dynamic footer width.
+      expect(tester.getRect(find.text('印框')).bottom, lessThanOrEqualTo(GlSize.topBar + 4));
+      expect(tester.getRect(find.text('胶卷')).bottom, lessThanOrEqualTo(GlSize.topBar + 4));
+      final Finder singleExport = find.text('导出作品');
+      expect(singleExport, findsOneWidget);
+      expect(find.text('导出当前'), findsNothing);
+      final Rect exportRect = tester.getRect(singleExport);
+      expect(exportRect.bottom, lessThanOrEqualTo(640));
+      expect(exportRect.top, greaterThan(500));
+      expect(find.text('拖入照片或文件夹'), findsOneWidget);
+      expect(find.text('2160 PX'), findsOneWidget);
+      ws.controller.saveExportSettings(width: 4096, quality: 92);
+      await tester.pumpAndSettle();
+      expect(find.text('4096 PX'), findsOneWidget);
+
+      // Expand viewport to standard desktop height for full Camera inspector interaction checks.
+      setViewport(tester, const Size(1280, 820), registerReset: false);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ReorderableFieldRow), findsNWidgets(5));
+      expect(find.text('NIKKOR Z 24-200mm f/4-6.3 VR'), findsOneWidget);
+      expect(find.text('2026.06.04 14:59'), findsOneWidget);
+
+      // Lens inline editor override + restore EXIF.
+      await tester.tap(find.text('NIKKOR Z 24-200mm f/4-6.3 VR'));
+      await tester.pumpAndSettle();
+      expect(ws.controller.currentStyle.showCameraLens, isTrue);
+      expect(tester.getRect(find.byType(GlTextField).first).height, closeTo(32.0, 0.5));
+      await tester.enterText(find.byType(TextField), 'Custom 50mm f/1.2');
+      await tester.pumpAndSettle();
+      expect(ws.controller.selectedPhoto!.exif.customLens, 'Custom 50mm f/1.2');
+      await tester.tap(find.byTooltip('恢复原图 EXIF'));
+      await tester.pumpAndSettle();
+      expect(ws.controller.selectedPhoto!.exif.hasCustomLens, isFalse);
+
+      // Pointer drag on desktop handle reorders fields; Location toggle auto-opens inline editor.
+      await dragFieldHandle(tester, index: 0, delta: const Offset(0, 56));
+      expect(ws.controller.currentStyle.cameraFieldOrder.first, CameraTextField.params);
+      expect(ws.controller.currentStyle.cameraFieldOrder[1], CameraTextField.title);
+
+      await tester.ensureVisible(find.text('地点'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('地点').last);
+      await tester.pumpAndSettle();
+      expect(ws.controller.currentStyle.showCameraLocation, isTrue);
+      await tester.enterText(find.byType(TextField), '川西 · 四姑娘山');
+      await tester.pumpAndSettle();
+      expect(ws.controller.currentStyle.cameraLocation, '川西 · 四姑娘山');
+
+      // Keyboard ArrowUp on focused desktop drag handle reorders without pointer drag.
+      Focus.of(tester.element(find.byIcon(Icons.drag_indicator).at(1))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(ws.controller.currentStyle.cameraFieldOrder.first, CameraTextField.title);
+
+      // Dragging row 2 while row 0's inline editor is open collapses row 0 and reorders cleanly.
+      await tester.ensureVisible(find.text('标题'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('标题'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GlTextField), findsOneWidget);
+      final Finder thirdHandle = find
+          .ancestor(of: find.byIcon(Icons.drag_indicator).at(2), matching: find.byType(SizedBox))
+          .first;
+      await tester.ensureVisible(thirdHandle);
+      await tester.pumpAndSettle();
+      final Offset row0TopTarget = tester.getCenter(find.text('标题'));
+      final TestGesture dragBelowOpen = await tester.startGesture(tester.getCenter(thirdHandle));
+      await tester.pump(const Duration(milliseconds: 20));
+      await dragBelowOpen.moveTo(row0TopTarget);
+      await tester.pump(const Duration(milliseconds: 50));
+      await dragBelowOpen.up();
+      await tester.pumpAndSettle();
+      expect(ws.controller.currentStyle.cameraFieldOrder.first, CameraTextField.lens);
+
+      // Cancelled body long-press drag cleans up floating proxy cleanly.
+      final TestGesture cancelledLongPress = await tester.startGesture(
+        tester.getCenter(find.text('标题')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await cancelledLongPress.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Import 2 more photos (total = 3): drop hint hides, export bar splits,
+      // photo switch + resetStyle while inline editor open never throws setState-during-build.
+      await tester.ensureVisible(find.text('NIKKOR Z 24-200mm f/4-6.3 VR'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('NIKKOR Z 24-200mm f/4-6.3 VR'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => ws.controller.addPaths(<String>[paths[1], paths[2]]));
+      await tester.pumpAndSettle();
+      expect(find.text('拖入照片或文件夹'), findsNothing);
+      expect(find.text('导出当前'), findsOneWidget);
+      expect(find.text('导出 3 张作品'), findsOneWidget);
+
+      ws.controller.selectPhoto(1);
+      await tester.pumpAndSettle();
+      ws.controller.resetStyle();
+      await tester.pumpAndSettle();
+      expect(ws.controller.currentStyle.showCameraLens, isFalse);
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Film body hides Camera Screen section on desktop.
+      await tester.scrollUntilVisible(
+        find.text('胶片'),
+        -300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('胶片'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('AE-1'));
+      await tester.pumpAndSettle();
+      expect(ws.controller.template.id, 'canon-ae1-film');
+      expect(find.text('相机屏幕'), findsNothing);
+
+      // Removing photo offers Undo SnackBar and restores photo + cropAlign intact.
+      final String firstPath = ws.controller.photos.first.path;
+      ws.controller.setCollageCellCropAlign(firstPath, const Offset(0.4, -0.2));
+      await tester.tap(find.byTooltip('移除照片').first);
+      await tester.pumpAndSettle();
+      expect(ws.controller.photos.length, 2);
+      expect(find.text('撤销'), findsOneWidget);
+      await tester.tap(find.text('撤销'));
+      await tester.pumpAndSettle();
+      expect(ws.controller.photos.length, 3);
+      expect(ws.controller.currentStyle.collage.cropAlignFor(firstPath), const Offset(0.4, -0.2));
+    },
+  );
+
+  testWidgets('Windows desktop shows grab cursor on drag handles and click cursor on controls', (
+    WidgetTester tester,
+  ) async {
+    setViewport(tester, const Size(1280, 800));
+    final TestWorkspace ws = createTestWorkspace(prefix: 'gearlab_cursor_ui_');
+    final List<String> paths = <String>[
+      for (int i = 1; i <= 3; i++) ws.writeJpeg('c0$i.jpg', width: 200, height: 150),
+    ];
+    await tester.runAsync(() async {
+      await ws.controller.initialize();
+      await ws.controller.addPaths(paths);
+      ws.controller.setComposeMode(ComposeMode.collage);
+      ws.controller.setCollageTemplate(CollageTemplate.grid4);
+    });
+
+    await tester.pumpWidget(
+      wrapTestApp(EditorPage(controller: ws.controller), touch: false),
+    );
+    await tester.pump();
+
+    final TestGesture mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      pointer: 1,
+    );
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+
+    Future<MouseCursor?> cursorAt(Finder target) async {
+      await mouse.moveTo(tester.getCenter(target));
+      await tester.pump();
+      return RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
+    }
+
+    expect(await cursorAt(find.byIcon(Icons.drag_indicator).first), SystemMouseCursors.grab);
+    expect(await cursorAt(find.text('导出拼图').first), SystemMouseCursors.click);
+    expect(await cursorAt(find.byIcon(Icons.add).first), SystemMouseCursors.click);
+    expect(await cursorAt(find.text('印框').first), SystemMouseCursors.click);
+    expect(await cursorAt(find.text('c01.jpg')), SystemMouseCursors.click);
+    expect(await cursorAt(find.byIcon(Icons.close).first), SystemMouseCursors.click);
+
+    await tester.pumpWidget(
+      wrapTestApp(
+        touch: false,
+        const Scaffold(
+          body: Center(
+            child: GlButton(
+              label: 'Disabled',
+              variant: GlButtonVariant.primary,
+              onPressed: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(await cursorAt(find.text('Disabled')), SystemMouseCursors.basic);
+  });
+
+  testWidgets(
+    'Android lists support >=48dp off-center handle drag, long-press drag, quick-edit sheets, and TalkBack',
+    (WidgetTester tester) async {
+      setViewport(tester, const Size(390, 844));
+      final GearLabController ctrl = GearLabController(FakeAppPlatform.android());
+      addTearDown(ctrl.dispose);
+      ctrl.setComposeMode(ComposeMode.watermark);
+      ctrl.setWatermarkLayout(WatermarkLayout.splitBar);
+
+      await tester.pumpWidget(wrapTestApp(EditorPage(controller: ctrl), touch: true));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('文字'));
+      await tester.pumpAndSettle();
+
+      // Compact split-bar row stride (<72px) and single-speech TalkBack semantics.
+      expect(find.text('左栏内容'), findsOneWidget);
+      expect(find.text('右栏内容'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('拍摄日期')).top - tester.getRect(find.text('机型')).top,
+        lessThan(72.0),
+      );
+      final SemanticsHandle sem = tester.ensureSemantics();
+      try {
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('自定义文字, 添加签名、地点或一句话')),
+          matchesSemantics(isButton: true, hasTapAction: true),
+        );
+      } finally {
+        sem.dispose();
+      }
+
+      // Centered mode: >=48dp off-center handle drag beats outer SingleChildScrollView + long-press drag.
+      await tester.tap(find.text('居中排版'));
+      await tester.pumpAndSettle();
+      final Finder firstHandle = find
+          .ancestor(of: find.byIcon(Icons.drag_indicator).first, matching: find.byType(SizedBox))
+          .first;
+      final Rect handleRect = tester.getRect(firstHandle);
+      expect(handleRect.width, greaterThanOrEqualTo(48.0));
+      expect(handleRect.height, greaterThanOrEqualTo(48.0));
+
+      await dragFieldHandle(
+        tester,
+        index: 0,
+        delta: const Offset(0, 70),
+        fromTopLeftInset: const Offset(6, 6),
+      );
+      expect(ctrl.currentStyle.watermark.fieldOrder.first, WatermarkField.params);
+      expect(ctrl.currentStyle.watermark.fieldOrder[1], WatermarkField.model);
+
+      final TestGesture longPressDrag = await tester.startGesture(
+        tester.getCenter(find.text('机型')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await longPressDrag.moveBy(const Offset(0, -64));
+      await tester.pump(const Duration(milliseconds: 50));
+      await longPressDrag.up();
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.watermark.fieldOrder.first, WatermarkField.model);
+
+      // Film DateBack uses horizontal GlChoicePillStrip (top-level Film mode).
+      ctrl.setComposeMode(ComposeMode.film);
+      ctrl.setDateBackEnabled(true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('日期'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GlChoicePillStrip), findsOneWidget);
+      await tester.ensureVisible(find.text('片间'));
+      await tester.tap(find.text('片间'));
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.watermark.dateBack.position, DateBackPosition.interFrame);
+
+      // Camera Text section: 5-row ReorderableFieldRow + quick-edit sheet + drag reorder.
+      ctrl.setComposeMode(ComposeMode.camera);
+      ctrl.setCameraFieldEnabled(CameraTextField.title, false);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('文字'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReorderableFieldRow), findsNWidgets(5));
+      expect(find.byType(GlTextField), findsNothing);
+
+      await tester.tap(find.text('标题'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Kyoto Dusk');
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.title, 'Kyoto Dusk');
+      expect(ctrl.currentStyle.showTitle, isTrue);
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+
+      await dragFieldHandle(tester, index: 0, delta: const Offset(0, 70));
+      expect(ctrl.currentStyle.cameraFieldOrder.first, CameraTextField.params);
+      expect(ctrl.currentStyle.cameraFieldOrder[1], CameraTextField.title);
+
+      // Collage Before/After paired quick-edit sheet.
+      ctrl.setComposeMode(ComposeMode.collage);
+      ctrl.setCollageTemplate(CollageTemplate.beforeAfterH);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('样式'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('显示 Before / After 标识'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'RAW');
+      await tester.enterText(find.byType(TextField).last, 'EDIT');
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.collage.beforeLabel, 'RAW');
+      expect(ctrl.currentStyle.collage.afterLabel, 'EDIT');
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Camera Bold/Italic toggles and Scheme A Solo Camera work on Windows and Android', (
+    WidgetTester tester,
+  ) async {
+    // Windows desktop
+    setViewport(tester, const Size(1280, 820));
+    final GearLabController winCtrl = GearLabController(FakeAppPlatform.windows());
+    addTearDown(winCtrl.dispose);
+
+    await tester.pumpWidget(wrapTestApp(EditorPage(controller: winCtrl), touch: false));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byIcon(Icons.format_bold));
+    await tester.tap(find.byIcon(Icons.format_bold));
+    await tester.tap(find.byIcon(Icons.format_italic));
+    await tester.pumpAndSettle();
+    expect(winCtrl.currentStyle.cameraBold, isFalse);
+    expect(winCtrl.currentStyle.cameraItalic, isTrue);
+
+    await tester.scrollUntilVisible(
+      find.text('仅显示相机'),
+      220,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('仅显示相机'));
+    await tester.pumpAndSettle();
+    expect(winCtrl.currentStyle.cameraOnly, isTrue);
+    expect(winCtrl.currentStyle.soloCameraAspect, SoloCameraAspect.r3x4);
+    expect(find.text('仅相机 3:4'), findsOneWidget);
+
+    await tester.tap(find.text('1:1'));
+    await tester.pumpAndSettle();
+    expect(winCtrl.currentStyle.soloCameraAspect, SoloCameraAspect.r1x1);
+    expect(find.text('仅相机 1:1'), findsOneWidget);
+
+    winCtrl.setEyedropperActive(true);
+    expect(winCtrl.eyedropperActive.value, isFalse);
+
+    // Android phone
+    setViewport(tester, const Size(360, 780), registerReset: false);
+    final GearLabController andCtrl = GearLabController(FakeAppPlatform.android());
+    addTearDown(andCtrl.dispose);
+
+    await tester.pumpWidget(wrapTestApp(EditorPage(controller: andCtrl), touch: true));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('文字'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byIcon(Icons.format_italic));
+    await tester.tap(find.byIcon(Icons.format_italic));
+    await tester.pumpAndSettle();
+    expect(andCtrl.currentStyle.cameraItalic, isTrue);
+
+    await tester.tap(find.text('版面'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅显示相机'));
+    await tester.pumpAndSettle();
+    expect(andCtrl.currentStyle.cameraOnly, isTrue);
+    expect(andCtrl.currentStyle.soloCameraAspect, SoloCameraAspect.r3x4);
+
+    andCtrl.setCamera('leica-m6-film');
+    await tester.pumpAndSettle();
+    expect(find.text('屏幕'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Android and desktop survive 1.5x text scale, IME, SafeArea landscape, System Back, and narrow bottom sheets',
+    (WidgetTester tester) async {
+      // 1. Android PopScope Back collapses sheet + 340dp IME + 680x360 landscape.
+      setViewport(tester, const Size(390, 780));
+      final GearLabController andCtrl = GearLabController(FakeAppPlatform.android());
+      addTearDown(andCtrl.dispose);
+
+      await tester.pumpWidget(wrapTestApp(EditorPage(controller: andCtrl), touch: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('文字'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('收起'), findsOneWidget);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      tester.view.viewInsets = FakeViewPadding.zero;
+      setViewport(tester, const Size(680, 360), registerReset: false);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final ByteData popMsg = const JSONMethodCodec().encodeMethodCall(
+        const MethodCall('popRoute'),
+      );
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'flutter/navigation',
+        popMsg,
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('收起'), findsNothing);
+
+      // 2. Compact landscape with horizontal SafeArea + 140dp IME.
+      setViewport(tester, const Size(560, 320), registerReset: false);
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: true,
+          mediaQuery: const MediaQueryData(
+            size: Size(560, 320),
+            padding: EdgeInsets.only(left: 32, right: 32, top: 8, bottom: 16),
+            viewInsets: EdgeInsets.only(bottom: 140),
+          ),
+          EditorPage(controller: andCtrl),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('文字'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.takeException(), isNull);
+
+      // 3. 412dp phone @ 1.5x text scale collapses top-bar export CTA to icon-only.
+      setViewport(tester, const Size(412, 820), registerReset: false);
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: true,
+          textScaleFactor: 1.5,
+          EditorPage(key: const ValueKey<String>('p412'), controller: andCtrl),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.descendant(of: find.byType(FilledButton).first, matching: find.byType(Icon)),
+        findsOneWidget,
+      );
+
+      // 4. Narrow 320x480 @ 1.5x + 160dp IME quick-edit sheet, plus 320x680 @ 1.5x Export & Preferences sheets.
+      setViewport(tester, const Size(320, 480), registerReset: false);
+      andCtrl.setComposeMode(ComposeMode.watermark);
+      andCtrl.setWatermarkLayout(WatermarkLayout.centered);
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: true,
+          textScaleFactor: 1.5,
+          EditorPage(key: const ValueKey<String>('p320'), controller: andCtrl),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('文字'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('自定义文字'));
+      await tester.tap(find.text('自定义文字'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 160);
+      await tester.pumpAndSettle();
+      expect(find.text('编辑自定义文字'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      tester.view.viewInsets = FakeViewPadding.zero;
+
+      setViewport(tester, const Size(320, 680), registerReset: false);
+      for (final Widget sheet in <Widget>[
+        ExportDialog(controller: andCtrl, asBottomSheet: true),
+        PreferencesDialog(controller: andCtrl, asBottomSheet: true),
+      ]) {
+        await tester.pumpWidget(
+          wrapTestApp(
+            touch: true,
+            textScaleFactor: 1.5,
+            Scaffold(body: sheet),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      // 5. Desktop English collage library @ 1.25x & medium 1000x760 camera typography @ 1.5x.
+      setViewport(tester, const Size(1280, 760), registerReset: false);
+      final GearLabController winCtrl = GearLabController(FakeAppPlatform.windows());
+      addTearDown(winCtrl.dispose);
+      winCtrl.setComposeMode(ComposeMode.collage);
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: false,
+          locale: const Locale('en'),
+          textScaleFactor: 1.25,
+          EditorPage(key: const ValueKey<String>('win_en'), controller: winCtrl),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Library'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      setViewport(tester, const Size(1000, 760), registerReset: false);
+      winCtrl.setComposeMode(ComposeMode.camera);
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: false,
+          textScaleFactor: 1.5,
+          EditorPage(key: const ValueKey<String>('win_1000'), controller: winCtrl),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.format_bold), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // 6. Landscape phone (<480dp tall) stays in compact sheet layout with zero overflow.
+      setViewport(tester, const Size(840, 390), registerReset: false);
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: true,
+          EditorPage(key: const ValueKey<String>('and_land'), controller: andCtrl),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('胶卷'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Empty stage stays empty without photos (even with cameraOnly), Ctrl+Z restores deleted photo, and Android keeps stage arrows',
+    (WidgetTester tester) async {
+      setViewport(tester, const Size(1280, 800));
+      final TestWorkspace ws = createTestWorkspace(prefix: 'gearlab_craft_');
+      final GearLabController ctrl = ws.controller;
+      await tester.runAsync(() => ctrl.initialize(backgroundCameras: false));
+
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: ctrl), touch: false),
+      );
+      await tester.pumpAndSettle();
+
+      // Empty stage stays on GlEmptyState with no sample button, even when cameraOnly is toggled.
+      expect(find.text('把照片装进相机里'), findsOneWidget);
+      expect(find.text('试用示例照片'), findsNothing);
+      ctrl.setCameraOnly(true);
+      await tester.pumpAndSettle();
+      expect(find.text('把照片装进相机里'), findsOneWidget);
+      ctrl.setCameraOnly(false);
+      await tester.pumpAndSettle();
+
+      // Import two photos; Delete removes active photo and Ctrl+Z restores it cleanly.
+      final String p1 = ws.writeJpeg('p1.jpg', width: 64, height: 48);
+      final String p2 = ws.writeJpeg('p2.jpg', width: 64, height: 48);
+      await tester.runAsync(() => ctrl.addPaths(<String>[p1, p2]));
+      await tester.pumpAndSettle();
+      expect(ctrl.photos.length, 2);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(ctrl.photos.length, 1);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(ctrl.photos.length, 2);
+
+      // Android compact stage retains left/right chevron arrows for switching photos.
+      setViewport(tester, const Size(390, 844), registerReset: false);
+      ctrl.selectPhoto(0);
+      await tester.pumpWidget(
+        wrapTestApp(
+          EditorPage(key: const ValueKey<String>('and_arrows'), controller: ctrl),
+          touch: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.pumpAndSettle();
+      expect(ctrl.selectedIndex, 1);
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      expect(ctrl.selectedIndex, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Custom camera tab, creator dialog spec hint, 8-handle cropper, and Solo orientation sync work cleanly',
+    (WidgetTester tester) async {
+      setViewport(tester, const Size(1280, 800));
+      final TestWorkspace ws = createTestWorkspace(prefix: 'gearlab_custom_ui_');
+      final GearLabController ctrl = ws.controller;
+      final String photoPath = ws.writeJpeg('landscape.jpg', width: 96, height: 64);
+      await tester.runAsync(() async {
+        await ctrl.initialize();
+        await ctrl.addPaths(<String>[photoPath]);
+      });
+
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: ctrl), touch: false),
+      );
+      await tester.pumpAndSettle();
+
+      // Short category tabs show 数码 / 胶片 / 自定义 and omit empty 无人机.
+      expect(find.text('数码'), findsOneWidget);
+      expect(find.text('胶片'), findsOneWidget);
+      expect(find.text('自定义'), findsOneWidget);
+      expect(find.text('无人机'), findsNothing);
+
+      // Switching to 自定义 shows 新增模板 card and opens creator dialog with spec guidance.
+      await tester.tap(find.text('自定义'));
+      await tester.pumpAndSettle();
+      expect(find.text('新增模板'), findsOneWidget);
+      await tester.tap(find.text('新增模板'));
+      await tester.pumpAndSettle();
+      expect(find.text('添加自定义相机模板'), findsOneWidget);
+      expect(find.text('模板图片规格建议'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      // Layout section omits removed 自定义占比, and 仅显示相机 inherits
+      // vertical/horizontal camera orientation from the active Photo & Body layout.
+      final Finder inspectorScrollable = find
+          .byWidgetPredicate(
+            (Widget w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .last;
+      await tester.scrollUntilVisible(
+        find.text('仅显示相机'),
+        300,
+        scrollable: inspectorScrollable,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('自定义占比'), findsNothing);
+
+      // On landscape photo -> entering 仅显示相机 keeps camera horizontal.
+      ctrl.setSoloCameraOrientation(PortraitCameraOrientation.cw90);
+      await tester.tap(find.text('仅显示相机'));
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.cameraOnly, isTrue);
+      expect(
+        ctrl.currentStyle.soloCameraOrientation,
+        PortraitCameraOrientation.horizontal,
+      );
+
+      // Return to 图文拼排, switch to portrait photo (vertical cw90 camera) ->
+      // entering 仅显示相机 automatically preserves vertical orientation.
+      await tester.tap(find.text('图文拼排'));
+      await tester.pumpAndSettle();
+      final String portraitPath = ws.writeJpeg('portrait.jpg', width: 64, height: 96);
+      await tester.runAsync(() => ctrl.addPaths(<String>[portraitPath]));
+      ctrl.selectPhoto(1);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('仅显示相机'));
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.cameraOnly, isTrue);
+      expect(
+        ctrl.currentStyle.soloCameraOrientation,
+        PortraitCameraOrientation.cw90,
+      );
+
+      // If portrait Photo & Body was explicitly set to horizontal, 仅显示相机 mirrors horizontal too.
+      await tester.tap(find.text('图文拼排'));
+      await tester.pumpAndSettle();
+      ctrl.setPortraitCameraOrientation(PortraitCameraOrientation.horizontal);
+      await tester.tap(find.text('仅显示相机'));
+      await tester.pumpAndSettle();
+      expect(
+        ctrl.currentStyle.soloCameraOrientation,
+        PortraitCameraOrientation.horizontal,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Android narrow phone @ 1.5x text scale: CameraPanel header + full custom camera pick -> save -> edit -> delete flow.
+      setViewport(tester, const Size(360, 780), registerReset: false);
+      final TestWorkspace andWs = createTestWorkspace(
+        prefix: 'gearlab_custom_and_',
+        android: true,
+      );
+      final String customSrc = andWs.writeJpeg('custom_body.jpg', width: 96, height: 64);
+      andWs.platform.pickImagePathsResult = <String>[customSrc];
+      final GearLabController andCtrl = andWs.controller;
+      await tester.runAsync(() => andCtrl.initialize(backgroundCameras: false));
+
+      await tester.pumpWidget(
+        wrapTestApp(
+          Builder(
+            builder: (BuildContext ctx) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => showCameraPanel(ctx, andCtrl),
+                  child: const Text('OPEN_CUSTOM_PANEL'),
+                ),
+              ),
+            ),
+          ),
+          touch: true,
+          textScaleFactor: 1.5,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OPEN_CUSTOM_PANEL'));
+      await tester.pumpAndSettle();
+      expect(find.text('新增模板'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('新增模板'));
+      await tester.pumpAndSettle();
+      expect(find.text('添加自定义相机模板'), findsOneWidget);
+
+      await tester.tap(find.text('选择模板图片'));
+      await tester.pump();
+      for (int i = 0; i < 40 && find.text('更换图片').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('更换图片'), findsOneWidget);
+
+      // Verify 8-handle 0-slop screen cropper on touch bottom sheet:
+      // 1) Drag top-right corner outward -> increases width & moves top upward (not hijacked as move!).
+      // 2) Drag bottom edge vertically downward -> increases height without sheet scrolling!
+      // 3) Drag interior -> moves box while keeping width/height constant!
+      // 4) Toggle 2x zoom cleanly.
+      final Finder cropStage = find.descendant(
+        of: find.byType(GlDialogFrame),
+        matching: find.byWidgetPredicate(
+          (Widget w) =>
+              w is RawGestureDetector &&
+              w.behavior == HitTestBehavior.translucent &&
+              w.gestures.length == 1,
+        ),
+      );
+      expect(cropStage, findsOneWidget);
+      await tester.ensureVisible(cropStage);
+      await tester.pumpAndSettle();
+      final Rect stageRect = tester.getRect(cropStage);
+      // Stage has pad=12, image is 96x64 (aspect 1.5), default screenRect = (0.16, 0.34, 0.50, 0.48).
+      final double availW = stageRect.width - 24.0;
+      final double availH = stageRect.height - 24.0;
+      double drawW = availW;
+      double drawH = drawW / 1.5;
+      if (drawH > availH) {
+        drawH = availH;
+        drawW = drawH * 1.5;
+      }
+      final Rect imgRect = Rect.fromLTWH(
+        stageRect.left + (stageRect.width - drawW) / 2,
+        stageRect.top + (stageRect.height - drawH) / 2,
+        drawW,
+        drawH,
+      );
+      final Offset topRightCorner = Offset(
+        imgRect.left + (0.16 + 0.50) * imgRect.width,
+        imgRect.top + 0.34 * imgRect.height,
+      );
+      final TestGesture cornerDrag = await tester.startGesture(topRightCorner);
+      await tester.pump(const Duration(milliseconds: 16));
+      await cornerDrag.moveBy(const Offset(24, -20));
+      await tester.pump(const Duration(milliseconds: 16));
+      await cornerDrag.up();
+      await tester.pumpAndSettle();
+      // Readout badge must have grown beyond default "50% × 48%".
+      expect(find.text('50% × 48%'), findsNothing);
+
+      // Drag bottom edge vertically downward inside the scrollable bottom sheet.
+      final Offset bottomEdgeMid = Offset(
+        imgRect.left + 0.45 * imgRect.width,
+        imgRect.top + (0.34 + 0.48) * imgRect.height,
+      );
+      final TestGesture edgeDrag = await tester.startGesture(bottomEdgeMid);
+      await tester.pump(const Duration(milliseconds: 16));
+      await edgeDrag.moveBy(const Offset(0, 18));
+      await tester.pump(const Duration(milliseconds: 16));
+      await edgeDrag.up();
+      await tester.pumpAndSettle();
+
+      // Toggle 2x zoom in & back to 1x cleanly.
+      await tester.tap(find.text('放大 2×'));
+      await tester.pumpAndSettle();
+      expect(find.text('还原 1×'), findsOneWidget);
+      await tester.tap(find.text('还原 1×'));
+      await tester.pumpAndSettle();
+      expect(find.text('放大 2×'), findsOneWidget);
+
+      await tester.tap(find.text('保存模板'));
+      await tester.pump();
+      for (int i = 0; i < 40 && andCtrl.customCameras.value.isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(andCtrl.customCameras.value.length, 1);
+      // Saved screen rect reflects BOTH corner resize and vertical bottom-edge drag.
+      expect(andCtrl.customCameras.value.single.screen.width, greaterThan(0.55));
+      expect(andCtrl.customCameras.value.single.screen.height, greaterThan(0.62));
+      expect(tester.takeException(), isNull);
+
+      // Android inline Camera strip also displays an explicit edit icon on custom templates.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: andCtrl), touch: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('相机'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('自定义'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+
+      // Re-open edit dialog via strip edit icon, confirm delete, and verify clean removal.
+      await tester.tap(find.byIcon(Icons.edit_outlined).first);
+      await tester.pumpAndSettle();
+      expect(find.text('编辑自定义模板'), findsOneWidget);
+      await tester.tap(find.text('删除模板').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除模板').last);
+      await tester.pumpAndSettle();
+      expect(andCtrl.customCameras.value, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Multi-step style Undo/Redo, EXIF suggestion pill, cross-mode 35mm, opaque color picker, and medium collage manager work',
+    (WidgetTester tester) async {
+      setViewport(tester, const Size(1280, 800));
+      final TestWorkspace ws = createTestWorkspace(prefix: 'gearlab_p1_all_');
+      final GearLabController ctrl = ws.controller;
+      final List<String> paths = <String>[
+        for (int i = 0; i < 5; i++) ws.writeJpeg('p$i.jpg', width: 96, height: 64),
+      ];
+      await tester.runAsync(() async {
+        await ctrl.initialize(backgroundCameras: false);
+        await ctrl.addPaths(paths);
+      });
+
+      // 1. Multi-step Undo/Redo across camera switch, transient slider, and EXIF override.
+      expect(ctrl.currentStyle.cameraId, 'ricoh-gr4');
+      final double initialScale = ctrl.currentStyle.cameraScale;
+      ctrl.setCamera('sony-a7-iv');
+      ctrl.previewStyleTransient((StyleSettings s) => s.cameraScale = 0.78);
+      ctrl.setCameraScale(0.78);
+      ctrl.setSelectedPhotoExifOverride(WatermarkField.lens, 'FE 35mm f/1.4 GM');
+      expect(ctrl.canUndoStyle, isTrue);
+
+      expect(ctrl.undoStyle(), isTrue);
+      expect(ctrl.selectedPhoto!.exif.customLens, isNull);
+      expect(ctrl.undoStyle(), isTrue);
+      expect(ctrl.currentStyle.cameraScale, closeTo(initialScale, 0.001));
+      expect(ctrl.undoStyle(), isTrue);
+      expect(ctrl.currentStyle.cameraId, 'ricoh-gr4');
+      expect(ctrl.canRedoStyle, isTrue);
+      expect(ctrl.redoStyle(), isTrue);
+      expect(ctrl.currentStyle.cameraId, 'sony-a7-iv');
+
+      // Font hover-preview commit & eyedropper preview commit both restore original values on Undo.
+      final WatermarkFont origCamFont = ctrl.currentStyle.cameraFont;
+      ctrl.previewFontTransient(
+        mode: ComposeMode.camera,
+        font: WatermarkFont.serif,
+        customFontFamily: '',
+      );
+      ctrl.setCameraFont(WatermarkFont.serif);
+      expect(ctrl.currentStyle.cameraFont, WatermarkFont.serif);
+      expect(ctrl.undoStyle(), isTrue);
+      expect(ctrl.currentStyle.cameraFont, origCamFont);
+
+      final Color origTopColor = ctrl.currentStyle.topColor;
+      ctrl.previewTopColor(const Color(0xFF123456));
+      ctrl.setTopColor(const Color(0xFF123456));
+      expect(ctrl.currentStyle.topColor, const Color(0xFF123456));
+      expect(ctrl.undoStyle(), isTrue);
+      expect(ctrl.currentStyle.topColor, origTopColor);
+
+      // Reset -> Edit B -> Undo follows strict LIFO without stranding duplicates.
+      final StyleUndoSnapshot resetSnap = ctrl.resetStyle();
+      ctrl.setCamera('nikon-z8');
+      expect(ctrl.undoStyle(), isTrue);
+      expect(ctrl.currentStyle.cameraId, 'ricoh-gr4');
+      expect(ctrl.undoStyle(), isTrue);
+      expect(ctrl.currentStyle.cameraId, 'sony-a7-iv');
+      // Already undone via stack -> stale SnackBar restore is safely rejected.
+      expect(ctrl.restoreStyleSnapshot(resetSnap), isFalse);
+
+      // 2. EXIF suggestion pill + same-model finish suppression + cross-mode 35mm switch.
+      ctrl.selectedPhoto!.exif = const PhotoExif(
+        make: 'NIKON CORPORATION',
+        model: 'NIKON Z 5_2',
+        focalLength: 23,
+        focalLength35mm: 35,
+      );
+      expect(ctrl.suggestedExifCamera?.id, 'nikon-z5ii');
+
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: ctrl), touch: false),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('检测到 EXIF：Nikon Z5II'), findsOneWidget);
+      await tester.tap(find.text('切换机身'));
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.cameraId, 'nikon-z5ii');
+      expect(find.text('检测到 EXIF：Nikon Z5II'), findsNothing);
+
+      // Same physical model family (black vs silver Zf) never triggers a nag pill.
+      ctrl.setCamera('nikon-zf-b');
+      ctrl.selectedPhoto!.exif = const PhotoExif(
+        make: 'NIKON CORPORATION',
+        model: 'NIKON Z f',
+      );
+      expect(ctrl.suggestedExifCamera, isNull);
+
+      // Cross-mode 等效 35mm 焦距 switch is exposed inside Camera mode too.
+      expect(find.text('等效 35mm 焦距'), findsOneWidget);
+
+      // 3. Medium viewport (840×900) Collage exposes Select & Reorder sheet + slot-limit SnackBar.
+      setViewport(tester, const Size(840, 900));
+      ctrl.setComposeMode(ComposeMode.collage);
+      ctrl.setCollageTemplate(CollageTemplate.grid4);
+      await tester.pumpAndSettle();
+      expect(find.text('选图与排序'), findsOneWidget);
+      await tester.tap(find.text('选图与排序'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GlDialogFrame), findsOneWidget);
+      // Tapping the 5th unselected photo circle triggers the slot-limit SnackBar.
+      final Finder fifthRow = find.text('p4.jpg');
+      expect(fifthRow, findsOneWidget);
+      final Finder fifthToggle = find.descendant(
+        of: find.byType(GlDialogFrame),
+        matching: find.bySemanticsLabel('p4.jpg'),
+      );
+      await tester.tap(fifthToggle);
+      await tester.pumpAndSettle();
+      expect(find.text('当前模板最多 4 张，请先取消一张'), findsOneWidget);
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+
+      // 4. Opaque GlColorPickerDialog hides opacity slider; alpha-enabled shows it.
+      await tester.pumpWidget(
+        wrapTestApp(
+          const Scaffold(
+            body: GlColorPickerDialog(initial: Color(0xFFFFFFFF)),
+          ),
+          touch: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('透明度'), findsNothing);
+
+      await tester.pumpWidget(
+        wrapTestApp(
+          const Scaffold(
+            body: GlColorPickerDialog(
+              initial: Color(0x80FFFFFF),
+              enableAlpha: true,
+            ),
+          ),
+          touch: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('透明度'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

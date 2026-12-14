@@ -8,6 +8,7 @@ import '../../l10n/generated/app_localizations.dart';
 import 'color_picker_dialog.dart';
 import 'editor_controller.dart';
 import 'font_picker_field.dart';
+import 'quick_text_edit_sheet.dart';
 
 class CollageSectionContent extends StatelessWidget {
   const CollageSectionContent({
@@ -31,9 +32,9 @@ class CollageSectionContent extends StatelessWidget {
         ? const EdgeInsets.fromLTRB(GlSpace.md, GlSpace.md, GlSpace.md, GlSpace.md)
         : const EdgeInsets.fromLTRB(
             GlSpace.lg,
-            GlSpace.md,
             GlSpace.lg,
-            GlSpace.md,
+            GlSpace.lg,
+            GlSpace.lg,
           );
     switch (index) {
       case 0:
@@ -117,6 +118,7 @@ class _CollageTemplateSection extends StatelessWidget {
       title: l10n.collageSectionTemplate,
       padding: padding,
       showHeader: showHeader,
+      showTopBorder: false,
       trailing: Text(
         col.template.isSlice
             ? l10n.collageSliceBadge(col.template.sliceCount)
@@ -432,9 +434,7 @@ class _CollageLayoutSection extends StatelessWidget {
                       onPressed: controller.resetCollageLayoutToDefaults,
                     )
                   : null,
-              child: Wrap(
-                spacing: GlSpace.xs,
-                runSpacing: GlSpace.xs,
+              child: GlChoicePillStrip(
                 children: CollageAspect.values.map((CollageAspect aspect) {
                   final bool selected = col.aspect == aspect;
                   return GlChoicePill(
@@ -608,38 +608,181 @@ class _CollageStyleSection extends StatelessWidget {
             ),
           if (!isSlice) ...<Widget>[
             const SizedBox(height: GlSpace.md),
-            GlSwitchRow(
-              label: l10n.collageShowHeader,
-              value: col.showHeader,
-              onChanged: controller.setCollageShowHeader,
-            ),
-            if (col.showHeader) ...<Widget>[
-              const SizedBox(height: GlSpace.xs),
-              GlTextField(
-                controller: headerController,
-                focusNode: headerFocus,
-                hint: l10n.collageHeaderHint,
-                semanticLabel: l10n.collageShowHeader,
-                maxLength: 80,
-                onChanged: controller.setCollageHeaderTitle,
-              ),
-            ],
-            const SizedBox(height: GlSpace.sm),
-            if (isBeforeAfter) ...<Widget>[
-              GlSwitchRow(
-                label: l10n.collageShowBaLabels,
-                value: col.showBeforeAfterLabels,
-                onChanged: controller.setCollageShowBeforeAfterLabels,
-              ),
-              if (col.showBeforeAfterLabels) ...<Widget>[
-                const SizedBox(height: 6),
-                _BeforeAfterLabelInputs(controller: controller),
-              ],
-            ] else
-              GlSwitchRow(
-                label: l10n.collageShowNumbers,
-                value: col.showNumbers,
-                onChanged: controller.setCollageShowNumbers,
+            if (context.useTouchSheet)
+              GlGroupedCard(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    GlQuickEditRow(
+                      label: l10n.collageShowHeader,
+                      previewText: col.headerTitle.trim().isNotEmpty
+                          ? col.headerTitle.trim()
+                          : l10n.watermarkTapToEditHint,
+                      hasValue: col.headerTitle.trim().isNotEmpty,
+                      enabled: col.showHeader,
+                      onToggleEnabled: controller.setCollageShowHeader,
+                      onTap: () => showGlQuickTextEditSheet(
+                        context,
+                        title: l10n.watermarkEditTitle(l10n.collageShowHeader),
+                        fields: <GlQuickEditField>[
+                          GlQuickEditField(
+                            label: l10n.collageShowHeader,
+                            hint: l10n.collageHeaderHint,
+                            initialValue: col.headerTitle,
+                            maxLength: 80,
+                            onChanged: (String v) {
+                              if (!controller.currentStyle.collage.showHeader &&
+                                  v.trim().isNotEmpty) {
+                                controller.setCollageShowHeader(true);
+                              }
+                              controller.setCollageHeaderTitle(v);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isBeforeAfter)
+                      GlQuickEditRow(
+                        label: l10n.collageShowBaLabels,
+                        showDividerTop: true,
+                        previewText:
+                            '${col.beforeLabel.trim().isNotEmpty ? col.beforeLabel.trim() : l10n.collageBeforeHint} / ${col.afterLabel.trim().isNotEmpty ? col.afterLabel.trim() : l10n.collageAfterHint}',
+                        hasValue:
+                            col.beforeLabel.trim().isNotEmpty ||
+                            col.afterLabel.trim().isNotEmpty,
+                        enabled: col.showBeforeAfterLabels,
+                        onToggleEnabled:
+                            controller.setCollageShowBeforeAfterLabels,
+                        onTap: () => showGlQuickTextEditSheet(
+                          context,
+                          title: l10n.watermarkEditTitle(
+                            l10n.collageShowBaLabels,
+                          ),
+                          fields: <GlQuickEditField>[
+                            GlQuickEditField(
+                              label: l10n.collageBeforeHint,
+                              hint: l10n.collageBeforeHint,
+                              initialValue: col.beforeLabel,
+                              maxLength: 24,
+                              onChanged: (String v) {
+                                if (!controller
+                                        .currentStyle
+                                        .collage
+                                        .showBeforeAfterLabels &&
+                                    v.trim().isNotEmpty) {
+                                  controller.setCollageShowBeforeAfterLabels(
+                                    true,
+                                  );
+                                }
+                                controller.setCollageBeforeLabel(v);
+                              },
+                            ),
+                            GlQuickEditField(
+                              label: l10n.collageAfterHint,
+                              hint: l10n.collageAfterHint,
+                              initialValue: col.afterLabel,
+                              maxLength: 24,
+                              onChanged: (String v) {
+                                if (!controller
+                                        .currentStyle
+                                        .collage
+                                        .showBeforeAfterLabels &&
+                                    v.trim().isNotEmpty) {
+                                  controller.setCollageShowBeforeAfterLabels(
+                                    true,
+                                  );
+                                }
+                                controller.setCollageAfterLabel(v);
+                              },
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: context.gl.lineSoft),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: GlSpace.md,
+                        ),
+                        child: GlSwitchRow(
+                          label: l10n.collageShowNumbers,
+                          value: col.showNumbers,
+                          onChanged: controller.setCollageShowNumbers,
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else
+              GlGroupedCard(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GlSpace.md,
+                        vertical: GlSpace.sm,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          GlSwitchRow(
+                            label: l10n.collageShowHeader,
+                            value: col.showHeader,
+                            onChanged: controller.setCollageShowHeader,
+                          ),
+                          if (col.showHeader) ...<Widget>[
+                            const SizedBox(height: GlSpace.xs),
+                            GlTextField(
+                              controller: headerController,
+                              focusNode: headerFocus,
+                              hint: l10n.collageHeaderHint,
+                              semanticLabel: l10n.collageShowHeader,
+                              maxLength: 80,
+                              onChanged: controller.setCollageHeaderTitle,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: context.gl.lineSoft),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GlSpace.md,
+                        vertical: GlSpace.sm,
+                      ),
+                      child: isBeforeAfter
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                GlSwitchRow(
+                                  label: l10n.collageShowBaLabels,
+                                  value: col.showBeforeAfterLabels,
+                                  onChanged:
+                                      controller.setCollageShowBeforeAfterLabels,
+                                ),
+                                if (col.showBeforeAfterLabels) ...<Widget>[
+                                  const SizedBox(height: GlSpace.xs),
+                                  _BeforeAfterLabelInputs(
+                                    controller: controller,
+                                  ),
+                                ],
+                              ],
+                            )
+                          : GlSwitchRow(
+                              label: l10n.collageShowNumbers,
+                              value: col.showNumbers,
+                              onChanged: controller.setCollageShowNumbers,
+                            ),
+                    ),
+                  ],
+                ),
               ),
             if (col.showHeader ||
                 (!isBeforeAfter && col.showNumbers) ||

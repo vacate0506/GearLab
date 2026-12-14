@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show Color, Offset;
+import 'dart:math' as math;
+import 'dart:ui' show Color, Offset, Rect;
 
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../../domain/catalog.dart';
@@ -23,6 +26,7 @@ class WorkspaceStore {
   Directory? _motionDir;
   Directory? _backgroundsDir;
   Directory? _fontsDir;
+  Directory? _customCamerasDir;
   bool _writingState = false;
   bool _stateDirty = false;
   Map<String, dynamic> Function()? _pendingStateProvider;
@@ -41,6 +45,7 @@ class WorkspaceStore {
     _motionDir = Directory(p.join(support.path, 'motion'));
     _backgroundsDir = Directory(p.join(support.path, 'backgrounds'));
     _fontsDir = Directory(p.join(support.path, 'fonts'));
+    _customCamerasDir = Directory(p.join(support.path, 'custom_cameras'));
     debugPrint('GEARLAB state file: ${_stateFile!.path}');
     if (!await _stateFile!.exists()) return null;
     final dynamic decoded = jsonDecode(await _stateFile!.readAsString());
@@ -131,6 +136,12 @@ class WorkspaceStore {
     'fonts',
     _fontsDir,
     (Directory d) => _fontsDir = d,
+  );
+
+  Future<Directory> _customCamerasDirectory() => _ensureSubDir(
+    'custom_cameras',
+    _customCamerasDir,
+    (Directory d) => _customCamerasDir = d,
   );
 
   static int _pathSeq = 0;
@@ -267,6 +278,480 @@ class WorkspaceStore {
     } catch (_) {}
   }
 
+  static const int kMaxCustomCameraFileBytes = 32 * 1024 * 1024;
+  static const int kMaxCustomCameraLongEdge = 960;
+
+  /// Inspects a candidate custom camera image to report its dimensions,
+  /// transparency status, and whether its corners are near-white (so the UI
+  /// can offer automatic white-background removal).
+  static Future<
+    ({
+      int width,
+      int height,
+      bool hasTransparency,
+      bool hasWhiteCorners,
+    })?
+  >
+  probeCustomCameraImage(String sourcePath) async {
+    try {
+      final File file = File(sourcePath);
+      if (!await file.exists()) return null;
+      final int length = await file.length();
+      if (length < 16 || length > kMaxCustomCameraFileBytes) return null;
+      final Uint8List bytes = await file.readAsBytes();
+      return await compute(_probeCustomCameraBytes, bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static ({
+    int width,
+    int height,
+    bool hasTransparency,
+    bool hasWhiteCorners,
+  })?
+  _probeCustomCameraBytes(Uint8List bytes) {
+    final img.Image? decoded = img.decodeImage(bytes);
+    if (decoded == null || decoded.width < 32 || decoded.height < 32) {
+      return null;
+    }
+    final List<(int, int)> corners = <(int, int)>[
+      (0, 0),
+      (decoded.width - 1, 0),
+      (0, decoded.height - 1),
+      (decoded.width - 1, decoded.height - 1),
+    ];
+    int transparentCorners = 0;
+    int whiteCorners = 0;
+    for (final (int cx, int cy) in corners) {
+      final img.Pixel px = decoded.getPixel(cx, cy);
+      if (decoded.hasAlpha && px.a.toInt() < 24) {
+        transparentCorners++;
+      } else if (px.r.toInt() >= 232 &&
+          px.g.toInt() >= 232 &&
+          px.b.toInt() >= 232) {
+        whiteCorners++;
+      }
+    }
+    return (
+      width: decoded.width,
+      height: decoded.height,
+      hasTransparency: transparentCorners >= 2,
+      hasWhiteCorners: transparentCorners < 2 && whiteCorners >= 3,
+    );
+  }
+
+  /// Processes and copies a user-selected camera template image into managed
+  /// `appData/custom_cameras/` as a tight-cropped transparent PNG (`≤960px`
+  /// long edge, never upscaled).
+  ///
+  /// Also returns [cropRect] normalized to the original uncropped source image
+  /// so any LCD screen rect framed on the raw preview remaps accurately into
+  /// the tight-cropped cutout coordinates.
+  Future<({String filePath, int width, int height, Rect cropRect})?>
+  importCustomCameraImage(
+    String sourcePath, {
+    bool removeWhiteBackground = false,
+  }) async {
+    try {
+      final File srcFile = File(sourcePath);
+      if (!await srcFile.exists()) return null;
+      final int length = await srcFile.length();
+      if (length < 16 || length > kMaxCustomCameraFileBytes) return null;
+      final Uint8List bytes = await srcFile.readAsBytes();
+      final ({
+        Uint8List pngBytes,
+        int width,
+        int height,
+        double cropL,
+        double cropT,
+        double cropW,
+        double cropH,
+      })?
+      processed = await compute(
+        _processCustomCameraBytesRequest,
+        (bytes: bytes, removeWhiteBackground: removeWhiteBackground),
+      );
+      if (processed == null) return null;
+      final Directory dir = await _customCamerasDirectory();
+      final String destPath = _timestampedPath(dir, sourcePath, '.png');
+      final File temp = File('$destPath.tmp');
+      await temp.writeAsBytes(processed.pngBytes, flush: true);
+      await temp.rename(destPath);
+      return (
+        filePath: destPath,
+        width: processed.width,
+        height: processed.height,
+        cropRect: Rect.fromLTWH(
+          processed.cropL,
+          processed.cropT,
+          processed.cropW,
+          processed.cropH,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Generates an in-memory PNG preview with border white-background cutout
+  /// applied in a background isolate, reusing the exact same pipeline as save.
+  static Future<
+    ({Uint8List pngBytes, int width, int height, Rect cropRect})?
+  >
+  previewCustomCameraCutout(String sourcePath) async {
+    try {
+      final File srcFile = File(sourcePath);
+      if (!await srcFile.exists()) return null;
+      final int length = await srcFile.length();
+      if (length < 16 || length > kMaxCustomCameraFileBytes) return null;
+      final Uint8List bytes = await srcFile.readAsBytes();
+      final ({
+        Uint8List pngBytes,
+        int width,
+        int height,
+        double cropL,
+        double cropT,
+        double cropW,
+        double cropH,
+      })?
+      processed = await compute(
+        _processCustomCameraBytesRequest,
+        (bytes: bytes, removeWhiteBackground: true),
+      );
+      if (processed == null) return null;
+      return (
+        pngBytes: processed.pngBytes,
+        width: processed.width,
+        height: processed.height,
+        cropRect: Rect.fromLTWH(
+          processed.cropL,
+          processed.cropT,
+          processed.cropW,
+          processed.cropH,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Persists already-processed custom camera PNG bytes into managed storage
+  /// atomically, avoiding duplicate isolate work when saving a live preview.
+  Future<String?> savePreprocessedCustomCameraBytes(
+    Uint8List pngBytes,
+    String hintSourcePath,
+  ) async {
+    try {
+      final Directory dir = await _customCamerasDirectory();
+      final String destPath = _timestampedPath(dir, hintSourcePath, '.png');
+      final File temp = File('$destPath.tmp');
+      await temp.writeAsBytes(pngBytes, flush: true);
+      await temp.rename(destPath);
+      return destPath;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static ({
+    Uint8List pngBytes,
+    int width,
+    int height,
+    double cropL,
+    double cropT,
+    double cropW,
+    double cropH,
+  })?
+  _processCustomCameraBytesRequest(
+    ({Uint8List bytes, bool removeWhiteBackground}) request,
+  ) {
+    final img.Image? decoded = img.decodeImage(request.bytes);
+    if (decoded == null || decoded.width < 32 || decoded.height < 32) {
+      return null;
+    }
+    final int w = decoded.width;
+    final int h = decoded.height;
+    final img.Image rgba = img.Image(width: w, height: h, numChannels: 4);
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final img.Pixel px = decoded.getPixel(x, y);
+        final int a = decoded.hasAlpha ? px.a.toInt() : 255;
+        if (a < 8) {
+          rgba.setPixelRgba(x, y, 0, 0, 0, 0);
+        } else {
+          rgba.setPixelRgba(x, y, px.r.toInt(), px.g.toInt(), px.b.toInt(), a);
+        }
+      }
+    }
+
+    if (request.removeWhiteBackground) {
+      _removeBorderWhiteBackground(rgba);
+    }
+
+    // Tight-crop to non-transparent bounding box.
+    int minX = w, minY = h, maxX = -1, maxY = -1;
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        if (rgba.getPixel(x, y).a.toInt() > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    final bool hasCrop = maxX >= minX && maxY >= minY;
+    final double cropL = hasCrop ? minX / w : 0.0;
+    final double cropT = hasCrop ? minY / h : 0.0;
+    final double cropW = hasCrop ? (maxX - minX + 1) / w : 1.0;
+    final double cropH = hasCrop ? (maxY - minY + 1) / h : 1.0;
+    img.Image cropped = hasCrop
+        ? img.copyCrop(
+            rgba,
+            x: minX,
+            y: minY,
+            width: maxX - minX + 1,
+            height: maxY - minY + 1,
+          )
+        : rgba;
+
+    final int longEdge = math.max(cropped.width, cropped.height);
+    if (longEdge > kMaxCustomCameraLongEdge) {
+      final double scale = kMaxCustomCameraLongEdge / longEdge;
+      cropped = img.copyResize(
+        cropped,
+        width: math.max(1, (cropped.width * scale).round()),
+        height: math.max(1, (cropped.height * scale).round()),
+        interpolation: img.Interpolation.cubic,
+      );
+    }
+
+    final Uint8List pngBytes = Uint8List.fromList(img.encodePng(cropped));
+    return (
+      pngBytes: pngBytes,
+      width: cropped.width,
+      height: cropped.height,
+      cropL: cropL,
+      cropT: cropT,
+      cropW: cropW,
+      cropH: cropH,
+    );
+  }
+
+  static void _removeBorderWhiteBackground(img.Image rgba) {
+    final int w = rgba.width;
+    final int h = rgba.height;
+    final List<(int, int)> corners = <(int, int)>[
+      (0, 0),
+      (w - 1, 0),
+      (0, h - 1),
+      (w - 1, h - 1),
+    ];
+    int sumR = 0, sumG = 0, sumB = 0, count = 0;
+    for (final (int cx, int cy) in corners) {
+      final img.Pixel px = rgba.getPixel(cx, cy);
+      if (px.a.toInt() >= 24 &&
+          px.r.toInt() >= 220 &&
+          px.g.toInt() >= 220 &&
+          px.b.toInt() >= 220) {
+        sumR += px.r.toInt();
+        sumG += px.g.toInt();
+        sumB += px.b.toInt();
+        count++;
+      }
+    }
+    if (count == 0) return;
+    final int bgR = (sumR / count).round();
+    final int bgG = (sumG / count).round();
+    final int bgB = (sumB / count).round();
+
+    const int tol = 24;
+    final List<bool> isBg = List<bool>.filled(w * h, false);
+    final Queue<int> queue = Queue<int>();
+
+    bool matches(int x, int y) {
+      final img.Pixel px = rgba.getPixel(x, y);
+      if (px.a.toInt() < 24) return true;
+      return (px.r.toInt() - bgR).abs() <= tol &&
+          (px.g.toInt() - bgG).abs() <= tol &&
+          (px.b.toInt() - bgB).abs() <= tol;
+    }
+
+    void seed(int x, int y) {
+      final int idx = y * w + x;
+      if (!isBg[idx] && matches(x, y)) {
+        isBg[idx] = true;
+        queue.add(idx);
+      }
+    }
+
+    for (int x = 0; x < w; x++) {
+      seed(x, 0);
+      seed(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+      seed(0, y);
+      seed(w - 1, y);
+    }
+
+    const List<int> dx4 = <int>[1, -1, 0, 0];
+    const List<int> dy4 = <int>[0, 0, 1, -1];
+    while (queue.isNotEmpty) {
+      final int cur = queue.removeFirst();
+      final int cx = cur % w;
+      final int cy = cur ~/ w;
+      for (int d = 0; d < 4; d++) {
+        final int nx = cx + dx4[d];
+        final int ny = cy + dy4[d];
+        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+        final int nIdx = ny * w + nx;
+        if (!isBg[nIdx] && matches(nx, ny)) {
+          isBg[nIdx] = true;
+          queue.add(nIdx);
+        }
+      }
+    }
+
+    for (int i = 0; i < w * h; i++) {
+      if (isBg[i]) {
+        rgba.setPixelRgba(i % w, i ~/ w, 0, 0, 0, 0);
+      }
+    }
+
+    // Single-pass edge decontamination on pixels bordering removed white bg.
+    final double bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final int idx = y * w + x;
+        if (isBg[idx]) continue;
+        bool touchesBg = false;
+        for (int d = 0; d < 4; d++) {
+          final int nx = x + dx4[d];
+          final int ny = y + dy4[d];
+          if (nx >= 0 && nx < w && ny >= 0 && ny < h && isBg[ny * w + nx]) {
+            touchesBg = true;
+            break;
+          }
+        }
+        if (!touchesBg) continue;
+        final img.Pixel px = rgba.getPixel(x, y);
+        final int r = px.r.toInt();
+        final int g = px.g.toInt();
+        final int b = px.b.toInt();
+        final int sat =
+            math.max(r, math.max(g, b)) - math.min(r, math.min(g, b));
+        final double lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum > 180 && sat <= 20) {
+          final double a = ((bgLum - lum) / math.max(20.0, bgLum - 180.0))
+              .clamp(0.0, 1.0);
+          final int ai = (a * 255).round();
+          if (ai < 20) {
+            rgba.setPixelRgba(x, y, 0, 0, 0, 0);
+          } else {
+            final double effA = math.max(a, 0.25);
+            rgba.setPixelRgba(
+              x,
+              y,
+              ((r - (1.0 - a) * bgR) / effA).round().clamp(0, 255),
+              ((g - (1.0 - a) * bgG) / effA).round().clamp(0, 255),
+              ((b - (1.0 - a) * bgB) / effA).round().clamp(0, 255),
+              ai,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  Future<void> deleteManagedCustomCamera(String path) async {
+    if (path.isEmpty) return;
+    try {
+      final Directory dir = await _customCamerasDirectory();
+      if (!p.isWithin(dir.path, p.normalize(path))) return;
+      final File file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+  }
+
+  static List<Map<String, dynamic>> customCamerasToJson(
+    List<CustomCameraTemplate> templates,
+  ) => templates
+      .map(
+        (CustomCameraTemplate t) => <String, dynamic>{
+          'id': t.id,
+          'brand': t.brand,
+          'model': t.model,
+          'filePath': t.filePath,
+          'aspect': t.aspect,
+          if (t.hasScreen)
+            'screen': <double>[
+              t.screen.left,
+              t.screen.top,
+              t.screen.width,
+              t.screen.height,
+            ],
+        },
+      )
+      .toList(growable: false);
+
+  static List<CustomCameraTemplate> customCamerasFromJson(dynamic raw) {
+    if (raw is! List) return const <CustomCameraTemplate>[];
+    final List<CustomCameraTemplate> result = <CustomCameraTemplate>[];
+    final Set<String> seenIds = <String>{};
+    for (final dynamic item in raw) {
+      if (item is! Map) continue;
+      final Object? id = item['id'];
+      final Object? model = item['model'];
+      final Object? filePath = item['filePath'];
+      final Object? aspect = item['aspect'];
+      if (id is! String ||
+          id.isEmpty ||
+          model is! String ||
+          model.trim().isEmpty ||
+          filePath is! String ||
+          filePath.isEmpty ||
+          aspect is! num ||
+          !aspect.isFinite ||
+          aspect <= 0.05) {
+        continue;
+      }
+      final String brand = item['brand'] is String
+          ? (item['brand'] as String).trim()
+          : '';
+      Rect screen = Rect.zero;
+      final Object? rawScreen = item['screen'];
+      if (rawScreen is List &&
+          rawScreen.length >= 4 &&
+          rawScreen[0] is num &&
+          rawScreen[1] is num &&
+          rawScreen[2] is num &&
+          rawScreen[3] is num) {
+        final double l = (rawScreen[0] as num).toDouble().clamp(0.0, 0.92);
+        final double t = (rawScreen[1] as num).toDouble().clamp(0.0, 0.92);
+        final double sw = (rawScreen[2] as num).toDouble().clamp(0.0, 1.0 - l);
+        final double sh = (rawScreen[3] as num).toDouble().clamp(0.0, 1.0 - t);
+        if (sw >= 0.08 && sh >= 0.08) {
+          screen = Rect.fromLTWH(l, t, sw, sh);
+        }
+      }
+      if (seenIds.add(id)) {
+        result.add(
+          CustomCameraTemplate(
+            id: id,
+            brand: brand,
+            model: model.trim(),
+            filePath: filePath,
+            aspect: aspect.toDouble(),
+            screen: screen,
+          ),
+        );
+      }
+    }
+    return result;
+  }
+
   static List<Map<String, dynamic>> customFontsToJson(
     List<CustomFontEntry> fonts,
   ) => fonts
@@ -324,13 +809,15 @@ class WorkspaceStore {
   }
 
   /// Removes unreferenced files left behind in the managed `photos/`,
-  /// `motion/`, `fonts/`, and `backgrounds/` directories (e.g. after a crash).
-  /// Skips files modified within [minAge] to avoid racing with in-flight imports.
+  /// `motion/`, `fonts/`, `backgrounds/`, and `custom_cameras/` directories
+  /// (e.g. after a crash). Skips files modified within [minAge] to avoid racing
+  /// with in-flight imports.
   Future<int> cleanupOrphanPhotos(
     Set<String> activePaths, {
     Set<String> activeMotionPaths = const <String>{},
     Set<String> activeFontPaths = const <String>{},
     Set<String> activeBackgroundPaths = const <String>{},
+    Set<String> activeCustomCameraPaths = const <String>{},
     Duration minAge = const Duration(seconds: 60),
   }) async {
     int removed = 0;
@@ -340,6 +827,11 @@ class WorkspaceStore {
     removed += await _cleanupOrphanDir(
       _backgroundsDir,
       activeBackgroundPaths,
+      minAge,
+    );
+    removed += await _cleanupOrphanDir(
+      _customCamerasDir,
+      activeCustomCameraPaths,
       minAge,
     );
     return removed;
@@ -411,8 +903,15 @@ class WorkspaceStore {
       'cameraScale': style.cameraScale,
       'showTitle': style.showTitle,
       'showSubtitle': style.showSubtitle,
+      'showCameraLens': style.showCameraLens,
+      'showCameraDate': style.showCameraDate,
+      'showCameraLocation': style.showCameraLocation,
       'title': style.title,
       'subtitle': style.subtitle,
+      'cameraLocation': style.cameraLocation,
+      'cameraFieldOrder': style.cameraFieldOrder
+          .map((CameraTextField f) => f.name)
+          .toList(),
       'titleScale': style.titleScale,
       'subtitleScale': style.subtitleScale,
       'screenFit': style.screenFit == ScreenFitMode.fit ? 'fit' : 'fill',
@@ -426,10 +925,15 @@ class WorkspaceStore {
       'portraitLayout': style.portraitLayout.name,
       'portraitOrder': style.portraitOrder.name,
       'portraitCameraOrientation': style.portraitCameraOrientation.name,
+      'cameraOnly': style.cameraOnly,
+      'soloCameraAspect': style.soloCameraAspect.name,
+      'soloCameraOrientation': style.soloCameraOrientation.name,
       if (style.cameraFont != WatermarkFont.system)
         'cameraFont': style.cameraFont.name,
       if (style.cameraCustomFontFamily.isNotEmpty)
         'cameraCustomFontFamily': style.cameraCustomFontFamily,
+      'cameraBold': style.cameraBold,
+      'cameraItalic': style.cameraItalic,
       'watermark': <String, dynamic>{
         'layout': wm.layout.name,
         'font': wm.font.name,
@@ -552,8 +1056,15 @@ class WorkspaceStore {
       ..cameraScale = _doubleOf(raw['cameraScale'], style.cameraScale)
       ..showTitle = _boolOf(raw['showTitle'], style.showTitle)
       ..showSubtitle = _boolOf(raw['showSubtitle'], style.showSubtitle)
+      ..showCameraLens = _boolOf(raw['showCameraLens'], style.showCameraLens)
+      ..showCameraDate = _boolOf(raw['showCameraDate'], style.showCameraDate)
+      ..showCameraLocation = _boolOf(
+        raw['showCameraLocation'],
+        style.showCameraLocation,
+      )
       ..title = _strOf(raw['title'], style.title)
       ..subtitle = _strOf(raw['subtitle'], style.subtitle)
+      ..cameraLocation = _strOf(raw['cameraLocation'], style.cameraLocation)
       ..titleScale = _doubleOf(raw['titleScale'], style.titleScale)
       ..subtitleScale = _doubleOf(raw['subtitleScale'], style.subtitleScale)
       ..screenFit = raw['screenFit'] == 'fit' ? ScreenFitMode.fit : ScreenFitMode.fill
@@ -589,6 +1100,17 @@ class WorkspaceStore {
         PortraitCameraOrientation.values,
         style.portraitCameraOrientation,
       )
+      ..cameraOnly = _boolOf(raw['cameraOnly'], style.cameraOnly)
+      ..soloCameraAspect = _enumOf(
+        raw['soloCameraAspect'],
+        SoloCameraAspect.values,
+        style.soloCameraAspect,
+      )
+      ..soloCameraOrientation = _enumOf(
+        raw['soloCameraOrientation'],
+        PortraitCameraOrientation.values,
+        style.soloCameraOrientation,
+      )
       ..cameraFont = _enumOf(
         raw['cameraFont'],
         WatermarkFont.values,
@@ -597,10 +1119,27 @@ class WorkspaceStore {
       ..cameraCustomFontFamily = _strOf(
         raw['cameraCustomFontFamily'],
         style.cameraCustomFontFamily,
-      );
+      )
+      ..cameraBold = _boolOf(raw['cameraBold'], style.cameraBold)
+      ..cameraItalic = _boolOf(raw['cameraItalic'], style.cameraItalic);
+    if (raw['cameraFieldOrder'] is List) {
+      final List<CameraTextField> order = <CameraTextField>[];
+      for (final dynamic item in raw['cameraFieldOrder'] as List<dynamic>) {
+        final CameraTextField? f = CameraTextField.values
+            .where((CameraTextField e) => e.name == item)
+            .firstOrNull;
+        if (f != null && !order.contains(f)) order.add(f);
+      }
+      style.cameraFieldOrder = order;
+    }
 
     final dynamic rawWm = raw['watermark'];
     if (rawWm is Map) {
+      // Released-state migration (v1.1.8 -> v1.1.9): film mode moved from
+      // watermark.layout == 'film' to top-level ComposeMode.film.
+      if (rawWm['layout'] == 'film' && style.mode == ComposeMode.watermark) {
+        style.mode = ComposeMode.film;
+      }
       final WatermarkSettings wm = style.watermark;
       wm
         ..layout = _enumOf(rawWm['layout'], WatermarkLayout.values, wm.layout)
@@ -779,7 +1318,7 @@ class WorkspaceStore {
     final List<String> ids = <String>[];
     for (final dynamic value in raw) {
       if (value is! String) continue;
-      final bool known = CameraCatalog.all.any(
+      final bool known = CameraCatalog.available.any(
         (CameraTemplate template) => template.id == value,
       );
       if (known && !ids.contains(value)) ids.add(value);

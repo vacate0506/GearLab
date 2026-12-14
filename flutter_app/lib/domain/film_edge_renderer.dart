@@ -2187,3 +2187,112 @@ Future<ui.Image> renderFilmEdge({
     cullRect: Offset.zero & plan.size,
   );
 }
+
+class FilmEdgePainter extends CustomPainter {
+  FilmEdgePainter({
+    required FilmEdgeSettings film,
+    required DateBackSettings dateBack,
+    required this.exif,
+    required this.photo,
+    this.frameIndex = 0,
+    this.use35mmFocal = true,
+    this.filmCropDragging = false,
+    this.fontFamily,
+    this.fontFamilyFallback,
+  }) : film = film.clone(),
+       dateBack = dateBack.clone(),
+       _signature = _computeSignature(
+         film: film,
+         dateBack: dateBack,
+         exif: exif,
+         photo: photo,
+         frameIndex: frameIndex,
+         use35mmFocal: use35mmFocal,
+         filmCropDragging: filmCropDragging,
+         fontFamily: fontFamily,
+         fontFamilyFallback: fontFamilyFallback,
+       );
+
+  final FilmEdgeSettings film;
+  final DateBackSettings dateBack;
+  final PhotoExif exif;
+  final ui.Image? photo;
+  final int frameIndex;
+  final bool use35mmFocal;
+  final bool filmCropDragging;
+  final String? fontFamily;
+  final List<String>? fontFamilyFallback;
+  final int _signature;
+
+  static int _computeSignature({
+    required FilmEdgeSettings film,
+    required DateBackSettings dateBack,
+    required PhotoExif exif,
+    required ui.Image? photo,
+    required int frameIndex,
+    required bool use35mmFocal,
+    required bool filmCropDragging,
+    required String? fontFamily,
+    required List<String>? fontFamilyFallback,
+  }) {
+    return Object.hashAll(<Object?>[
+      film.stock,
+      film.format,
+      film.viewMode,
+      film.sprocketBg,
+      film.frameNumber,
+      film.edgeFog,
+      film.lightLeak,
+      film.cameraSeed,
+      film.frameSeed,
+      film.customEdgeText,
+      film.cropAlign.dx,
+      film.cropAlign.dy,
+      filmCropDragging,
+      dateBack.enabled,
+      dateBack.style,
+      dateBack.dateOrder,
+      dateBack.position,
+      dateBack.corner,
+      dateBack.showShootingData,
+      dateBack.scale,
+      dateBack.intensity,
+      dateBack.customText,
+      use35mmFocal,
+      frameIndex,
+      exif,
+      identityHashCode(photo),
+      fontFamily,
+      fontFamilyFallback == null ? null : Object.hashAll(fontFamilyFallback),
+    ]);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double photoAspect = photo == null
+        ? 1.5
+        : photo!.width / photo!.height;
+    final FilmEdgePlan filmPlan = FilmEdgePlan.compute(
+      outputWidth: size.width,
+      photoAspect: photoAspect,
+      settings: film,
+    );
+    paintFilmEdge(
+      canvas: canvas,
+      plan: filmPlan,
+      film: film,
+      dateBack: dateBack,
+      exif: exif,
+      photo: photo,
+      frameIndex: frameIndex,
+      use35mmFocal: use35mmFocal,
+      showCropGuides: filmCropDragging,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant FilmEdgePainter oldDelegate) =>
+      _signature != oldDelegate._signature;
+}

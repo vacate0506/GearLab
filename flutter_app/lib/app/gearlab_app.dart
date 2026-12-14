@@ -56,7 +56,9 @@ class _GearLabAppState extends State<GearLabApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
+    if (state == AppLifecycleState.resumed) {
+      widget.controller.scheduleDailyUpdateCheck();
+    } else if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       unawaited(widget.controller.persistNow());
@@ -76,7 +78,11 @@ class _GearLabAppState extends State<GearLabApp> with WidgetsBindingObserver {
         target == TargetPlatform.android || target == TargetPlatform.iOS;
     final Brightness brightness = _preferences.resolveBrightness(systemBrightness);
     final Locale locale = _preferences.resolveLocale(systemLocale);
-    final ThemeData theme = GlTheme.build(brightness: brightness, touch: touch);
+    final ThemeData theme = GlTheme.build(
+      brightness: brightness,
+      touch: touch,
+      platform: target,
+    );
 
     _applyChrome(brightness: brightness, touch: touch);
 
@@ -87,23 +93,38 @@ class _GearLabAppState extends State<GearLabApp> with WidgetsBindingObserver {
     // Excluding semantics on Windows keeps the root node childless so the
     // crashing engine loop is never entered, without affecting rendering,
     // keyboard/IME input, mouse interaction, or tooltips.
+    final bool dark = brightness == Brightness.dark;
+    final SystemUiOverlayStyle overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+      systemStatusBarContrastEnforced: false,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness:
+          dark ? Brightness.light : Brightness.dark,
+      systemNavigationBarContrastEnforced: false,
+    );
+
     return ExcludeSemantics(
       excluding: widget.controller.platform.isWindows,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'GearLab',
-        theme: theme,
-        darkTheme: theme,
-        themeMode: ThemeMode.system,
-        locale: locale,
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-          AppLocalizations.delegate,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        onGenerateTitle: (BuildContext context) =>
-            AppLocalizations.of(context).appTitle,
-        home: EditorPage(controller: widget.controller),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'GearLab',
+          theme: theme,
+          darkTheme: theme,
+          themeMode: ThemeMode.system,
+          locale: locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          onGenerateTitle: (BuildContext context) =>
+              AppLocalizations.of(context).appTitle,
+          home: EditorPage(controller: widget.controller),
+        ),
       ),
     );
   }

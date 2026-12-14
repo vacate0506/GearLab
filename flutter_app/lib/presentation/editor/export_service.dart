@@ -89,9 +89,15 @@ class ExportService {
   final AppPlatform platform;
 
   String? get _defaultFontFamily => platform.isWindows ? 'Segoe UI' : null;
-  List<String>? get _defaultFontFallback => platform.isWindows
-      ? const <String>['Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI']
-      : null;
+  List<String>? get _defaultFontFallback {
+    if (platform.isWindows) {
+      return const <String>['Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI'];
+    }
+    if (platform.isMacOS) {
+      return const <String>['PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue'];
+    }
+    return null;
+  }
 
   Future<({ui.Image image, bool owned})> _loadExportSource(
     PhotoItem photo, {
@@ -358,7 +364,7 @@ class ExportService {
   /// Renders a single photo to an off-screen canvas, reads raw pixels,
   /// immediately disposes the GPU [ui.Image] (and any temporary high-res
   /// decoded source), and writes JPG via the native platform encoder (Windows
-  /// WIC / Android libjpeg-turbo) with a Dart isolate fallback.
+  /// WIC / macOS ImageIO / Android libjpeg-turbo) with a Dart isolate fallback.
   Future<({String path, String activeFolder, String? notice})>
   _renderAndWriteJobJpg({
     required int index,
@@ -385,8 +391,7 @@ class ExportService {
       if (isCancelled()) throw const _ExportCancelledException();
       final double sourceAspect =
           source.image.width / math.max(1, source.image.height);
-      if (job.style.mode == ComposeMode.watermark &&
-          job.style.watermark.layout == WatermarkLayout.film) {
+      if (job.style.mode == ComposeMode.film) {
         final WatermarkSettings wm = job.style.watermark;
         final FilmEdgePlan probe = FilmEdgePlan.compute(
           outputWidth: requestedWidth.toDouble(),
@@ -456,6 +461,8 @@ class ExportService {
           landscapeLayout: job.style.landscapeLayout,
           portraitLayout: job.style.portraitLayout,
           portraitOrder: job.style.portraitOrder,
+          cameraOnly: job.style.cameraOnly,
+          soloCameraAspect: job.style.soloCameraAspect,
         );
         final double longest = math.max(probe.width, probe.height);
         final double targetWidth = longest > maxEdge
@@ -467,6 +474,8 @@ class ExportService {
           landscapeLayout: job.style.landscapeLayout,
           portraitLayout: job.style.portraitLayout,
           portraitOrder: job.style.portraitOrder,
+          cameraOnly: job.style.cameraOnly,
+          soloCameraAspect: job.style.soloCameraAspect,
         );
         CameraCatalog.pin(cameraTemplate.id);
         final ui.Image? cameraImage =

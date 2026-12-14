@@ -19,13 +19,15 @@ class MotionPreviewSession {
   bool get isEmpty => textureIds.isEmpty;
 }
 
-/// Everything that differs between the Windows desktop build and the Android
-/// build is expressed through this base class. Platform-optional capabilities
+/// Everything that differs across Windows, macOS, and Android builds is
+/// expressed through this base class. Platform-optional capabilities
 /// default to safe no-ops so each concrete platform only overrides what it
 /// genuinely implements.
 abstract class AppPlatform {
   bool get isAndroid => false;
   bool get isWindows => false;
+  bool get isMacOS => false;
+  bool get isDesktop => isWindows || isMacOS;
   bool get usesGallery => false;
   bool get supportsShare => false;
   bool get supportsDrop => false;
@@ -57,9 +59,9 @@ abstract class AppPlatform {
     required bool edgeToEdge,
   }) async {}
 
-  /// Fast native RGBA -> JPG file encoder (WIC on Windows, libjpeg-turbo
-  /// Bitmap.compress on Android). Returns true when written directly to [path],
-  /// or false to let the caller fall back to Dart encoding.
+  /// Fast native RGBA -> JPG file encoder (WIC on Windows, ImageIO on macOS,
+  /// libjpeg-turbo Bitmap.compress on Android). Returns true when written
+  /// directly to [path], or false to let the caller fall back to Dart encoding.
   Future<bool> encodeRgbaToJpgFile({
     required Uint8List rgba,
     required int width,

@@ -5,7 +5,7 @@ import 'dart:io';
 /// The default value should stay aligned with `flutter_app/pubspec.yaml`.
 const String kAppVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '1.1.8',
+  defaultValue: '1.1.9',
 );
 const String kGitHubRepoUrl = 'https://github.com/vacate0506/GearLab';
 const String kGitHubReleasesUrl =
@@ -13,33 +13,40 @@ const String kGitHubReleasesUrl =
 const String kGitHubLatestApiUrl =
     'https://api.github.com/repos/vacate0506/GearLab/releases/latest';
 
-/// Minimum interval between automatic silent update checks on app startup.
-const Duration kAutoUpdateCheckInterval = Duration(hours: 24);
+/// Maximum epoch-ms value accepted by Dart's [DateTime.fromMillisecondsSinceEpoch].
+const int _kMaxEpochMs = 8640000000000000;
 
-/// Returns true when the release-notes / GitHub Star prompt should be shown
-/// for [currentVersion] (on fresh install or after upgrading to a newer version).
+/// Returns true when the release-notes prompt should be shown for
+/// [currentVersion]. Brand-new installs (`lastSeenVersion == null`) skip the
+/// modal so users see the darkroom canvas first; upgrades from an older saved
+/// version show what changed.
 bool shouldShowReleaseNotesPrompt({
   required String? lastSeenVersion,
   String currentVersion = kAppVersion,
 }) {
   final String? seen = lastSeenVersion?.trim();
-  if (seen == null || seen.isEmpty) return true;
+  if (seen == null || seen.isEmpty) return false;
   return compareAppVersions(currentVersion, seen) > 0;
 }
 
-/// Returns true when an automatic background update check is due.
+/// Returns true when the automatic update check has not yet run on [now]'s
+/// calendar date (once per local calendar day on first app open).
 bool shouldRunAutoUpdateCheck({
   required int? lastCheckEpochMs,
   required DateTime now,
-  Duration interval = kAutoUpdateCheckInterval,
 }) {
-  if (lastCheckEpochMs == null || lastCheckEpochMs <= 0) return true;
-  final int elapsedMs = now.millisecondsSinceEpoch - lastCheckEpochMs;
-  if (elapsedMs < -interval.inMilliseconds) {
-    // Handle system clock moved far backward.
+  if (lastCheckEpochMs == null ||
+      lastCheckEpochMs <= 0 ||
+      lastCheckEpochMs > _kMaxEpochMs) {
     return true;
   }
-  return elapsedMs >= interval.inMilliseconds;
+  final DateTime last = DateTime.fromMillisecondsSinceEpoch(
+    lastCheckEpochMs,
+    isUtc: now.isUtc,
+  );
+  return now.year != last.year ||
+      now.month != last.month ||
+      now.day != last.day;
 }
 
 /// Returns true when [result] represents a newer release that the user has not
@@ -123,7 +130,7 @@ String? sanitizeExternalHttpUrl(
 }
 
 /// Queries GitHub Releases for a newer version of GearLab.
-/// Invoked on manual "Check for updates" and throttled 24-hour startup checks.
+/// Invoked on manual "Check for updates" and daily first-open startup checks.
 Future<AppUpdateResult> checkForAppUpdate({
   String currentVersion = kAppVersion,
   String apiUrl = kGitHubLatestApiUrl,

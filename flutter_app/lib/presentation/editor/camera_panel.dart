@@ -9,7 +9,39 @@ import '../../domain/catalog.dart';
 import '../../domain/models.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'camera_search.dart';
+import 'custom_camera_dialog.dart';
 import 'editor_controller.dart';
+
+/// Builds the localized metallic/color finish badge for multi-finish camera
+/// bodies, or `null` when [finish] is absent.
+Widget? buildCameraFinishBadge(
+  CameraFinish? finish,
+  AppLocalizations l10n, {
+  bool compact = false,
+}) {
+  if (finish == null) return null;
+  final String label = switch (finish) {
+    CameraFinish.black => l10n.cameraFinishBlack,
+    CameraFinish.silver => l10n.cameraFinishSilver,
+    CameraFinish.green => l10n.cameraFinishGreen,
+    CameraFinish.white => l10n.cameraFinishWhite,
+    CameraFinish.orange => l10n.cameraFinishOrange,
+    CameraFinish.red => l10n.cameraFinishRed,
+  };
+  final Color? swatchColor = switch (finish) {
+    CameraFinish.black || CameraFinish.silver => null,
+    CameraFinish.green => GlBackdrops.finishGreen,
+    CameraFinish.white => GlBackdrops.finishWhite,
+    CameraFinish.orange => GlBackdrops.finishOrange,
+    CameraFinish.red => GlBackdrops.finishRed,
+  };
+  return GlCameraFinishBadge(
+    label: label,
+    silver: finish == CameraFinish.silver,
+    swatchColor: swatchColor,
+    compact: compact,
+  );
+}
 
 /// Opens the full camera body picker.
 ///
@@ -97,6 +129,8 @@ class _CameraPanelState extends State<CameraPanel> {
   static const String _favoriteKey = '__favorites';
   static const String _digitalKey = '__digital';
   static const String _filmKey = '__film';
+  static const String _droneKey = '__drone';
+  static const String _customKey = '__custom';
 
   static final List<String> _brands = <String>[
     ...<String>{
@@ -147,10 +181,22 @@ class _CameraPanelState extends State<CameraPanel> {
     if (_category == value) return;
     setState(() {
       _category = value;
-      if (_brand.isNotEmpty && _brand != _recentKey && _brand != _favoriteKey) {
-        final bool exists = _categoryPool(
-          value,
-        ).any((CameraTemplate t) => t.brand == _brand);
+      final List<CameraTemplate> pool = _categoryPool(
+        value,
+      ).toList(growable: false);
+      final Set<String> poolIds = <String>{
+        for (final CameraTemplate t in pool) t.id,
+      };
+      if (_brand == _recentKey) {
+        if (!widget.controller.recentCameras.value.any(poolIds.contains)) {
+          _brand = '';
+        }
+      } else if (_brand == _favoriteKey) {
+        if (!widget.controller.favoriteCameras.value.any(poolIds.contains)) {
+          _brand = '';
+        }
+      } else if (_brand.isNotEmpty) {
+        final bool exists = pool.any((CameraTemplate t) => t.brand == _brand);
         if (!exists) _brand = '';
       }
     });
@@ -165,9 +211,17 @@ class _CameraPanelState extends State<CameraPanel> {
   }
 
   Iterable<CameraTemplate> _categoryPool(String category) => switch (category) {
-    _digitalKey => CameraCatalog.all.where((CameraTemplate t) => !t.isFilm),
-    _filmKey => CameraCatalog.all.where((CameraTemplate t) => t.isFilm),
-    _ => CameraCatalog.all,
+    _digitalKey => CameraCatalog.all.where(
+      (CameraTemplate t) => t.category == CameraCategory.digital,
+    ),
+    _filmKey => CameraCatalog.all.where(
+      (CameraTemplate t) => t.category == CameraCategory.film,
+    ),
+    _droneKey => CameraCatalog.all.where(
+      (CameraTemplate t) => t.category == CameraCategory.drone,
+    ),
+    _customKey => CameraCatalog.custom,
+    _ => CameraCatalog.available,
   };
 
   Map<String, String> _aliases(AppLocalizations l10n) => <String, String>{
@@ -185,10 +239,13 @@ class _CameraPanelState extends State<CameraPanel> {
     'ROLLEI': l10n.cameraAliasRollei,
     'HASSELBLAD': l10n.cameraAliasHasselblad,
     'MINOLTA': l10n.cameraAliasMinolta,
+    'SIGMA': l10n.cameraAliasSigma,
+    'DJI': l10n.cameraAliasDji,
   };
 
   List<CameraTemplate> _filteredItems(
     List<CameraTemplate> pool,
+    String activeBrand,
     List<String> recent,
     List<String> favorites,
     AppLocalizations l10n,
@@ -196,12 +253,12 @@ class _CameraPanelState extends State<CameraPanel> {
     final Map<String, CameraTemplate> index = <String, CameraTemplate>{
       for (final CameraTemplate t in pool) t.id: t,
     };
-    final Iterable<CameraTemplate> list = switch (_brand) {
+    final Iterable<CameraTemplate> list = switch (activeBrand) {
       _recentKey => recent.map((String id) => index[id]).whereType<CameraTemplate>(),
       _favoriteKey =>
         favorites.map((String id) => index[id]).whereType<CameraTemplate>(),
       '' => pool,
-      _ => pool.where((CameraTemplate t) => t.brand == _brand),
+      _ => pool.where((CameraTemplate t) => t.brand == activeBrand),
     };
     return searchCameras(list, _query, aliases: _aliases(l10n));
   }
@@ -219,9 +276,32 @@ class _CameraPanelState extends State<CameraPanel> {
             value: _filmKey,
             label: l10n.cameraCategoryFilm,
           ),
+          if (CameraCatalog.hasDrones)
+            GlSegmentedOption<String>(
+              value: _droneKey,
+              label: l10n.cameraCategoryDrone,
+            ),
+          GlSegmentedOption<String>(
+            value: _customKey,
+            label: l10n.cameraCategoryCustom,
+          ),
         ],
         onChanged: _setCategory,
       );
+
+  Future<void> _openCustomCameraEditor({CustomCameraTemplate? existing}) async {
+    final CustomCameraTemplate? saved = await showCustomCameraDialog(
+      context,
+      widget.controller,
+      existing: existing,
+    );
+    if (saved != null && mounted) {
+      setState(() {
+        _category = _customKey;
+        _brand = '';
+      });
+    }
+  }
 
   Widget _buildCard({
     required CameraTemplate template,
@@ -231,6 +311,9 @@ class _CameraPanelState extends State<CameraPanel> {
     required double stageHeight,
   }) {
     final bool isFavorite = favorites.contains(template.id);
+    final CustomCameraTemplate? customEntry = template.isCustom
+        ? widget.controller.findCustomCamera(template.id)
+        : null;
     return _PanelCard(
       template: template,
       favorite: isFavorite,
@@ -240,14 +323,11 @@ class _CameraPanelState extends State<CameraPanel> {
       favoriteTooltip: isFavorite
           ? l10n.unfavoriteCamera
           : l10n.favoriteCamera,
-      finishLabel: switch (template.finish) {
-        CameraFinish.black => l10n.cameraFinishBlack,
-        CameraFinish.silver => l10n.cameraFinishSilver,
-        CameraFinish.green => l10n.cameraFinishGreen,
-        CameraFinish.white => l10n.cameraFinishWhite,
-        CameraFinish.orange => l10n.cameraFinishOrange,
-        null => null,
-      },
+      finishBadge: buildCameraFinishBadge(template.finish, l10n),
+      editTooltip: customEntry == null ? null : l10n.customCameraEditTooltip,
+      onEdit: customEntry == null
+          ? null
+          : () => _openCustomCameraEditor(existing: customEntry),
       onTap: () {
         if (_dismissed || !mounted) return;
         final ValueChanged<String>? handler = widget.onSelected;
@@ -329,6 +409,7 @@ class _CameraPanelState extends State<CameraPanel> {
   }
 
   ({
+    String activeBrand,
     List<String> favorites,
     int recentCount,
     int favoriteCount,
@@ -347,15 +428,87 @@ class _CameraPanelState extends State<CameraPanel> {
     final Set<String> presentBrands = <String>{
       for (final CameraTemplate t in pool) t.brand,
     };
+    final List<String> availableBrands = <String>[
+      ...<String>{
+        for (final String b in _brands)
+          if (presentBrands.contains(b)) b,
+        for (final CameraTemplate t in pool)
+          if (!_brands.contains(t.brand) && presentBrands.contains(t.brand))
+            t.brand,
+      },
+    ];
+    final int recentCount = recent.where(poolIds.contains).length;
+    final int favoriteCount = favorites.where(poolIds.contains).length;
+    String activeBrand = _brand;
+    if (activeBrand == _recentKey && recentCount == 0) {
+      activeBrand = '';
+    } else if (activeBrand == _favoriteKey && favoriteCount == 0) {
+      activeBrand = '';
+    } else if (activeBrand.isNotEmpty &&
+        activeBrand != _recentKey &&
+        activeBrand != _favoriteKey &&
+        !availableBrands.contains(activeBrand)) {
+      activeBrand = '';
+    }
     return (
+      activeBrand: activeBrand,
       favorites: favorites,
-      recentCount: recent.where(poolIds.contains).length,
-      favoriteCount: favorites.where(poolIds.contains).length,
-      availableBrands: _brands.where(presentBrands.contains).toList(growable: false),
-      items: _filteredItems(pool, recent, favorites, l10n),
-      groupedByBrand: _brand.isEmpty && _query.isEmpty,
+      recentCount: recentCount,
+      favoriteCount: favoriteCount,
+      availableBrands: availableBrands,
+      items: _filteredItems(pool, activeBrand, recent, favorites, l10n),
+      groupedByBrand: activeBrand.isEmpty && _query.isEmpty,
       showCardBrand:
-          _brand == _recentKey || _brand == _favoriteKey || _query.isNotEmpty,
+          activeBrand == _recentKey ||
+          activeBrand == _favoriteKey ||
+          _query.isNotEmpty,
+    );
+  }
+
+  Widget _buildEmptyGridContent(AppLocalizations l10n, GlPalette p) {
+    if (_category == _customKey &&
+        _query.isEmpty &&
+        CameraCatalog.custom.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(GlSpace.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.add_photo_alternate_outlined, size: 28, color: p.ink3),
+              const SizedBox(height: GlSpace.sm),
+              Text(
+                l10n.customCameraEmptyTitle,
+                style: GlType.bodyStrong.copyWith(color: p.ink),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: GlSpace.xs),
+              Text(
+                l10n.customCameraEmptyHint,
+                style: GlType.caption.copyWith(color: p.ink3),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: GlSpace.md),
+              GlButton(
+                label: l10n.customCameraAdd,
+                icon: Icons.add,
+                variant: GlButtonVariant.primary,
+                onPressed: () => _openCustomCameraEditor(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(GlSpace.lg),
+        child: Text(
+          l10n.noCameraMatch,
+          style: GlType.caption.copyWith(color: p.ink3),
+          textAlign: TextAlign.center,
+        ),
+      ),
     );
   }
 
@@ -365,6 +518,7 @@ class _CameraPanelState extends State<CameraPanel> {
       animation: Listenable.merge(<Listenable>[
         widget.controller.recentCameras,
         widget.controller.favoriteCameras,
+        widget.controller.customCameras,
       ]),
       builder: (BuildContext context, Widget? child) {
         if (widget.compactSheet || context.density.touch) {
@@ -432,26 +586,48 @@ class _CameraPanelState extends State<CameraPanel> {
                   ),
                   child: Row(
                     children: <Widget>[
-                      Text(
-                        l10n.sectionCamera,
-                        style: GlType.paneTitle.copyWith(color: p.ink),
+                      Expanded(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                l10n.sectionCamera,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GlType.paneTitle.copyWith(color: p.ink),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.sunken,
+                                borderRadius: BorderRadius.circular(
+                                  GlRadius.pill,
+                                ),
+                              ),
+                              child: Text(
+                                view.items.length.toString(),
+                                style: GlType.numericSmall.copyWith(
+                                  color: p.ink3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: p.sunken,
-                          borderRadius: BorderRadius.circular(GlRadius.pill),
-                        ),
-                        child: Text(
-                          view.items.length.toString(),
-                          style: GlType.numericSmall.copyWith(color: p.ink3),
-                        ),
+                      const SizedBox(width: GlSpace.sm),
+                      GlCompactPill(
+                        label: l10n.customCameraAddShort,
+                        icon: Icons.add,
+                        outlined: true,
+                        onTap: () => _openCustomCameraEditor(),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: GlSpace.xs),
                       GlIconButton(
                         icon: Icons.close,
                         tooltip: MaterialLocalizations.of(
@@ -512,27 +688,27 @@ class _CameraPanelState extends State<CameraPanel> {
                           children: <Widget>[
                             _BrandRailItem(
                               label: l10n.filterAll,
-                              selected: _brand.isEmpty,
+                              selected: view.activeBrand.isEmpty,
                               onTap: () => _setBrand(''),
                             ),
                             if (view.recentCount > 0)
                               _BrandRailItem(
                                 label: l10n.filterRecent,
                                 icon: Icons.history,
-                                selected: _brand == _recentKey,
+                                selected: view.activeBrand == _recentKey,
                                 onTap: () => _setBrand(_recentKey),
                               ),
                             if (view.favoriteCount > 0)
                               _BrandRailItem(
                                 label: l10n.filterFavorites,
                                 icon: Icons.star_rounded,
-                                selected: _brand == _favoriteKey,
+                                selected: view.activeBrand == _favoriteKey,
                                 onTap: () => _setBrand(_favoriteKey),
                               ),
                             for (final String brand in view.availableBrands)
                               _BrandRailItem(
                                 label: brand,
-                                selected: _brand == brand,
+                                selected: view.activeBrand == brand,
                                 onTap: () => _setBrand(brand),
                               ),
                           ],
@@ -540,18 +716,7 @@ class _CameraPanelState extends State<CameraPanel> {
                       ),
                       Expanded(
                         child: view.items.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(GlSpace.lg),
-                                  child: Text(
-                                    l10n.noCameraMatch,
-                                    style: GlType.caption.copyWith(
-                                      color: p.ink3,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              )
+                            ? _buildEmptyGridContent(l10n, p)
                             : CustomScrollView(
                                 controller: _scrollController,
                                 slivers: <Widget>[
@@ -589,8 +754,9 @@ class _CameraPanelState extends State<CameraPanel> {
     Widget filterPill(String label, String key, {IconData? icon}) =>
         GlCompactPill(
           label: label,
-          selected: _brand == key,
+          selected: view.activeBrand == key,
           outlined: true,
+          neutralActive: true,
           icon: icon,
           iconSize: 12,
           onTap: () => _setBrand(key, toggle: true),
@@ -603,6 +769,12 @@ class _CameraPanelState extends State<CameraPanel> {
       scrollable: false,
       onClose: _closeDialog,
       actions: <Widget>[
+        GlButton(
+          label: l10n.customCameraAdd,
+          icon: Icons.add,
+          variant: GlButtonVariant.secondary,
+          onPressed: () => _openCustomCameraEditor(),
+        ),
         GlButton(
           label: l10n.done,
           onPressed: _closeDialog,
@@ -665,12 +837,7 @@ class _CameraPanelState extends State<CameraPanel> {
                 ),
               ),
               child: view.items.isEmpty
-                  ? Center(
-                      child: Text(
-                        l10n.noCameraMatch,
-                        style: GlType.caption.copyWith(color: p.ink3),
-                      ),
-                    )
+                  ? _buildEmptyGridContent(l10n, p)
                   : LayoutBuilder(
                       builder: (BuildContext context, BoxConstraints bounds) {
                         final bool compactGrid =
@@ -678,7 +845,7 @@ class _CameraPanelState extends State<CameraPanel> {
                         final List<Widget> slivers = <Widget>[
                           ..._buildCameraSlivers(
                             items: view.items,
-                            brands: _brands,
+                            brands: view.availableBrands,
                             favorites: view.favorites,
                             l10n: l10n,
                             groupedByBrand: view.groupedByBrand,
@@ -807,33 +974,36 @@ class _BrandSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    return Padding(
-      padding: EdgeInsets.only(top: topPadding, bottom: GlSpace.sm),
-      child: Row(
-        children: <Widget>[
-          Text(
-            brand,
-            style: GlType.captionSmall.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-              color: p.ink2,
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: EdgeInsets.only(top: topPadding, bottom: GlSpace.sm),
+        child: Row(
+          children: <Widget>[
+            Text(
+              brand,
+              style: GlType.captionSmall.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+                color: p.ink2,
+              ),
             ),
-          ),
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: p.sunken,
-              borderRadius: BorderRadius.circular(GlRadius.xs),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: p.sunken,
+                borderRadius: BorderRadius.circular(GlRadius.xs),
+              ),
+              child: Text(
+                count.toString(),
+                style: GlType.numericSmall.copyWith(color: p.ink3),
+              ),
             ),
-            child: Text(
-              count.toString(),
-              style: GlType.numericSmall.copyWith(color: p.ink3),
-            ),
-          ),
-          const SizedBox(width: GlSpace.sm),
-          Expanded(child: Container(height: 1, color: p.lineSoft)),
-        ],
+            const SizedBox(width: GlSpace.sm),
+            Expanded(child: Container(height: 1, color: p.lineSoft)),
+          ],
+        ),
       ),
     );
   }
@@ -847,9 +1017,11 @@ class _PanelCard extends StatefulWidget {
     required this.showBrand,
     required this.stageHeight,
     required this.favoriteTooltip,
-    required this.finishLabel,
+    required this.finishBadge,
     required this.onTap,
     required this.onToggleFavorite,
+    this.editTooltip,
+    this.onEdit,
   });
 
   final CameraTemplate template;
@@ -858,9 +1030,11 @@ class _PanelCard extends StatefulWidget {
   final bool showBrand;
   final double stageHeight;
   final String favoriteTooltip;
-  final String? finishLabel;
+  final Widget? finishBadge;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
+  final String? editTooltip;
+  final VoidCallback? onEdit;
 
   @override
   State<_PanelCard> createState() => _PanelCardState();
@@ -869,10 +1043,10 @@ class _PanelCard extends StatefulWidget {
 class _PanelCardState extends State<_PanelCard> {
   bool _hover = false;
   bool _starFocused = false;
+  bool _editFocused = false;
 
   @override
   Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
     final bool touch = context.density.touch;
     final bool showStar = _hover || _starFocused || widget.favorite || touch;
     return MouseRegion(
@@ -880,78 +1054,47 @@ class _PanelCardState extends State<_PanelCard> {
       onExit: (_) => setState(() => _hover = false),
       child: GlCameraCard(
         assetPath: widget.template.asset,
+        customFilePath: widget.template.customFilePath,
         brand: widget.template.brand,
         model: widget.template.model,
         selected: widget.selected,
         width: double.infinity,
         stageHeight: widget.stageHeight,
         showBrand: widget.showBrand,
-        finishBadge: widget.finishLabel == null
+        finishBadge: widget.finishBadge,
+        leadingOverlay: widget.onEdit == null
             ? null
-            : GlCameraFinishBadge(
-                label: widget.finishLabel!,
-                silver: widget.template.finish == CameraFinish.silver,
-                swatchColor: switch (widget.template.finish) {
-                  CameraFinish.green => GlBackdrops.finishGreen,
-                  CameraFinish.white => GlBackdrops.finishWhite,
-                  CameraFinish.orange => GlBackdrops.finishOrange,
-                  _ => null,
+            : GlCardOverlayButton(
+                icon: Icons.edit_outlined,
+                tooltip: widget.editTooltip ?? '',
+                alignment: Alignment.topLeft,
+                opacity: (_hover || _editFocused || touch) ? 1.0 : 0.72,
+                iconSize: touch ? 13 : 11,
+                onFocusChange: (bool focused) {
+                  if (_editFocused != focused) {
+                    setState(() => _editFocused = focused);
+                  }
                 },
+                onTap: widget.onEdit!,
               ),
-        trailingOverlay: AnimatedOpacity(
-          opacity: showStar
-              ? (widget.favorite || _hover || _starFocused ? 1.0 : 0.68)
-              : 0.0,
-          duration: context.glDuration(GlDuration.fast),
-          child: IgnorePointer(
-            ignoring: !showStar,
-            child: Semantics(
-              button: true,
-              selected: widget.favorite,
-              excludeSemantics: true,
-              onTap: widget.onToggleFavorite,
-              label: widget.favoriteTooltip,
-              child: Tooltip(
-                message: widget.favoriteTooltip,
-                waitDuration: const Duration(milliseconds: 400),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onFocusChange: (bool value) =>
-                        setState(() => _starFocused = value),
-                    onTap: widget.onToggleFavorite,
-                    child: SizedBox(
-                      width: touch ? 48 : 24,
-                      height: touch ? 48 : 24,
-                      child: Align(
-                        alignment: Alignment.topRight,
-                        child: Container(
-                          width: touch ? 24 : 20,
-                          height: touch ? 24 : 20,
-                          decoration: BoxDecoration(
-                            color: p.raised.withValues(alpha: 0.94),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: widget.favorite ? p.accent : p.line,
-                            ),
-                          ),
-                          child: Icon(
-                            widget.favorite
-                                ? Icons.star_rounded
-                                : Icons.star_border_rounded,
-                            size: touch ? 15 : 13,
-                            color: widget.favorite ? p.accent : p.ink3,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        trailingOverlay: showStar
+            ? GlCardOverlayButton(
+                icon: widget.favorite
+                    ? Icons.star_rounded
+                    : Icons.star_border_rounded,
+                tooltip: widget.favoriteTooltip,
+                alignment: Alignment.topRight,
+                selected: widget.favorite,
+                active: widget.favorite,
+                opacity: (widget.favorite || _hover || _starFocused)
+                    ? 1.0
+                    : 0.68,
+                iconSize: touch ? 15 : 13,
+                onFocusChange: (bool value) =>
+                    setState(() => _starFocused = value),
+                onTap: widget.onToggleFavorite,
+              )
+            : null,
         onTap: widget.onTap,
       ),
     );

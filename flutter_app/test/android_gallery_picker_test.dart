@@ -2,8 +2,6 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gearlab/design/theme.dart';
-import 'package:gearlab/l10n/generated/app_localizations.dart';
 import 'package:gearlab/platform/app_platform.dart';
 import 'package:gearlab/presentation/editor/android_gallery_picker.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
@@ -11,16 +9,30 @@ import 'package:gearlab/presentation/editor/import_progress_overlay.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_app_platform.dart';
+import 'support/test_helpers.dart';
 
-// Valid 1x1 transparent PNG for widget preview tests.
-final Uint8List _tinyPngBytes = Uint8List.fromList(const <int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-]);
+Widget _pickerTrigger(
+  FakeAppPlatform fake,
+  ValueChanged<GalleryPickSelection?> onPicked,
+) {
+  return wrapTestApp(
+    touch: true,
+    Builder(
+      builder: (BuildContext context) => Scaffold(
+        body: Center(
+          child: ElevatedButton(
+            onPressed: () async {
+              onPicked(
+                await AndroidGalleryPicker.pickSelection(context, platform: fake),
+              );
+            },
+            child: const Text('OPEN'),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 void main() {
   setUp(() {
@@ -30,12 +42,7 @@ void main() {
   testWidgets(
     'AndroidGalleryPicker browse mode opens preview with single-import, and select mode supports multi-select, filter menu, and tray',
     (WidgetTester tester) async {
-      final FakeAppPlatform fake = FakeAppPlatform(
-        isWindows: false,
-        dataDirectory: '/tmp/data',
-        exportDirectory: '/tmp/exports',
-      )
-        ..inAppGalleryEnabled = true
+      final FakeAppPlatform fake = FakeAppPlatform.android(inAppGalleryEnabled: true)
         ..galleryPermission = GalleryPermissionState.granted
         ..galleryAlbums = const <GalleryAlbum>[
           GalleryAlbum(id: 'cam', name: 'Camera', count: 2),
@@ -61,52 +68,20 @@ void main() {
           ),
         ]
         ..galleryThumbnails = <String, Uint8List>{
-          '101': _tinyPngBytes,
-          '102': _tinyPngBytes,
-        }
-        ..materializedGalleryPaths = const <String>[
-          '/tmp/picked/MVIMG_20261207_140846.jpg',
-        ];
+          '101': tinyPngBytes,
+          '102': tinyPngBytes,
+        };
 
       GalleryPickSelection? result;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-            AppLocalizations.delegate,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: GlTheme.build(brightness: Brightness.light, touch: true),
-          home: Builder(
-            builder: (BuildContext context) {
-              return Scaffold(
-                body: Center(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      result = await AndroidGalleryPicker.pickSelection(
-                        context,
-                        platform: fake,
-                      );
-                    },
-                    child: const Text('OPEN'),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      );
+      await tester.pumpWidget(_pickerTrigger(fake, (GalleryPickSelection? r) => result = r));
 
       await tester.tap(find.text('OPEN'));
       await tester.pumpAndSettle();
 
-      // Default browse mode: "选择" pill visible, bottom bar hidden.
       expect(find.text('选择'), findsOneWidget);
       expect(find.text('导入 (0)'), findsNothing);
 
-      // Open filter popover menu and switch sort from "添加日期" to "拍摄日期".
+      // Sort popover switches from Date Added to Date Taken.
       await tester.tap(find.byIcon(Icons.tune_rounded));
       await tester.pumpAndSettle();
       expect(find.text('添加日期'), findsOneWidget);
@@ -115,14 +90,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('拍摄日期'), findsNothing);
 
-      // Tap photo in browse mode -> opens clean fullscreen preview with single-import & add-to-selection.
+      // Browse tap opens fullscreen preview -> "加入多选" enters selection mode.
       await tester.tap(find.bySemanticsLabel('DSC_2441.jpg 全屏预览'));
       await tester.pumpAndSettle();
       expect(find.text('2 / 2'), findsOneWidget);
       expect(find.text('导入这张'), findsOneWidget);
-      expect(find.text('加入多选'), findsOneWidget);
-
-      // Tap "加入多选" -> enters selection mode inside preview & selects photo.
       await tester.tap(find.text('加入多选'));
       await tester.pumpAndSettle();
       expect(find.text('导入 (1)'), findsOneWidget);
@@ -130,25 +102,18 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
 
-      // Returning to grid keeps selection mode & selected photo; tapping tray removes it.
+      // Returning keeps selection mode; tapping tray removes the selected photo.
       expect(find.text('导入 (1)'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('1 DSC_2441.jpg 移出已选'));
       await tester.pumpAndSettle();
       expect(find.text('导入 (0)'), findsOneWidget);
 
-      // Open filter popover and check "仅看实况" -> static photo hidden, motion photo remains.
+      // Motion-only filter hides static photos and lets user pick the motion photo.
       await tester.tap(find.byIcon(Icons.tune_rounded));
       await tester.pumpAndSettle();
       await tester.tap(find.text('仅看实况'));
       await tester.pumpAndSettle();
-      expect(find.text('仅看实况'), findsNothing);
       expect(find.bySemanticsLabel('选择照片 DSC_2441.jpg'), findsNothing);
-      expect(
-        find.bySemanticsLabel('选择照片 MVIMG_20261207_140846.jpg 实况'),
-        findsOneWidget,
-      );
-
-      // In selection mode, tapping the tile directly selects it.
       await tester.tap(
         find.bySemanticsLabel('选择照片 MVIMG_20261207_140846.jpg 实况'),
       );
@@ -163,64 +128,17 @@ void main() {
   );
 
   testWidgets(
-    'AndroidGalleryPicker.pickSelection returns null when gallery permission is denied',
+    'AndroidGalleryPicker returns null on denied permission, shows limited-access banner, enforces maxSelection, and exits selection mode on Back',
     (WidgetTester tester) async {
-      final FakeAppPlatform fake = FakeAppPlatform(
-        isWindows: false,
-        dataDirectory: '/tmp/data',
-        exportDirectory: '/tmp/exports',
-      )
-        ..inAppGalleryEnabled = true
+      final FakeAppPlatform denied = FakeAppPlatform.android(inAppGalleryEnabled: true)
         ..galleryPermission = GalleryPermissionState.denied;
-
-      GalleryPickSelection? result = const GalleryPickSelection(
-        assets: <GalleryAsset>[],
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-            AppLocalizations.delegate,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: GlTheme.build(brightness: Brightness.light, touch: true),
-          home: Builder(
-            builder: (BuildContext context) {
-              return Scaffold(
-                body: Center(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      result = await AndroidGalleryPicker.pickSelection(
-                        context,
-                        platform: fake,
-                      );
-                    },
-                    child: const Text('OPEN'),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      );
-
+      GalleryPickSelection? result = const GalleryPickSelection(assets: <GalleryAsset>[]);
+      await tester.pumpWidget(_pickerTrigger(denied, (GalleryPickSelection? r) => result = r));
       await tester.tap(find.text('OPEN'));
       await tester.pumpAndSettle();
       expect(result, isNull);
-    },
-  );
 
-  testWidgets(
-    'AndroidGalleryPicker shows limited-access banner, enforces maxSelection, exits selection mode on Back, and recovers from empty import',
-    (WidgetTester tester) async {
-      final FakeAppPlatform fake = FakeAppPlatform(
-        isWindows: false,
-        dataDirectory: '/tmp/data',
-        exportDirectory: '/tmp/exports',
-      )
-        ..inAppGalleryEnabled = true
+      final FakeAppPlatform limited = FakeAppPlatform.android(inAppGalleryEnabled: true)
         ..galleryPermission = GalleryPermissionState.limited
         ..galleryAlbums = const <GalleryAlbum>[
           GalleryAlbum(id: 'cam', name: 'Camera', count: 2),
@@ -246,22 +164,16 @@ void main() {
           ),
         ]
         ..galleryThumbnails = <String, Uint8List>{
-          '201': _tinyPngBytes,
-          '202': _tinyPngBytes,
-        }
-        ..materializedGalleryPaths = const <String>[];
+          '201': tinyPngBytes,
+          '202': tinyPngBytes,
+        };
 
       await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-            AppLocalizations.delegate,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: GlTheme.build(brightness: Brightness.dark, touch: true),
-          home: AndroidGalleryPicker(
-            platform: fake,
+        wrapTestApp(
+          touch: true,
+          brightness: Brightness.dark,
+          AndroidGalleryPicker(
+            platform: limited,
             initialPermission: GalleryPermissionState.limited,
             maxSelection: 1,
           ),
@@ -301,15 +213,9 @@ void main() {
       int cancelTaps = 0;
 
       await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('zh'),
-          localizationsDelegates: <LocalizationsDelegate<dynamic>>[
-            AppLocalizations.delegate,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          theme: GlTheme.build(brightness: Brightness.light, touch: true),
-          home: Scaffold(
+        wrapTestApp(
+          touch: true,
+          Scaffold(
             body: Stack(
               children: <Widget>[
                 const Center(child: Text('STAGE')),
@@ -336,7 +242,7 @@ void main() {
         done: 0,
         total: 1,
         currentFile: 'FAST.jpg',
-        previewThumb: _tinyPngBytes,
+        previewThumb: tinyPngBytes,
       );
       await tester.pump(const Duration(milliseconds: 60));
       expect(find.text('正在读取原图'), findsNothing);
@@ -349,7 +255,7 @@ void main() {
         done: 0,
         total: 9,
         currentFile: 'DSC_2441.jpg',
-        previewThumb: _tinyPngBytes,
+        previewThumb: tinyPngBytes,
         hasMotion: true,
       );
       await tester.pump(const Duration(milliseconds: 150));
@@ -363,7 +269,7 @@ void main() {
         done: 4,
         total: 9,
         currentFile: 'DSC_2441.jpg',
-        previewThumb: _tinyPngBytes,
+        previewThumb: tinyPngBytes,
       );
       await tester.pump();
       expect(find.text('正在导入照片'), findsOneWidget);
@@ -384,35 +290,31 @@ void main() {
   );
 
   test(
-    'GearLabController.importGallerySelection supports cooperative cancel during Stage 1 reading',
+    'GearLabController.importGallerySelection supports cooperative cancel and recovers from empty import',
     () async {
       final Completer<List<String>> materializeGate = Completer<List<String>>();
-      final FakeAppPlatform fake = FakeAppPlatform(
-        isWindows: false,
-        dataDirectory: '/tmp/data',
-        exportDirectory: '/tmp/exports',
-      )
-        ..inAppGalleryEnabled = true
+      final FakeAppPlatform fake = FakeAppPlatform.android(inAppGalleryEnabled: true)
         ..onMaterializeGalleryAssets = (_) => materializeGate.future;
 
       final GearLabController controller = GearLabController(fake);
       addTearDown(controller.dispose);
 
-      final Future<int> importFuture = controller.importGallerySelection(
-        const <GalleryAsset>[
-          GalleryAsset(
-            id: '301',
-            name: 'IMG_01.jpg',
-            width: 3000,
-            height: 2000,
-            size: 2000000,
-            dateModified: 1796640000,
-            isMotionPhoto: true,
-          ),
-        ],
-        previewThumb: _tinyPngBytes,
-      );
+      const List<GalleryAsset> assets = <GalleryAsset>[
+        GalleryAsset(
+          id: '301',
+          name: 'IMG_01.jpg',
+          width: 3000,
+          height: 2000,
+          size: 2000000,
+          dateModified: 1796640000,
+          isMotionPhoto: true,
+        ),
+      ];
 
+      final Future<int> importFuture = controller.importGallerySelection(
+        assets,
+        previewThumb: tinyPngBytes,
+      );
       expect(controller.importing, isTrue);
       expect(controller.importProgress.value?.phase, ImportPhase.reading);
       expect(controller.importProgress.value?.hasMotion, isTrue);
@@ -422,12 +324,19 @@ void main() {
       expect(fake.cancelGalleryMaterializeCalls, 1);
 
       materializeGate.complete(const <String>[]);
-      final int importedCount = await importFuture;
-      expect(importedCount, 0);
+      expect(await importFuture, 0);
       expect(controller.lastImportCancelled, isTrue);
       expect(controller.importing, isFalse);
       expect(controller.importProgress.value, isNull);
       expect(controller.photos, isEmpty);
+
+      // Empty materialization without cancellation recovers cleanly.
+      fake.onMaterializeGalleryAssets = null;
+      fake.materializedGalleryPaths = const <String>[];
+      expect(await controller.importGallerySelection(assets), 0);
+      expect(controller.lastImportCancelled, isFalse);
+      expect(controller.importing, isFalse);
+      expect(controller.importProgress.value, isNull);
     },
   );
 }

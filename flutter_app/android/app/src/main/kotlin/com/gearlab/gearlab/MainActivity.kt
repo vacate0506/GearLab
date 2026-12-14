@@ -203,6 +203,36 @@ class MainActivity : FlutterActivity() {
     }
   }
 
+  private fun <T> runBgOrError(
+    executor: java.util.concurrent.ExecutorService,
+    errorCode: String,
+    result: MethodChannel.Result,
+    block: () -> T,
+  ) {
+    if (executor.isShutdown) {
+      result.error(errorCode, "Executor shut down", null)
+      return
+    }
+    executor.execute {
+      try {
+        val value = block()
+        runOnUiThread {
+          try {
+            result.success(value)
+          } catch (_: Throwable) {
+          }
+        }
+      } catch (e: Throwable) {
+        runOnUiThread {
+          try {
+            result.error(errorCode, e.message ?: e.javaClass.simpleName, null)
+          } catch (_: Throwable) {
+          }
+        }
+      }
+    }
+  }
+
   private fun composeAndMuxMotion(
     prefix: String,
     coverJpgPath: String,
@@ -250,7 +280,7 @@ class MainActivity : FlutterActivity() {
   }
 
   private fun handleListGalleryAlbums(result: MethodChannel.Result) =
-    runBg(galleryExecutor, emptyList<Map<String, Any>>(), result) {
+    runBgOrError(galleryExecutor, "GALLERY_ALBUMS_ERROR", result) {
       AndroidGalleryStore.listAlbums(contentResolver)
     }
 
@@ -263,7 +293,7 @@ class MainActivity : FlutterActivity() {
     val limit = call.argument<Int>("limit") ?: 80
     val motionOnly = call.argument<Boolean>("motionOnly") ?: false
     val sortBy = call.argument<String>("sortBy") ?: "added"
-    runBg(galleryExecutor, emptyList<Map<String, Any>>(), result) {
+    runBgOrError(galleryExecutor, "GALLERY_ASSETS_ERROR", result) {
       AndroidGalleryStore.listAssets(contentResolver, bucketId, offset, limit, motionOnly, sortBy)
     }
   }

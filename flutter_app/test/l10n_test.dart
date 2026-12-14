@@ -21,23 +21,17 @@ void main() {
   test('runtime layers contain no hardcoded CJK copy', () {
     final RegExp cjk = RegExp(r'[\u4e00-\u9fff]');
     final List<String> offenders = <String>[];
-    for (final String root in <String>[
-      'lib/app',
-      'lib/design',
-      'lib/domain',
-      'lib/platform',
-      'lib/presentation',
-    ]) {
-      for (final FileSystemEntity entity
-          in Directory(root).listSync(recursive: true)) {
-        if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        final List<String> lines = entity.readAsLinesSync();
-        for (int i = 0; i < lines.length; i++) {
-          final String line = lines[i].trimLeft();
-          if (line.startsWith('//')) continue;
-          if (cjk.hasMatch(lines[i])) {
-            offenders.add('${entity.path}:${i + 1}');
-          }
+    for (final FileSystemEntity entity
+        in Directory('lib').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final String normalized = entity.path.replaceAll('\\', '/');
+      if (normalized.startsWith('lib/l10n/generated/')) continue;
+      final List<String> lines = entity.readAsLinesSync();
+      for (int i = 0; i < lines.length; i++) {
+        final String line = lines[i].trimLeft();
+        if (line.startsWith('//')) continue;
+        if (cjk.hasMatch(lines[i])) {
+          offenders.add('${entity.path}:${i + 1}');
         }
       }
     }

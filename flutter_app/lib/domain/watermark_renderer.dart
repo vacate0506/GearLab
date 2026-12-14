@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'canvas_utils.dart';
 import 'collage_renderer.dart';
 import 'exif_metadata.dart';
-import 'film_edge_renderer.dart';
 import 'models.dart';
 
 /// Returns the effective primary ink color rendered for [settings].
@@ -877,8 +876,6 @@ class WatermarkPainter extends CustomPainter {
     required WatermarkSettings settings,
     required this.exif,
     required this.photo,
-    this.frameIndex = 0,
-    this.filmCropDragging = false,
     this.preblurredBackdrop,
     this.fontFamily,
     this.fontFamilyFallback,
@@ -887,8 +884,6 @@ class WatermarkPainter extends CustomPainter {
          settings: settings,
          exif: exif,
          photo: photo,
-         frameIndex: frameIndex,
-         filmCropDragging: filmCropDragging,
          preblurredBackdrop: preblurredBackdrop,
          fontFamily: fontFamily,
          fontFamilyFallback: fontFamilyFallback,
@@ -897,8 +892,6 @@ class WatermarkPainter extends CustomPainter {
   final WatermarkSettings settings;
   final PhotoExif exif;
   final ui.Image? photo;
-  final int frameIndex;
-  final bool filmCropDragging;
   final ui.Image? preblurredBackdrop;
   final String? fontFamily;
   final List<String>? fontFamilyFallback;
@@ -908,14 +901,10 @@ class WatermarkPainter extends CustomPainter {
     required WatermarkSettings settings,
     required PhotoExif exif,
     required ui.Image? photo,
-    required int frameIndex,
-    required bool filmCropDragging,
     required ui.Image? preblurredBackdrop,
     required String? fontFamily,
     required List<String>? fontFamilyFallback,
   }) {
-    final FilmEdgeSettings film = settings.filmEdge;
-    final DateBackSettings date = settings.dateBack;
     return Object.hashAll(<Object?>[
       settings.layout,
       settings.font,
@@ -941,29 +930,6 @@ class WatermarkPainter extends CustomPainter {
       settings.textScale,
       settings.bold,
       settings.italic,
-      film.stock,
-      film.format,
-      film.viewMode,
-      film.sprocketBg,
-      film.frameNumber,
-      film.edgeFog,
-      film.lightLeak,
-      film.cameraSeed,
-      film.frameSeed,
-      film.customEdgeText,
-      film.cropAlign.dx,
-      film.cropAlign.dy,
-      filmCropDragging,
-      date.enabled,
-      date.style,
-      date.dateOrder,
-      date.position,
-      date.corner,
-      date.showShootingData,
-      date.scale,
-      date.intensity,
-      date.customText,
-      frameIndex,
       exif,
       identityHashCode(photo),
       identityHashCode(preblurredBackdrop),
@@ -977,27 +943,6 @@ class WatermarkPainter extends CustomPainter {
     final double photoAspect = photo == null
         ? 1.5
         : photo!.width / photo!.height;
-    if (settings.layout == WatermarkLayout.film) {
-      final FilmEdgePlan filmPlan = FilmEdgePlan.compute(
-        outputWidth: size.width,
-        photoAspect: photoAspect,
-        settings: settings.filmEdge,
-      );
-      paintFilmEdge(
-        canvas: canvas,
-        plan: filmPlan,
-        film: settings.filmEdge,
-        dateBack: settings.dateBack,
-        exif: exif,
-        photo: photo,
-        frameIndex: frameIndex,
-        use35mmFocal: settings.use35mmFocal,
-        showCropGuides: filmCropDragging,
-        fontFamily: fontFamily,
-        fontFamilyFallback: fontFamilyFallback,
-      );
-      return;
-    }
     final int lineCount = resolveWatermarkEffectiveLineCount(
       settings: settings,
       exif: exif,

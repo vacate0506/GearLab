@@ -13,16 +13,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appTitle => 'GearLab 器材研究所';
 
   @override
-  String get brandSubtitle => '器材研究所';
-
-  @override
-  String get localOnlyNote => '本地处理 · 照片不离开设备';
-
-  @override
   String get importPhotos => '导入照片';
 
   @override
   String get exportWork => '导出作品';
+
+  @override
+  String get exportShort => '导出';
 
   @override
   String exportAll(Object count) {
@@ -30,19 +27,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get exportAllOne => '导出 1 张作品';
-
-  @override
   String get exportCurrent => '导出当前';
 
   @override
   String get library => '照片库';
-
-  @override
-  String get preview => '预览';
-
-  @override
-  String get layoutSettings => '版面设置';
 
   @override
   String get syncAll => '同步全部';
@@ -88,9 +76,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tabBackground => '背景';
-
-  @override
-  String get cameraHint => '左右滑动浏览';
 
   @override
   String browseAllCameras(Object count) {
@@ -146,6 +131,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraAliasMinolta => '美能达';
 
   @override
+  String get cameraAliasSigma => '适马';
+
+  @override
+  String get cameraAliasDji => '大疆 灵眸 pocket 御 晓 悟';
+
+  @override
   String get filterAll => '全部';
 
   @override
@@ -176,6 +167,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraFinishOrange => '橙';
 
   @override
+  String get cameraFinishRed => '红';
+
+  @override
   String get noCameraMatch => '没有匹配的机身';
 
   @override
@@ -188,28 +182,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get titleLabel => '标题';
 
   @override
-  String get showTitle => '显示标题';
-
-  @override
   String get titleHint => '留空则使用相机型号';
 
   @override
-  String get subtitleLabel => '副标题';
+  String get cameraFieldDate => '拍摄时间';
 
   @override
-  String get showSubtitle => '显示副标题';
+  String get cameraFieldLocation => '地点';
 
   @override
-  String get subtitleHint => '留空则自动显示拍摄参数';
+  String get cameraLocationHint => '输入拍摄地点（支持同步全部）';
 
   @override
-  String get photoRatio => '照片比例';
+  String get cameraLocationSyncNote => '地点支持同步应用到全部照片';
 
   @override
-  String get photoRatioValue => '跟随原图';
-
-  @override
-  String get split => '版面分配';
+  String get cameraTitleSyncNote => '留空则自动显示当前相机型号';
 
   @override
   String get splitValue => '上下 1:1';
@@ -283,9 +271,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportPickFolderTitle => '选择导出文件夹';
 
   @override
-  String get saveToGallery => '保存到相册';
-
-  @override
   String get galleryFolder => '系统相册 · GearLab';
 
   @override
@@ -343,12 +328,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get exportGallerySaved => '已保存到系统相册 GearLab。';
-
-  @override
-  String get resetConfirmTitle => '重置版面？';
-
-  @override
-  String get resetConfirmBody => '会把当前照片的模板、文字、颜色和屏幕设置恢复为默认。';
 
   @override
   String get clearPhotos => '清空';
@@ -439,7 +418,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutLocal => '照片处理全部在本机完成，不上传。';
 
   @override
-  String get watermarkSectionText => '水印文字与 EXIF';
+  String get watermarkSectionText => '文字与 EXIF';
 
   @override
   String get watermarkSectionBackdrop => '背景与画幅';
@@ -511,7 +490,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watermarkFieldCustom => '自定义文字';
 
   @override
-  String get watermarkCustomHint => '输入签名、地点或一句话（支持同步全部）';
+  String get watermarkCustomHint => '添加签名、地点或一句话';
 
   @override
   String get watermarkMoveUp => '上移';
@@ -532,25 +511,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watermarkTextColorAuto => '自动';
 
   @override
-  String get watermarkTextColorNote => '自动随背景明暗反色，或点选色板/色号自定义字体颜色。';
-
-  @override
   String get stageFooterWatermark => '印框水印';
 
   @override
   String get modeCameraShort => '机身';
 
   @override
-  String get modeWatermarkShort => '水印';
+  String get modeWatermarkShort => '印框';
+
+  @override
+  String get modeFilmShort => '胶卷';
 
   @override
   String get modeCollage => '拼图';
 
   @override
-  String get cameraCategoryDigital => '数码相机';
+  String get cameraCategoryDigital => '数码';
 
   @override
-  String get cameraCategoryFilm => '胶片相机';
+  String get cameraCategoryFilm => '胶片';
+
+  @override
+  String get cameraCategoryDrone => '无人机';
+
+  @override
+  String get cameraCategoryCustom => '自定义';
 
   @override
   String get collageSectionTemplate => '拼图模板';
@@ -568,7 +553,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get collageTabLayout => '布局';
 
   @override
-  String get collageTabStyle => '标题';
+  String get collageTabStyle => '样式';
 
   @override
   String get collageTplGrid9 => '九宫格';
@@ -616,7 +601,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get collageHeaderHint => '例如：Some moments / 这一刻的想法...';
 
   @override
-  String get collageShowNumbers => '显示序号 (01-09)';
+  String get collageShowNumbers => '显示序号';
 
   @override
   String get collageShowBaLabels => '显示 Before / After 标识';
@@ -637,6 +622,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get dockCollapse => '收起';
+
+  @override
+  String get sheetExpand => '展开面板';
 
   @override
   String get cancelExport => '中断导出';
@@ -718,15 +706,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get watermarkLayoutSplit => '左右分栏';
-
-  @override
-  String get watermarkSplitHint => '左侧显示机型与日期，右侧显示拍摄参数与镜头';
-
-  @override
-  String get watermarkSlotLeft => '左';
-
-  @override
-  String get watermarkSlotRight => '右';
 
   @override
   String get watermarkFont => '精选字体';
@@ -996,9 +975,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importCancelled => '已取消导入';
 
   @override
-  String get watermarkLayoutFilm => '胶卷';
-
-  @override
   String get filmSectionEdge => '胶卷片边';
 
   @override
@@ -1107,13 +1083,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filmLightLeakLabel => '片轴漏光';
 
   @override
-  String get filmBodyAndRollLabel => '机身与过片';
+  String get filmBodyAndRollLabel => '片门与编号';
 
   @override
-  String get filmSwapCamera => '换一台机身';
+  String get filmSwapCamera => '随机片门质感';
 
   @override
-  String get filmAdvanceFrame => '再过一格';
+  String get filmAdvanceFrame => '切换齿孔/编号';
 
   @override
   String get filmCustomEdgeLabel => '自定义片边字';
@@ -1197,7 +1173,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraTitleScale => '标题字号';
 
   @override
-  String get cameraSubtitleScale => '副标题字号';
+  String get cameraSubtitleScale => '信息字号';
 
   @override
   String get cameraLandscapeLayout => '横版版式';
@@ -1260,6 +1236,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get splitSideBySideValue => '左右 1:1';
 
   @override
+  String get cameraLayoutPhotoAndBody => '图文拼排';
+
+  @override
+  String get cameraLayoutBodyOnly => '仅显示相机';
+
+  @override
+  String cameraSoloFooterValue(String aspect) {
+    return '仅相机 $aspect';
+  }
+
+  @override
+  String get cameraSoloLayoutNote => '照片继续嵌入相机屏幕，可搭配纯色、毛玻璃或图片背景。';
+
+  @override
+  String get cameraSoloFilmLayoutNote => '无屏机身展示正视图，可搭配纯色、毛玻璃或图片背景。';
+
+  @override
   String get releaseNotesTag => '更新手记';
 
   @override
@@ -1268,13 +1261,20 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get releaseHighlight1 => '新增多款相机机身模板，机身库达 119 款';
+  String releaseHighlight1(int count) {
+    return '机身库扩充至 $count 款并支持 EXIF 自动匹配，新增「自定义相机模板」（含实时去白底与 2× 屏幕框选）';
+  }
 
   @override
-  String get releaseHighlight2 => '机身背景支持毛玻璃模糊、吸管取色与自定义背景图';
+  String get releaseHighlight2 => '胶卷升级为独立顶级模式；机身模式新增「仅显示相机」、加粗/斜体与 EXIF 拖拽排序';
 
   @override
-  String get releaseHighlight3 => '新增 4 款复古精选字体，并支持导入本地字体文件';
+  String get releaseHighlight3 =>
+      '新增 20 步样式与 EXIF 撤销/重做（Ctrl/Cmd+Z / Shift+Z）、局部重置与同步全部可撤销';
+
+  @override
+  String get releaseHighlight4 =>
+      '新增平板/分屏拼图选图排序、跨模式 35mm 等效焦距、macOS 原生体验与每日首次打开更新检测';
 
   @override
   String get releaseStarNote =>
@@ -1320,4 +1320,293 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fontPreviewHint => '悬停或按 ↑↓ 键实时预览';
+
+  @override
+  String get watermarkGroupLeft => '左栏内容';
+
+  @override
+  String get watermarkGroupRight => '右栏内容';
+
+  @override
+  String get watermarkGroupOrder => '显示顺序 · 拖拽调整';
+
+  @override
+  String get watermarkGroupStyle => '字体与样式';
+
+  @override
+  String get watermarkTapToEditHint => '点击填写';
+
+  @override
+  String watermarkEditTitle(String field) {
+    return '编辑$field';
+  }
+
+  @override
+  String watermarkExifOriginalNote(String value) {
+    return '原图 EXIF：$value';
+  }
+
+  @override
+  String get watermarkExifManualNote => '未读取到 EXIF，手动填写仅作用于当前照片';
+
+  @override
+  String get watermarkCustomSyncNote => '自定义文字支持同步应用到全部照片';
+
+  @override
+  String get watermarkClearText => '清空文字';
+
+  @override
+  String get watermarkDragHandle => '拖拽排序';
+
+  @override
+  String get emptyStageWatermarkTitle => '给照片加上画廊印框';
+
+  @override
+  String get emptyStageWatermarkBody => '自动读取机型、镜头与拍摄参数，支持毛玻璃或纯色画廊印框。';
+
+  @override
+  String get emptyStageFilmTitle => '把照片装进经典胶卷片边';
+
+  @override
+  String get emptyStageFilmBody => '内置 25 款正片/负片/黑白胶卷与石英日期后背，还原暗房片边质感。';
+
+  @override
+  String get emptyStageCollageTitle => '把多张照片拼成画册';
+
+  @override
+  String get emptyStageCollageBody => '支持九宫格、长图、前后对比与社交切图，画布内可拖动微调构图。';
+
+  @override
+  String get exifPendingImport => '导入照片后自动读取';
+
+  @override
+  String resetConfirmTitleMode(String mode) {
+    return '重置「$mode」设置？';
+  }
+
+  @override
+  String resetConfirmBodyScoped(String mode, String scope) {
+    return '仅将「$mode」恢复默认（$scope），不影响其他模式，重置后可撤销。';
+  }
+
+  @override
+  String get resetScopeCurrent => '仅当前照片';
+
+  @override
+  String resetScopeAll(int count) {
+    return '全部 $count 张照片';
+  }
+
+  @override
+  String resetDone(String mode) {
+    return '已重置「$mode」设置';
+  }
+
+  @override
+  String syncAllApplied(int count) {
+    return '已开启同步全部，并应用到 $count 张照片';
+  }
+
+  @override
+  String get workspaceSaved => '已保存工作区';
+
+  @override
+  String get watermarkFontImportFailed => '无法导入字体，请选择有效的 TTF 或 OTF 文件';
+
+  @override
+  String get galleryPickerLoadFailed => '读取相册失败';
+
+  @override
+  String get galleryPickerLoadFailedHint => '请检查存储权限后重试';
+
+  @override
+  String get retry => '重试';
+
+  @override
+  String get exportStarInvite => '喜欢 GearLab？去 GitHub 点颗 Star 支持一下';
+
+  @override
+  String get exportStarAction => '点 Star';
+
+  @override
+  String get exportErrorTimeout => '渲染超时，请尝试较低输出尺寸后重试';
+
+  @override
+  String get exportErrorStorage => '写入文件失败，请检查存储空间或目录权限';
+
+  @override
+  String get menuFile => '文件';
+
+  @override
+  String get menuEdit => '编辑';
+
+  @override
+  String get menuWindow => '窗口';
+
+  @override
+  String get menuSaveWorkspace => '保存工作区';
+
+  @override
+  String get customCameraAdd => '添加自定义模板';
+
+  @override
+  String get customCameraAddShort => '新增模板';
+
+  @override
+  String get customCameraEditTitle => '编辑自定义模板';
+
+  @override
+  String get customCameraCreateTitle => '添加自定义相机模板';
+
+  @override
+  String get customCameraSpecTitle => '模板图片规格建议';
+
+  @override
+  String get customCameraSpecBody =>
+      '推荐透明底 PNG / WebP（也兼容白底 JPG），建议长边 600–1200 px，导入自动等比缩至 ≤960 px 本地托管。';
+
+  @override
+  String get customCameraPickImage => '选择模板图片';
+
+  @override
+  String get customCameraReplaceImage => '更换图片';
+
+  @override
+  String get customCameraInvalidImage =>
+      '无法读取该图片，请选择有效的 PNG / WebP / JPG（≥32 px）';
+
+  @override
+  String customCameraImageInfo(int width, int height, String alpha) {
+    return '$width × $height · $alpha';
+  }
+
+  @override
+  String get customCameraAlphaTransparent => '透明底';
+
+  @override
+  String get customCameraAlphaOpaque => '不透明底';
+
+  @override
+  String get customCameraRemoveWhiteBg => '自动去除纯白背景';
+
+  @override
+  String get customCameraRemoveWhiteBgHint => '适用于白底产品图，导入时自动抠去外围纯白底色';
+
+  @override
+  String get customCameraModelLabel => '机型名称';
+
+  @override
+  String get customCameraModelHint => '例如 Mavic 3 Pro、GR III';
+
+  @override
+  String get customCameraBrandLabel => '品牌（选填）';
+
+  @override
+  String get customCameraBrandHint => '例如 DJI、RICOH（留空归为 CUSTOM）';
+
+  @override
+  String get customCameraHasScreen => '含机内屏幕（套入照片）';
+
+  @override
+  String get customCameraHasScreenHint => '开启后在下方框选屏幕区域；胶片机、无人机等无屏器材请关闭';
+
+  @override
+  String get customCameraScreenDragHint => '拖动框内移动位置，拖动四边或四角调整范围';
+
+  @override
+  String get customCameraZoomIn => '放大 2×';
+
+  @override
+  String get customCameraZoomReset => '还原 1×';
+
+  @override
+  String get customCameraResetScreen => '居中重置';
+
+  @override
+  String get customCameraSave => '保存模板';
+
+  @override
+  String get customCameraDelete => '删除模板';
+
+  @override
+  String customCameraDeleteConfirm(String name) {
+    return '删除「$name」？使用该模板的照片将自动切回默认机身。';
+  }
+
+  @override
+  String get customCameraEmptyTitle => '还没有自定义模板';
+
+  @override
+  String get customCameraEmptyHint => '上传透明底或白底相机/无人机图片，自由框选屏幕区域并长期保存。';
+
+  @override
+  String get customCameraEditTooltip => '编辑模板';
+
+  @override
+  String get exportStarDismiss => '不再提示';
+
+  @override
+  String collageSlotLimitReached(int max) {
+    return '当前模板最多 $max 张，请先取消一张';
+  }
+
+  @override
+  String get collageMinOnePhoto => '拼图至少需要保留 1 张照片';
+
+  @override
+  String get redo => '重做';
+
+  @override
+  String get undoApplied => '已撤销';
+
+  @override
+  String get redoApplied => '已重做';
+
+  @override
+  String get menuCut => '剪切';
+
+  @override
+  String get menuCopy => '复制';
+
+  @override
+  String get menuPaste => '粘贴';
+
+  @override
+  String get menuSelectAll => '全选';
+
+  @override
+  String watermarkFontDeleteConfirm(String name) {
+    return '删除自定义字体「$name」？使用该字体的排版将恢复为默认字体。';
+  }
+
+  @override
+  String exifCameraSuggestionLabel(String camera) {
+    return '检测到 EXIF：$camera';
+  }
+
+  @override
+  String get exifCameraSuggestionApply => '切换机身';
+
+  @override
+  String get collageSelectReorder => '选图与排序';
+
+  @override
+  String get customCameraCutoutPreviewing => '正在预览去白底…';
+
+  @override
+  String customCameraScreenSemantics(int x, int y, int w, int h) {
+    return '位置 $x%，$y%，尺寸 $w% × $h%';
+  }
+
+  @override
+  String get customCameraActionMoveLeft => '左移屏幕框';
+
+  @override
+  String get customCameraActionMoveRight => '右移屏幕框';
+
+  @override
+  String get customCameraActionMoveUp => '上移屏幕框';
+
+  @override
+  String get customCameraActionMoveDown => '下移屏幕框';
 }

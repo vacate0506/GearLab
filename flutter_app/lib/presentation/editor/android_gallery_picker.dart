@@ -202,6 +202,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
   final ValueNotifier<int> _assetsVersion = ValueNotifier<int>(0);
 
   bool _loadingInitial = true;
+  bool _loadError = false;
   int? _loadingMoreGen;
   bool _hasMore = true;
   int _loadGeneration = 0;
@@ -274,6 +275,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
     final int gen = ++_loadGeneration;
     setState(() {
       _loadingInitial = true;
+      _loadError = false;
       _assets.clear();
       _hasMore = true;
     });
@@ -293,6 +295,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
       if (mounted && gen == _loadGeneration) {
         setState(() {
           _loadingInitial = false;
+          _loadError = _assets.isEmpty;
           _hasMore = false;
         });
       }
@@ -304,6 +307,7 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
     final int gen = ++_loadGeneration;
     setState(() {
       _loadingInitial = true;
+      _loadError = false;
       _assets.clear();
       _hasMore = true;
     });
@@ -336,14 +340,31 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
         _assets.addAll(page);
         _hasMore = page.length >= _pageSize;
         _loadingInitial = false;
+        _loadError = false;
       });
       _assetsVersion.value += 1;
     } catch (_) {
       if (mounted && gen == _loadGeneration) {
+        final bool hadAssets = _assets.isNotEmpty;
         setState(() {
           _loadingInitial = false;
-          _hasMore = false;
+          _loadError = !hadAssets;
+          if (!hadAssets) _hasMore = false;
         });
+        if (hadAssets) {
+          final AppLocalizations l10n = AppLocalizations.of(context);
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(l10n.galleryPickerLoadFailed),
+                action: SnackBarAction(
+                  label: l10n.retry,
+                  onPressed: () => unawaited(_loadNextPage()),
+                ),
+              ),
+            );
+        }
       }
     } finally {
       if (_loadingMoreGen == gen) _loadingMoreGen = null;
@@ -996,15 +1017,28 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
                       )
                     : _assets.isEmpty
                     ? Center(
-                        child: GlEmptyState(
-                          icon: _motionOnly
-                              ? Icons.motion_photos_off_outlined
-                              : Icons.photo_library_outlined,
-                          title: _motionOnly
-                              ? l10n.galleryPickerEmptyMotion
-                              : l10n.galleryPickerEmpty,
-                          message: '',
-                        ),
+                        child: _loadError
+                            ? GlEmptyState(
+                                icon: Icons.error_outline,
+                                title: l10n.galleryPickerLoadFailed,
+                                message: l10n.galleryPickerLoadFailedHint,
+                                action: GlButton(
+                                  label: l10n.retry,
+                                  icon: Icons.refresh,
+                                  variant: GlButtonVariant.primary,
+                                  onPressed: () =>
+                                      unawaited(_loadAlbumsAndReset()),
+                                ),
+                              )
+                            : GlEmptyState(
+                                icon: _motionOnly
+                                    ? Icons.motion_photos_off_outlined
+                                    : Icons.photo_library_outlined,
+                                title: _motionOnly
+                                    ? l10n.galleryPickerEmptyMotion
+                                    : l10n.galleryPickerEmpty,
+                                message: '',
+                              ),
                       )
                     : LayoutBuilder(
                         builder: (
@@ -1306,7 +1340,7 @@ class _GalleryAssetTile extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(GlSpace.xxs),
+        borderRadius: BorderRadius.circular(GlRadius.xs),
         child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
@@ -1693,8 +1727,10 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
+        systemStatusBarContrastEnforced: false,
         systemNavigationBarColor: Colors.transparent,
         systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarContrastEnforced: false,
       ),
       child: Theme(
         data: _darkTheme!,
@@ -1806,6 +1842,7 @@ class _GalleryFullscreenPreviewState extends State<_GalleryFullscreenPreview> {
                               selected: _playingAssetId == current.id,
                               solidAccent: true,
                               outlined: _playingAssetId != current.id,
+                              toggled: true,
                               onTap: () => _toggleMotionPlayback(current),
                             ),
                             const SizedBox(width: GlSpace.xs),

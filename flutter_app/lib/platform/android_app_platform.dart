@@ -522,24 +522,20 @@ class AndroidAppPlatform extends AppPlatform {
 
   @override
   Future<List<GalleryAlbum>> listGalleryAlbums() async {
-    try {
-      final List<Object?>? raw = await _platformChannel
-          .invokeListMethod<Object?>('listGalleryAlbums');
-      if (raw == null) return const <GalleryAlbum>[];
-      final List<GalleryAlbum> out = <GalleryAlbum>[];
-      for (final Object? entry in raw) {
-        if (entry is! Map<Object?, Object?>) continue;
-        final String? id = entry['id'] as String?;
-        final String? name = entry['name'] as String?;
-        final int count = (entry['count'] as num?)?.toInt() ?? 0;
-        if (id != null && name != null && count > 0) {
-          out.add(GalleryAlbum(id: id, name: name, count: count));
-        }
+    final List<Object?>? raw = await _platformChannel
+        .invokeListMethod<Object?>('listGalleryAlbums');
+    if (raw == null) return const <GalleryAlbum>[];
+    final List<GalleryAlbum> out = <GalleryAlbum>[];
+    for (final Object? entry in raw) {
+      if (entry is! Map<Object?, Object?>) continue;
+      final String? id = entry['id'] as String?;
+      final String? name = entry['name'] as String?;
+      final int count = (entry['count'] as num?)?.toInt() ?? 0;
+      if (id != null && name != null && count > 0) {
+        out.add(GalleryAlbum(id: id, name: name, count: count));
       }
-      return out;
-    } catch (_) {
-      return const <GalleryAlbum>[];
     }
+    return out;
   }
 
   @override
@@ -550,40 +546,36 @@ class AndroidAppPlatform extends AppPlatform {
     int offset = 0,
     int limit = 80,
   }) async {
-    try {
-      final List<Object?>? raw = await _platformChannel
-          .invokeListMethod<Object?>(
-            'listGalleryAssets',
-            <String, Object?>{
-              'bucketId': bucketId,
-              'motionOnly': motionOnly,
-              'sortBy': sortBy == GallerySortBy.dateTaken ? 'taken' : 'added',
-              'offset': offset,
-              'limit': limit,
-            },
-          );
-      if (raw == null) return const <GalleryAsset>[];
-      final List<GalleryAsset> out = <GalleryAsset>[];
-      for (final Object? entry in raw) {
-        if (entry is! Map<Object?, Object?>) continue;
-        final String? id = entry['id'] as String?;
-        if (id == null) continue;
-        out.add(
-          GalleryAsset(
-            id: id,
-            name: (entry['name'] as String?) ?? 'photo_$id.jpg',
-            width: (entry['width'] as num?)?.toInt() ?? 0,
-            height: (entry['height'] as num?)?.toInt() ?? 0,
-            size: (entry['size'] as num?)?.toInt() ?? 0,
-            dateModified: (entry['dateModified'] as num?)?.toInt() ?? 0,
-            isMotionPhoto: entry['isMotionPhoto'] == true,
-          ),
+    final List<Object?>? raw = await _platformChannel
+        .invokeListMethod<Object?>(
+          'listGalleryAssets',
+          <String, Object?>{
+            'bucketId': bucketId,
+            'motionOnly': motionOnly,
+            'sortBy': sortBy == GallerySortBy.dateTaken ? 'taken' : 'added',
+            'offset': offset,
+            'limit': limit,
+          },
         );
-      }
-      return out;
-    } catch (_) {
-      return const <GalleryAsset>[];
+    if (raw == null) return const <GalleryAsset>[];
+    final List<GalleryAsset> out = <GalleryAsset>[];
+    for (final Object? entry in raw) {
+      if (entry is! Map<Object?, Object?>) continue;
+      final String? id = entry['id'] as String?;
+      if (id == null) continue;
+      out.add(
+        GalleryAsset(
+          id: id,
+          name: (entry['name'] as String?) ?? 'photo_$id.jpg',
+          width: (entry['width'] as num?)?.toInt() ?? 0,
+          height: (entry['height'] as num?)?.toInt() ?? 0,
+          size: (entry['size'] as num?)?.toInt() ?? 0,
+          dateModified: (entry['dateModified'] as num?)?.toInt() ?? 0,
+          isMotionPhoto: entry['isMotionPhoto'] == true,
+        ),
+      );
     }
+    return out;
   }
 
   @override

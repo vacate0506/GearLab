@@ -24,14 +24,10 @@ IconData _exportActionIcon(GearLabController controller) {
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.controller,
-    required this.onImport,
-    required this.onExport,
     required this.onPreferences,
   });
 
   final GearLabController controller;
-  final VoidCallback onImport;
-  final ValueChanged<ExportScope?> onExport;
   final VoidCallback onPreferences;
 
   @override
@@ -42,113 +38,83 @@ class _TopBar extends StatelessWidget {
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
         final bool largeText = context.isLargeTextScale;
-        final bool showSubtitle =
-            width >= GlBreakpoint.desktopTopBarMid && !largeText;
-        final bool showNote =
-            width >= GlBreakpoint.topBarBrandNote && !largeText;
-        final bool compactButtons =
+        final bool compactMode =
             width < GlBreakpoint.desktopTopBarCompact || largeText;
         return Material(
           color: p.surface,
           child: Container(
             constraints: const BoxConstraints(minHeight: GlSize.topBar),
             padding: EdgeInsets.symmetric(
-              horizontal: compactButtons ? GlSpace.md : GlSpace.xl,
+              horizontal: compactMode ? GlSpace.md : GlSpace.lg,
               vertical: GlSpace.xs,
             ),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: p.line)),
             ),
             child: Row(
-            children: <Widget>[
-              _Brand(showSubtitle: showSubtitle),
-              if (showNote) ...<Widget>[
-                const SizedBox(width: GlSpace.xl),
-                Expanded(
-                  child: Center(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(Icons.lock_outline, size: 13, color: p.ink3),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            l10n.localOnlyNote,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GlType.caption.copyWith(color: p.ink3),
-                          ),
-                        ),
-                      ],
-                    ),
+              children: <Widget>[
+                const Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _Brand(),
                   ),
                 ),
-              ] else
-                const Spacer(),
-              _IconPopupMenu<GlThemePreference>(
-                tooltip: l10n.theme,
-                icon: Theme.of(context).brightness == Brightness.dark
-                    ? Icons.dark_mode_outlined
-                    : Icons.light_mode_outlined,
-                selected: controller.preferences.value.theme,
-                items: <(GlThemePreference, String)>[
-                  (GlThemePreference.system, l10n.themeSystem),
-                  (GlThemePreference.light, l10n.themeLight),
-                  (GlThemePreference.dark, l10n.themeDark),
-                ],
-                onSelected: controller.setThemePreference,
-              ),
-              const SizedBox(width: 2),
-              _IconPopupMenu<String>(
-                tooltip: l10n.language,
-                icon: Icons.translate,
-                selected: controller.preferences.value.localeCode ?? 'system',
-                items: <(String, String)>[
-                  ('system', l10n.languageSystem),
-                  ('zh', l10n.languageZh),
-                  ('en', l10n.languageEn),
-                ],
-                onSelected: (String v) =>
-                    controller.setLocaleCode(v == 'system' ? null : v),
-              ),
-              const SizedBox(width: 2),
-              GlIconButton(
-                icon: Icons.tune,
-                tooltip: l10n.preferences,
-                onPressed: onPreferences,
-              ),
-              const SizedBox(width: GlSpace.sm),
-              if (compactButtons) ...<Widget>[
-                GlIconButton(
-                  icon: Icons.add_photo_alternate_outlined,
-                  tooltip: l10n.importPhotos,
-                  onPressed: onImport,
+                const SizedBox(width: GlSpace.md),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: compactMode
+                        ? GlSize.topBarModeCompactMax
+                        : GlSize.topBarModeMax,
+                  ),
+                  child: _ModeSwitcher(
+                    controller: controller,
+                    compact: compactMode,
+                  ),
                 ),
-                const SizedBox(width: GlSpace.xs),
-                GlIconButton(
-                  icon: _exportActionIcon(controller),
-                  tooltip: _exportActionLabel(controller, l10n),
-                  onPressed: controller.photos.isEmpty
-                      ? null
-                      : () => onExport(null),
-                ),
-              ] else ...<Widget>[
-                GlButton(
-                  label: l10n.importPhotos,
-                  icon: Icons.add_photo_alternate_outlined,
-                  onPressed: onImport,
-                ),
-                const SizedBox(width: GlSpace.sm),
-                GlButton(
-                  label: _exportActionLabel(controller, l10n),
-                  icon: _exportActionIcon(controller),
-                  onPressed: controller.photos.isEmpty
-                      ? null
-                      : () => onExport(null),
+                const SizedBox(width: GlSpace.md),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: <Widget>[
+                      _IconPopupMenu<GlThemePreference>(
+                        tooltip: l10n.theme,
+                        icon: Theme.of(context).brightness == Brightness.dark
+                            ? Icons.dark_mode_outlined
+                            : Icons.light_mode_outlined,
+                        selected: controller.preferences.value.theme,
+                        items: <(GlThemePreference, String)>[
+                          (GlThemePreference.system, l10n.themeSystem),
+                          (GlThemePreference.light, l10n.themeLight),
+                          (GlThemePreference.dark, l10n.themeDark),
+                        ],
+                        onSelected: controller.setThemePreference,
+                      ),
+                      const SizedBox(width: GlSpace.xxs),
+                      _IconPopupMenu<String>(
+                        tooltip: l10n.language,
+                        icon: Icons.translate,
+                        selected:
+                            controller.preferences.value.localeCode ?? 'system',
+                        items: <(String, String)>[
+                          ('system', l10n.languageSystem),
+                          ('zh', l10n.languageZh),
+                          ('en', l10n.languageEn),
+                        ],
+                        onSelected: (String v) => controller.setLocaleCode(
+                          v == 'system' ? null : v,
+                        ),
+                      ),
+                      const SizedBox(width: GlSpace.xxs),
+                      GlIconButton(
+                        icon: Icons.tune,
+                        tooltip: l10n.preferences,
+                        onPressed: onPreferences,
+                      ),
+                    ],
+                  ),
                 ),
               ],
-            ],
-          ),
+            ),
           ),
         );
       },
@@ -157,13 +123,10 @@ class _TopBar extends StatelessWidget {
 }
 
 class _Brand extends StatelessWidget {
-  const _Brand({required this.showSubtitle});
-
-  final bool showSubtitle;
+  const _Brand();
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -172,25 +135,20 @@ class _Brand extends StatelessWidget {
           borderRadius: BorderRadius.circular(GlRadius.sm),
           child: Image.asset(
             'assets/app_icon.png',
-            width: 28,
-            height: 28,
+            width: 24,
+            height: 24,
             fit: BoxFit.cover,
           ),
         ),
         const SizedBox(width: GlSpace.sm),
-        Text(
-          'GEARLAB',
-          style: GlType.wordmark.copyWith(color: p.ink),
-        ),
-        if (showSubtitle) ...<Widget>[
-          const SizedBox(width: GlSpace.md),
-          Container(width: 1, height: 13, color: p.line),
-          const SizedBox(width: GlSpace.md),
-          Text(
-            l10n.brandSubtitle,
-            style: GlType.caption.copyWith(color: p.ink3),
+        Flexible(
+          child: Text(
+            'GearLab',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GlType.wordmark.copyWith(color: p.ink),
           ),
-        ],
+        ),
       ],
     );
   }
@@ -214,24 +172,51 @@ class _IconPopupMenu<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
-    return PopupMenuButton<T>(
-      tooltip: tooltip,
-      padding: EdgeInsets.zero,
-      onSelected: onSelected,
-      itemBuilder: (_) => <PopupMenuEntry<T>>[
-        for (final (T value, String label) in items)
-          CheckedPopupMenuItem<T>(
-            value: value,
-            checked: value == selected,
-            child: Text(label),
-          ),
-      ],
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: SizedBox.square(
-          dimension: context.density.iconButtonSize,
-          child: Icon(icon, size: 18, color: p.ink2),
+    final double box = context.density.iconButtonSize;
+    return SizedBox.square(
+      dimension: box,
+      child: PopupMenuButton<T>(
+        tooltip: tooltip,
+        icon: Icon(icon, color: p.ink2),
+        iconSize: 18,
+        padding: EdgeInsets.zero,
+        position: PopupMenuPosition.under,
+        offset: const Offset(0, GlSpace.xs),
+        color: p.raised,
+        elevation: 6,
+        shadowColor: p.shadow,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(GlRadius.md),
+          side: BorderSide(color: p.line),
         ),
+        onSelected: onSelected,
+        itemBuilder: (_) => <PopupMenuEntry<T>>[
+          for (final (T value, String label) in items)
+            PopupMenuItem<T>(
+              value: value,
+              height: context.density.touch ? context.density.tapTarget : 36,
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: GlType.label.copyWith(
+                        color: value == selected ? p.accentText : p.ink,
+                        fontWeight: value == selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                  if (value == selected) ...<Widget>[
+                    const SizedBox(width: GlSpace.sm),
+                    Icon(Icons.check, size: 15, color: p.accent),
+                  ],
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -240,10 +225,6 @@ class _IconPopupMenu<T> extends StatelessWidget {
 class _DesktopLayout extends StatelessWidget {
   const _DesktopLayout({
     required this.controller,
-    required this.titleController,
-    required this.subtitleController,
-    required this.titleFocus,
-    required this.subtitleFocus,
     required this.wmCustomController,
     required this.wmCustomFocus,
     required this.collageHeaderController,
@@ -252,16 +233,13 @@ class _DesktopLayout extends StatelessWidget {
     required this.windowPadding,
     required this.onImport,
     required this.onExport,
+    required this.onToggleSyncAll,
     required this.onReset,
     required this.onClear,
     required this.onRemovePhoto,
   });
 
   final GearLabController controller;
-  final TextEditingController titleController;
-  final TextEditingController subtitleController;
-  final FocusNode titleFocus;
-  final FocusNode subtitleFocus;
   final TextEditingController wmCustomController;
   final TextEditingController collageHeaderController;
   final FocusNode wmCustomFocus;
@@ -270,6 +248,7 @@ class _DesktopLayout extends StatelessWidget {
   final EdgeInsets windowPadding;
   final VoidCallback onImport;
   final ValueChanged<ExportScope?> onExport;
+  final VoidCallback onToggleSyncAll;
   final VoidCallback onReset;
   final VoidCallback onClear;
   final ValueChanged<int> onRemovePhoto;
@@ -303,7 +282,11 @@ class _DesktopLayout extends StatelessWidget {
               feature.type == ui.DisplayFeatureType.hinge ||
               feature.type == ui.DisplayFeatureType.fold;
           if (!isCrease) continue;
-          if (medium && feature.bounds.height > feature.bounds.width) {
+          final bool isHalfOpened =
+              feature.state == ui.DisplayFeatureState.postureHalfOpened;
+          if (medium &&
+              feature.bounds.height > feature.bounds.width &&
+              (feature.type == ui.DisplayFeatureType.hinge || isHalfOpened)) {
             final double localLeft = feature.bounds.left - localOriginLeft;
             final double localRight = feature.bounds.right - localOriginLeft;
             if (localLeft > 240 && localRight < width - 260) {
@@ -314,7 +297,8 @@ class _DesktopLayout extends StatelessWidget {
               );
               break;
             }
-          } else if (feature.bounds.width > feature.bounds.height) {
+          } else if (feature.bounds.width > feature.bounds.height &&
+              isHalfOpened) {
             final double localTop = feature.bounds.top - localOriginTop;
             final double localBottom = feature.bounds.bottom - localOriginTop;
             if (localTop > 180 && localBottom < height - 180) {
@@ -326,14 +310,11 @@ class _DesktopLayout extends StatelessWidget {
         }
         Widget inspector() => _InspectorPane(
           controller: controller,
-          titleController: titleController,
-          subtitleController: subtitleController,
-          titleFocus: titleFocus,
-          subtitleFocus: subtitleFocus,
           wmCustomController: wmCustomController,
           wmCustomFocus: wmCustomFocus,
           collageHeaderController: collageHeaderController,
           collageHeaderFocus: collageHeaderFocus,
+          onToggleSyncAll: onToggleSyncAll,
           onReset: onReset,
           onExport: onExport,
         );
@@ -439,6 +420,11 @@ class _ModeSwitcher extends StatelessWidget {
           value: ComposeMode.watermark,
           label: l10n.modeWatermarkShort,
           icon: compact ? null : Icons.branding_watermark_outlined,
+        ),
+        GlSegmentedOption<ComposeMode>(
+          value: ComposeMode.film,
+          label: l10n.modeFilmShort,
+          icon: compact ? null : Icons.camera_roll_outlined,
         ),
         GlSegmentedOption<ComposeMode>(
           value: ComposeMode.collage,

@@ -13,16 +13,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'GearLab Camera Lab';
 
   @override
-  String get brandSubtitle => 'CAMERA LAB';
-
-  @override
-  String get localOnlyNote => 'Local only · photos stay on this device';
-
-  @override
   String get importPhotos => 'Import photos';
 
   @override
   String get exportWork => 'Export';
+
+  @override
+  String get exportShort => 'Export';
 
   @override
   String exportAll(Object count) {
@@ -30,19 +27,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get exportAllOne => 'Export 1 work';
-
-  @override
   String get exportCurrent => 'Export current';
 
   @override
   String get library => 'Library';
-
-  @override
-  String get preview => 'Preview';
-
-  @override
-  String get layoutSettings => 'Layout';
 
   @override
   String get syncAll => 'Sync all';
@@ -90,9 +78,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tabBackground => 'Background';
-
-  @override
-  String get cameraHint => 'Scroll to browse';
 
   @override
   String browseAllCameras(Object count) {
@@ -148,6 +133,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraAliasMinolta => 'minolta';
 
   @override
+  String get cameraAliasSigma => 'sigma';
+
+  @override
+  String get cameraAliasDji => 'dji osmo pocket mavic air mini avata';
+
+  @override
   String get filterAll => 'All';
 
   @override
@@ -178,6 +169,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraFinishOrange => 'Orange';
 
   @override
+  String get cameraFinishRed => 'Red';
+
+  @override
   String get noCameraMatch => 'No matching body';
 
   @override
@@ -190,28 +184,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get titleLabel => 'Title';
 
   @override
-  String get showTitle => 'Show title';
-
-  @override
   String get titleHint => 'Defaults to the camera model';
 
   @override
-  String get subtitleLabel => 'Subtitle';
+  String get cameraFieldDate => 'Date & time';
 
   @override
-  String get showSubtitle => 'Show subtitle';
+  String get cameraFieldLocation => 'Location';
 
   @override
-  String get subtitleHint => 'Defaults to shooting parameters';
+  String get cameraLocationHint => 'Add location (syncs with all)';
 
   @override
-  String get photoRatio => 'Photo ratio';
+  String get cameraLocationSyncNote => 'Location syncs across all photos';
 
   @override
-  String get photoRatioValue => 'Original';
-
-  @override
-  String get split => 'Split';
+  String get cameraTitleSyncNote => 'Leave blank to use the camera model';
 
   @override
   String get splitValue => '1:1 top/bottom';
@@ -287,9 +275,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportPickFolderTitle => 'Choose export folder';
 
   @override
-  String get saveToGallery => 'Save to gallery';
-
-  @override
   String get galleryFolder => 'Gallery · GearLab';
 
   @override
@@ -347,13 +332,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get exportGallerySaved => 'Saved to the GearLab album.';
-
-  @override
-  String get resetConfirmTitle => 'Reset layout?';
-
-  @override
-  String get resetConfirmBody =>
-      'Restores the current photo\'s template, text, color, and screen settings.';
 
   @override
   String get clearPhotos => 'Clear';
@@ -447,7 +425,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'All photo processing stays on this device; photos are never uploaded.';
 
   @override
-  String get watermarkSectionText => 'Watermark & EXIF';
+  String get watermarkSectionText => 'Text & EXIF';
 
   @override
   String get watermarkSectionBackdrop => 'Backdrop & aspect';
@@ -519,8 +497,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watermarkFieldCustom => 'Custom text';
 
   @override
-  String get watermarkCustomHint =>
-      'Signature, location, or note (syncs across photos)';
+  String get watermarkCustomHint => 'Add signature, place, or note';
 
   @override
   String get watermarkMoveUp => 'Move up';
@@ -541,17 +518,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watermarkTextColorAuto => 'Auto';
 
   @override
-  String get watermarkTextColorNote =>
-      'Auto adapts to backdrop luminance, or pick a custom color.';
-
-  @override
   String get stageFooterWatermark => 'Watermark';
 
   @override
   String get modeCameraShort => 'Camera';
 
   @override
-  String get modeWatermarkShort => 'Mark';
+  String get modeWatermarkShort => 'Frame';
+
+  @override
+  String get modeFilmShort => 'Film';
 
   @override
   String get modeCollage => 'Collage';
@@ -561,6 +537,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraCategoryFilm => 'Film';
+
+  @override
+  String get cameraCategoryDrone => 'Drone';
+
+  @override
+  String get cameraCategoryCustom => 'Custom';
 
   @override
   String get collageSectionTemplate => 'Collage templates';
@@ -578,7 +560,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collageTabLayout => 'Layout';
 
   @override
-  String get collageTabStyle => 'Header';
+  String get collageTabStyle => 'Style';
 
   @override
   String get collageTplGrid9 => '3×3 Grid';
@@ -626,7 +608,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collageHeaderHint => 'e.g. Some moments...';
 
   @override
-  String get collageShowNumbers => 'Show numbers (01-09)';
+  String get collageShowNumbers => 'Show numbers';
 
   @override
   String get collageShowBaLabels => 'Show Before / After badges';
@@ -647,6 +629,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dockCollapse => 'Done';
+
+  @override
+  String get sheetExpand => 'Expand panel';
 
   @override
   String get cancelExport => 'Stop export';
@@ -729,16 +714,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watermarkLayoutSplit => 'Split bar';
-
-  @override
-  String get watermarkSplitHint =>
-      'Left: model & date · Right: exposure & lens';
-
-  @override
-  String get watermarkSlotLeft => 'L';
-
-  @override
-  String get watermarkSlotRight => 'R';
 
   @override
   String get watermarkFont => 'Typography';
@@ -1014,9 +989,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importCancelled => 'Import cancelled';
 
   @override
-  String get watermarkLayoutFilm => 'Film';
-
-  @override
   String get filmSectionEdge => 'Film edge';
 
   @override
@@ -1126,13 +1098,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filmLightLeakLabel => 'Light leak';
 
   @override
-  String get filmBodyAndRollLabel => 'Body & advance';
+  String get filmBodyAndRollLabel => 'Gate & frame';
 
   @override
-  String get filmSwapCamera => 'Swap body';
+  String get filmSwapCamera => 'Randomize gate';
 
   @override
-  String get filmAdvanceFrame => 'Next frame';
+  String get filmAdvanceFrame => 'Advance frame';
 
   @override
   String get filmCustomEdgeLabel => 'Custom edge text';
@@ -1216,7 +1188,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraTitleScale => 'Title size';
 
   @override
-  String get cameraSubtitleScale => 'Subtitle size';
+  String get cameraSubtitleScale => 'Metadata size';
 
   @override
   String get cameraLandscapeLayout => 'Landscape layout';
@@ -1279,6 +1251,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get splitSideBySideValue => '1:1 side-by-side';
 
   @override
+  String get cameraLayoutPhotoAndBody => 'Photo & body';
+
+  @override
+  String get cameraLayoutBodyOnly => 'Camera only';
+
+  @override
+  String cameraSoloFooterValue(String aspect) {
+    return 'Camera $aspect';
+  }
+
+  @override
+  String get cameraSoloLayoutNote =>
+      'Photo stays inside the camera screen on your chosen backdrop.';
+
+  @override
+  String get cameraSoloFilmLayoutNote =>
+      'Screenless bodies display front view on your chosen backdrop.';
+
+  @override
   String get releaseNotesTag => 'Release notes';
 
   @override
@@ -1287,15 +1278,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get releaseHighlight1 => 'Expanded the camera library to 119 bodies';
+  String releaseHighlight1(int count) {
+    return 'Expanded to $count camera bodies with EXIF auto-match and Custom Camera templates (live cutout & 2× LCD framing)';
+  }
 
   @override
   String get releaseHighlight2 =>
-      'Frosted blur, photo eyedropper, and custom image backdrops';
+      'Promoted Film to a top-level mode; added Solo Camera, bold/italic typography, and drag-to-reorder EXIF';
 
   @override
   String get releaseHighlight3 =>
-      '4 built-in vintage fonts plus local TTF/OTF font import';
+      'Added 20-step Style & EXIF Undo/Redo (Ctrl/Cmd+Z / Shift+Z), scoped mode reset, and undoable Sync All';
+
+  @override
+  String get releaseHighlight4 =>
+      'Added tablet/split-screen collage manager, cross-mode 35mm focal toggles, native macOS polish, and daily update checks';
 
   @override
   String get releaseStarNote =>
@@ -1342,4 +1339,305 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fontPreviewHint => 'Hover or press ↑↓ to preview live';
+
+  @override
+  String get watermarkGroupLeft => 'Left column';
+
+  @override
+  String get watermarkGroupRight => 'Right column';
+
+  @override
+  String get watermarkGroupOrder => 'Field order · Drag to reorder';
+
+  @override
+  String get watermarkGroupStyle => 'Typography & style';
+
+  @override
+  String get watermarkTapToEditHint => 'Tap to edit';
+
+  @override
+  String watermarkEditTitle(String field) {
+    return 'Edit $field';
+  }
+
+  @override
+  String watermarkExifOriginalNote(String value) {
+    return 'Original EXIF: $value';
+  }
+
+  @override
+  String get watermarkExifManualNote =>
+      'Not in EXIF · manual entry applies to this photo';
+
+  @override
+  String get watermarkCustomSyncNote => 'Custom text syncs across all photos';
+
+  @override
+  String get watermarkClearText => 'Clear text';
+
+  @override
+  String get watermarkDragHandle => 'Drag to reorder';
+
+  @override
+  String get emptyStageWatermarkTitle => 'Frame your photo with EXIF';
+
+  @override
+  String get emptyStageWatermarkBody =>
+      'Auto-reads camera, lens, and exposure into a frosted blur or solid gallery frame.';
+
+  @override
+  String get emptyStageFilmTitle => 'Wrap your photo in classic film rebates';
+
+  @override
+  String get emptyStageFilmBody =>
+      '25 slide, negative, and B&W film stocks with authentic rebates and quartz date back.';
+
+  @override
+  String get emptyStageCollageTitle => 'Bind your photos into a collage';
+
+  @override
+  String get emptyStageCollageBody =>
+      'Build grids, long strips, before/after pairs, or social slices with per-cell crop pan.';
+
+  @override
+  String get exifPendingImport => 'Auto-read after importing a photo';
+
+  @override
+  String resetConfirmTitleMode(String mode) {
+    return 'Reset $mode settings?';
+  }
+
+  @override
+  String resetConfirmBodyScoped(String mode, String scope) {
+    return 'Restores only $mode settings ($scope). Other modes stay intact, and you can undo.';
+  }
+
+  @override
+  String get resetScopeCurrent => 'current photo only';
+
+  @override
+  String resetScopeAll(int count) {
+    return 'all $count photos';
+  }
+
+  @override
+  String resetDone(String mode) {
+    return 'Reset $mode settings';
+  }
+
+  @override
+  String syncAllApplied(int count) {
+    return 'Sync all enabled across $count photos';
+  }
+
+  @override
+  String get workspaceSaved => 'Workspace saved';
+
+  @override
+  String get watermarkFontImportFailed =>
+      'Could not import font. Choose a valid TTF or OTF file.';
+
+  @override
+  String get galleryPickerLoadFailed => 'Could not load gallery';
+
+  @override
+  String get galleryPickerLoadFailedHint =>
+      'Check gallery permission and try again.';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get exportStarInvite => 'Enjoying GearLab? Star it on GitHub';
+
+  @override
+  String get exportStarAction => 'Star';
+
+  @override
+  String get exportErrorTimeout =>
+      'Render timed out. Try a smaller export size.';
+
+  @override
+  String get exportErrorStorage =>
+      'Could not write file. Check storage space or folder permissions.';
+
+  @override
+  String get menuFile => 'File';
+
+  @override
+  String get menuEdit => 'Edit';
+
+  @override
+  String get menuWindow => 'Window';
+
+  @override
+  String get menuSaveWorkspace => 'Save Workspace';
+
+  @override
+  String get customCameraAdd => 'Add custom body';
+
+  @override
+  String get customCameraAddShort => 'Add body';
+
+  @override
+  String get customCameraEditTitle => 'Edit custom body';
+
+  @override
+  String get customCameraCreateTitle => 'Add custom camera body';
+
+  @override
+  String get customCameraSpecTitle => 'Template image guidelines';
+
+  @override
+  String get customCameraSpecBody =>
+      'Transparent PNG / WebP recommended (white-background JPG also supported). Best at 600–1200 px long edge; imported assets are scaled to ≤960 px locally.';
+
+  @override
+  String get customCameraPickImage => 'Choose image';
+
+  @override
+  String get customCameraReplaceImage => 'Replace image';
+
+  @override
+  String get customCameraInvalidImage =>
+      'Could not read image. Pick a valid PNG / WebP / JPG (≥32 px).';
+
+  @override
+  String customCameraImageInfo(int width, int height, String alpha) {
+    return '$width × $height · $alpha';
+  }
+
+  @override
+  String get customCameraAlphaTransparent => 'Transparent';
+
+  @override
+  String get customCameraAlphaOpaque => 'Opaque';
+
+  @override
+  String get customCameraRemoveWhiteBg => 'Remove white background';
+
+  @override
+  String get customCameraRemoveWhiteBgHint =>
+      'Removes solid white margins around product shots on import';
+
+  @override
+  String get customCameraModelLabel => 'Model name';
+
+  @override
+  String get customCameraModelHint => 'e.g. Mavic 3 Pro, GR III';
+
+  @override
+  String get customCameraBrandLabel => 'Brand (optional)';
+
+  @override
+  String get customCameraBrandHint => 'e.g. DJI, RICOH (defaults to CUSTOM)';
+
+  @override
+  String get customCameraHasScreen => 'Includes LCD screen';
+
+  @override
+  String get customCameraHasScreenHint =>
+      'Drag the frame below to place the photo inside the screen; turn off for film bodies or drones';
+
+  @override
+  String get customCameraScreenDragHint =>
+      'Drag inside to move; drag edges or corners to resize';
+
+  @override
+  String get customCameraZoomIn => 'Zoom 2×';
+
+  @override
+  String get customCameraZoomReset => 'Reset 1×';
+
+  @override
+  String get customCameraResetScreen => 'Center';
+
+  @override
+  String get customCameraSave => 'Save template';
+
+  @override
+  String get customCameraDelete => 'Delete';
+
+  @override
+  String customCameraDeleteConfirm(String name) {
+    return 'Delete \"$name\"? Photos using it will switch back to the default body.';
+  }
+
+  @override
+  String get customCameraEmptyTitle => 'No custom templates yet';
+
+  @override
+  String get customCameraEmptyHint =>
+      'Upload a transparent or white-background camera or drone photo, frame its LCD if any, and reuse it anytime.';
+
+  @override
+  String get customCameraEditTooltip => 'Edit template';
+
+  @override
+  String get exportStarDismiss => 'Dismiss';
+
+  @override
+  String collageSlotLimitReached(int max) {
+    return 'Up to $max photos for this layout — unselect one first';
+  }
+
+  @override
+  String get collageMinOnePhoto => 'Keep at least 1 photo in the collage';
+
+  @override
+  String get redo => 'Redo';
+
+  @override
+  String get undoApplied => 'Undone';
+
+  @override
+  String get redoApplied => 'Redone';
+
+  @override
+  String get menuCut => 'Cut';
+
+  @override
+  String get menuCopy => 'Copy';
+
+  @override
+  String get menuPaste => 'Paste';
+
+  @override
+  String get menuSelectAll => 'Select All';
+
+  @override
+  String watermarkFontDeleteConfirm(String name) {
+    return 'Delete custom font \"$name\"? Styles using it will revert to the default font.';
+  }
+
+  @override
+  String exifCameraSuggestionLabel(String camera) {
+    return 'EXIF matched: $camera';
+  }
+
+  @override
+  String get exifCameraSuggestionApply => 'Switch';
+
+  @override
+  String get collageSelectReorder => 'Select & reorder';
+
+  @override
+  String get customCameraCutoutPreviewing => 'Previewing cutout…';
+
+  @override
+  String customCameraScreenSemantics(int x, int y, int w, int h) {
+    return 'Position $x%, $y%, size $w% × $h%';
+  }
+
+  @override
+  String get customCameraActionMoveLeft => 'Move frame left';
+
+  @override
+  String get customCameraActionMoveRight => 'Move frame right';
+
+  @override
+  String get customCameraActionMoveUp => 'Move frame up';
+
+  @override
+  String get customCameraActionMoveDown => 'Move frame down';
 }

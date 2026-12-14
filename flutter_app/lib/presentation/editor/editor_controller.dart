@@ -91,6 +91,28 @@ class RemovedPhotoEntry {
   bool _settled = false;
 }
 
+/// Result returned by [GearLabController.toggleCollagePhoto] so the UI can
+/// announce slot limits instead of failing silently.
+enum CollageToggleResult { toggled, slotLimitReached, minOneRequired }
+
+/// Snapshot of workspace styles captured before a discrete style edit, scoped
+/// Reset, or Sync All ON so Undo / Redo (`Ctrl+Z` / `Cmd+Z`) can restore the
+/// exact prior state.
+class StyleUndoSnapshot {
+  StyleUndoSnapshot({
+    required this.syncAll,
+    required this.currentStyle,
+    required this.photoStyles,
+    Map<PhotoItem, PhotoExif>? photoExifs,
+  }) : photoExifs = photoExifs ?? const <PhotoItem, PhotoExif>{};
+
+  final bool syncAll;
+  final StyleSettings currentStyle;
+  final Map<PhotoItem, StyleSettings> photoStyles;
+  final Map<PhotoItem, PhotoExif> photoExifs;
+  bool _restored = false;
+}
+
 class GearLabController extends ChangeNotifier {
   GearLabController(
     this.platform, {
@@ -190,6 +212,11 @@ class GearLabController extends ChangeNotifier {
       ValueNotifier<List<CustomFontEntry>>(const <CustomFontEntry>[]);
   final Set<String> _loadedCustomFontFamilies = <String>{};
 
+  /// User-uploaded custom camera body templates persisted in managed storage.
+  final ValueNotifier<List<CustomCameraTemplate>> customCameras =
+      ValueNotifier<List<CustomCameraTemplate>>(const <CustomCameraTemplate>[]);
+  int _customCameraSeq = 0;
+
   /// True while the stage photo eyedropper is active for sampling camera bg color.
   final ValueNotifier<bool> eyedropperActive = ValueNotifier<bool>(false);
 
@@ -197,21 +224,48 @@ class GearLabController extends ChangeNotifier {
   /// should be presented once the UI is ready.
   final ValueNotifier<bool> pendingReleasePrompt = ValueNotifier<bool>(false);
 
-  /// Non-null when the background 24-hour update check discovers a newer
+  /// Non-null when the daily background update check discovers a newer
   /// GitHub Release that the user has not dismissed.
   final ValueNotifier<AppUpdateResult?> availableUpdate =
       ValueNotifier<AppUpdateResult?>(null);
 
   String? _lastSeenVersion;
   bool _hasClickedGitHubStar = false;
+  bool _dismissedExportStarInvite = false;
   int? _lastUpdateCheckMs;
   String? _dismissedUpdateVersion;
   Timer? _autoUpdateTimer;
+  bool _startupPromptsScheduled = false;
+  bool _silentUpdateCheckInFlight = false;
+  bool _userPickedCamera = false;
+  final Set<String> _dismissedExifSuggestions = <String>{};
+
+  static const int _kMaxStyleUndoSteps = 20;
+  static const int _kUndoCoalesceWindowMs = 1500;
+  final List<StyleUndoSnapshot> _styleUndoStack = <StyleUndoSnapshot>[];
+  final List<StyleUndoSnapshot> _styleRedoStack = <StyleUndoSnapshot>[];
+  StyleUndoSnapshot? _preTransientSnapshot;
+  String? _lastUndoCoalesceKey;
+  int _lastUndoEpochMs = 0;
 
   bool get hasClickedGitHubStar => _hasClickedGitHubStar;
+  bool get hasDismissedExportStarInvite => _dismissedExportStarInvite;
+  @visibleForTesting
   String? get lastSeenVersion => _lastSeenVersion;
-  int? get lastUpdateCheckMs => _lastUpdateCheckMs;
+  @visibleForTesting
   String? get dismissedUpdateVersion => _dismissedUpdateVersion;
+  bool get canUndoStyle => _styleUndoStack.isNotEmpty;
+  bool get canRedoStyle => _styleRedoStack.isNotEmpty;
+  bool isTopStyleUndo(Object token) =>
+      _styleUndoStack.isNotEmpty && identical(_styleUndoStack.last, token);
+
+  /// Looks up a persisted user-uploaded custom camera template by [id].
+  CustomCameraTemplate? findCustomCamera(String id) {
+    for (final CustomCameraTemplate entry in customCameras.value) {
+      if (entry.id == id) return entry;
+    }
+    return null;
+  }
 
   ui.Image? _cameraBgImage;
   String _cameraBgLoadedPath = '';
@@ -294,6 +348,7 @@ class GearLabController extends ChangeNotifier {
   }
 
   void _mutateStyle(void Function(StyleSettings s) fn) {
+    _recordStyleUndo();
     fn(currentStyle);
     _commitStyle();
   }
@@ -385,12 +440,17 @@ class GearLabController extends ChangeNotifier {
       if (_lastSeenVersion != null && _lastSeenVersion!.isNotEmpty)
         'lastSeenVersion': _lastSeenVersion,
       if (_hasClickedGitHubStar) 'hasClickedGitHubStar': true,
+      if (_dismissedExportStarInvite) 'dismissedExportStarInvite': true,
       if (_lastUpdateCheckMs != null) 'lastUpdateCheckMs': _lastUpdateCheckMs,
       if (_dismissedUpdateVersion != null &&
           _dismissedUpdateVersion!.isNotEmpty)
         'dismissedUpdateVersion': _dismissedUpdateVersion,
       if (customFonts.value.isNotEmpty)
         'customFonts': WorkspaceStore.customFontsToJson(customFonts.value),
+      if (customCameras.value.isNotEmpty)
+        'customCameras': WorkspaceStore.customCamerasToJson(
+          customCameras.value,
+        ),
       'currentStyle': WorkspaceStore.styleToJson(persistedStyle),
       'photos': photos
           .map(
@@ -426,41 +486,64 @@ class GearLabController extends ChangeNotifier {
 
   static const Duration kStartupUpdateCheckDelay = Duration(seconds: 2);
 
-  /// Triggers post-install / post-upgrade release-notes prompt and schedules
-  /// the 24-hour throttled silent GitHub Releases update check.
+  /// Triggers post-upgrade release-notes prompt and schedules the once-per-day
+  /// silent GitHub Releases update check on first app open. On a fresh install,
+  /// records [kAppVersion] silently so the user sees the darkroom craft first.
   void scheduleStartupPrompts({
     Duration updateDelay = kStartupUpdateCheckDelay,
   }) {
     if (_disposed) return;
-    if (shouldShowReleaseNotesPrompt(lastSeenVersion: _lastSeenVersion)) {
+    _startupPromptsScheduled = true;
+    if (_lastSeenVersion == null || _lastSeenVersion!.isEmpty) {
+      _lastSeenVersion = kAppVersion;
+      _scheduleSave();
+    } else if (shouldShowReleaseNotesPrompt(lastSeenVersion: _lastSeenVersion)) {
       pendingReleasePrompt.value = true;
     }
-    if (shouldRunAutoUpdateCheck(
+    scheduleDailyUpdateCheck(updateDelay: updateDelay);
+  }
+
+  /// Schedules a silent update check if GearLab has not yet checked on today's
+  /// local calendar date (covering both cold launches and next-day resumes).
+  void scheduleDailyUpdateCheck({
+    Duration updateDelay = kStartupUpdateCheckDelay,
+  }) {
+    if (_disposed || !_startupPromptsScheduled) return;
+    if ((_autoUpdateTimer?.isActive ?? false) || _silentUpdateCheckInFlight) {
+      return;
+    }
+    if (!shouldRunAutoUpdateCheck(
       lastCheckEpochMs: _lastUpdateCheckMs,
       now: _clock(),
     )) {
-      _autoUpdateTimer?.cancel();
-      if (updateDelay <= Duration.zero) {
+      return;
+    }
+    _autoUpdateTimer?.cancel();
+    if (updateDelay <= Duration.zero) {
+      unawaited(_runSilentUpdateCheck());
+    } else {
+      _autoUpdateTimer = Timer(updateDelay, () {
         unawaited(_runSilentUpdateCheck());
-      } else {
-        _autoUpdateTimer = Timer(updateDelay, () {
-          unawaited(_runSilentUpdateCheck());
-        });
-      }
+      });
     }
   }
 
   Future<void> _runSilentUpdateCheck() async {
-    if (_disposed) return;
-    _lastUpdateCheckMs = _clock().millisecondsSinceEpoch;
-    _scheduleSave();
-    final AppUpdateResult result = await _updateChecker();
-    if (_disposed) return;
-    if (shouldNotifyAvailableUpdate(
-      result,
-      dismissedVersion: _dismissedUpdateVersion,
-    )) {
-      availableUpdate.value = result;
+    if (_disposed || _silentUpdateCheckInFlight) return;
+    _silentUpdateCheckInFlight = true;
+    try {
+      _lastUpdateCheckMs = _clock().millisecondsSinceEpoch;
+      _scheduleSave();
+      final AppUpdateResult result = await _updateChecker();
+      if (_disposed) return;
+      if (shouldNotifyAvailableUpdate(
+        result,
+        dismissedVersion: _dismissedUpdateVersion,
+      )) {
+        availableUpdate.value = result;
+      }
+    } finally {
+      _silentUpdateCheckInFlight = false;
     }
   }
 
@@ -474,6 +557,13 @@ class GearLabController extends ChangeNotifier {
     }
     pendingReleasePrompt.value = false;
     notifyListeners();
+  }
+
+  /// Permanently hides the post-export GitHub Star invitation banner.
+  void dismissExportStarInvite() {
+    if (_disposed || _dismissedExportStarInvite) return;
+    _dismissedExportStarInvite = true;
+    _scheduleSave();
   }
 
   /// Dismisses the background update notification. When [ignoreVersion] is
@@ -490,7 +580,7 @@ class GearLabController extends ChangeNotifier {
   }
 
   /// Runs an explicit user-initiated update check from Settings, bypassing the
-  /// 24-hour automatic cooldown and refreshing the saved check timestamp.
+  /// daily automatic throttle and refreshing the saved check timestamp.
   Future<AppUpdateResult> checkUpdateManually() async {
     final AppUpdateResult result = await _updateChecker();
     if (!_disposed) {
@@ -510,9 +600,27 @@ class GearLabController extends ChangeNotifier {
     try {
       final Map<String, dynamic>? state = await _store.readState();
       if (state == null) {
+        customCameras.value = const <CustomCameraTemplate>[];
+        CameraCatalog.setCustomTemplates(const <CameraTemplate>[]);
         return (rawPhotos: rawPhotos, savedIndex: savedIndex);
       }
       preferences.value = AppPreferences.fromJson(state['preferences']);
+      final List<CustomCameraTemplate> savedCustomCameras =
+          WorkspaceStore.customCamerasFromJson(state['customCameras']);
+      final List<CustomCameraTemplate> validCameras = <CustomCameraTemplate>[];
+      for (final CustomCameraTemplate entry in savedCustomCameras) {
+        if (await File(entry.filePath).exists()) {
+          validCameras.add(entry);
+        }
+      }
+      customCameras.value = List<CustomCameraTemplate>.unmodifiable(
+        validCameras,
+      );
+      CameraCatalog.setCustomTemplates(
+        validCameras
+            .map((CustomCameraTemplate t) => t.toCameraTemplate())
+            .toList(growable: false),
+      );
       recentCameras.value = WorkspaceStore.cameraIdsFrom(state['recentCameras'])
           .take(kRecentCameraLimit)
           .toList(growable: false);
@@ -565,6 +673,10 @@ class GearLabController extends ChangeNotifier {
       if (state['hasClickedGitHubStar'] is bool) {
         _hasClickedGitHubStar = state['hasClickedGitHubStar'] as bool;
       }
+      if (state['dismissedExportStarInvite'] is bool) {
+        _dismissedExportStarInvite =
+            state['dismissedExportStarInvite'] as bool;
+      }
       if (state['lastUpdateCheckMs'] is num) {
         _lastUpdateCheckMs = (state['lastUpdateCheckMs'] as num).toInt();
       }
@@ -574,6 +686,9 @@ class GearLabController extends ChangeNotifier {
       }
       currentStyle = WorkspaceStore.styleFromJson(state['currentStyle']);
       _sanitizeStyleCustomFonts(currentStyle);
+      if (currentStyle.cameraId != CameraCatalog.all.first.id) {
+        _userPickedCamera = true;
+      }
       if (state['photos'] is List) {
         rawPhotos = state['photos'] as List<dynamic>;
       }
@@ -712,6 +827,9 @@ class GearLabController extends ChangeNotifier {
                 .map((CustomFontEntry entry) => entry.path)
                 .toSet(),
             activeBackgroundPaths: activeBackgroundPaths,
+            activeCustomCameraPaths: customCameras.value
+                .map((CustomCameraTemplate entry) => entry.filePath)
+                .toSet(),
           ),
         );
       }
@@ -741,7 +859,9 @@ class GearLabController extends ChangeNotifier {
       photo.attachStageImage(stageImg);
       _touchStageLru(photo);
       _evictOverflowStageImages();
-      super.notifyListeners();
+      if (!_disposed) {
+        stageRevision.value++;
+      }
     } catch (_) {
       // Keep the lightweight thumbnail if high-res decode fails.
     } finally {
@@ -1022,7 +1142,29 @@ class GearLabController extends ChangeNotifier {
       return 0;
     }
     if (added.isEmpty) return 0;
+    if (eyedropperActive.value) eyedropperActive.value = false;
     final bool wasEmpty = photos.isEmpty;
+    if (wasEmpty &&
+        !_userPickedCamera &&
+        currentStyle.cameraId == CameraCatalog.all.first.id) {
+      final CameraTemplate? firstMatch = CameraCatalog.matchExif(
+        added.first.exif,
+      );
+      if (firstMatch != null && firstMatch.id != currentStyle.cameraId) {
+        currentStyle.cameraId = firstMatch.id;
+        _pinAndLoadCamera(firstMatch.id);
+        for (final PhotoItem item in added) {
+          if (syncAll) {
+            item.style.cameraId = firstMatch.id;
+          } else {
+            final CameraTemplate? perPhotoMatch = CameraCatalog.matchExif(
+              item.exif,
+            );
+            item.style.cameraId = perPhotoMatch?.id ?? firstMatch.id;
+          }
+        }
+      }
+    }
     photos.addAll(added);
     if (wasEmpty) {
       _collageStartIndex = 0;
@@ -1167,6 +1309,9 @@ class GearLabController extends ChangeNotifier {
       return false;
     }
     entry._settled = true;
+    _flushTransientStyleIfDirty(notify: false);
+    _revertTransientFontPreview(notify: false);
+    if (eyedropperActive.value) eyedropperActive.value = false;
     final int insertAt = entry.index.clamp(0, photos.length).toInt();
     photos.insert(insertAt, entry.photo);
     if (entry.cropAlign != null) {
@@ -1176,8 +1321,16 @@ class GearLabController extends ChangeNotifier {
       }
     }
     if (syncAll) {
+      final Offset savedCrop = entry.photo.style.watermark.filmEdge.cropAlign;
       entry.photo.style.copyFrom(currentStyle);
+      entry.photo.style.watermark.filmEdge.cropAlign = savedCrop;
+    } else {
+      entry.photo.style.mode = currentStyle.mode;
     }
+    _sanitizeStyleCustomFonts(entry.photo.style);
+    entry.photo.style.cameraId = CameraCatalog.find(
+      entry.photo.style.cameraId,
+    ).id;
     selectedIndex = entry.previousSelectedIndex.clamp(0, photos.length - 1).toInt();
     _collageStartIndex = entry.previousCollageStartIndex
         .clamp(0, photos.length - 1)
@@ -1232,12 +1385,180 @@ class GearLabController extends ChangeNotifier {
     selectedIndex = -1;
     _collageStartIndex = 0;
     _collageManualSelection = false;
+    _styleUndoStack.clear();
+    _styleRedoStack.clear();
+    _preTransientSnapshot = null;
+    _lastUndoCoalesceKey = null;
+    _dismissedExifSuggestions.clear();
+    if (currentStyle.cameraId == CameraCatalog.all.first.id) {
+      _userPickedCamera = false;
+    }
     notifyListeners();
   }
 
-  void setSyncAll(bool value) {
-    if (syncAll == value) return;
+  StyleUndoSnapshot _captureStyleSnapshot() {
+    return StyleUndoSnapshot(
+      syncAll: syncAll,
+      currentStyle: currentStyle.clone(),
+      photoStyles: <PhotoItem, StyleSettings>{
+        for (final PhotoItem photo in photos) photo: photo.style.clone(),
+      },
+      photoExifs: <PhotoItem, PhotoExif>{
+        for (final PhotoItem photo in photos) photo: photo.exif,
+      },
+    );
+  }
+
+  void _pushStyleUndoEntry(StyleUndoSnapshot snapshot) {
+    _styleUndoStack.add(snapshot);
+    if (_styleUndoStack.length > _kMaxStyleUndoSteps) {
+      _styleUndoStack.removeAt(0);
+    }
+    _styleRedoStack.clear();
+  }
+
+  void _recordStyleUndo({String? coalesceKey}) {
+    if (_restoring || _disposed) return;
+    final int nowMs = _clock().millisecondsSinceEpoch;
+    final StyleUndoSnapshot? preTransient = _preTransientSnapshot;
+    if (preTransient != null) {
+      _preTransientSnapshot = null;
+      _lastUndoCoalesceKey = coalesceKey;
+      _lastUndoEpochMs = nowMs;
+      _pushStyleUndoEntry(preTransient);
+      return;
+    }
+    if (coalesceKey != null &&
+        _lastUndoCoalesceKey == coalesceKey &&
+        _styleUndoStack.isNotEmpty &&
+        (nowMs - _lastUndoEpochMs).abs() <= _kUndoCoalesceWindowMs) {
+      _lastUndoEpochMs = nowMs;
+      return;
+    }
+    _lastUndoCoalesceKey = coalesceKey;
+    _lastUndoEpochMs = nowMs;
+    _pushStyleUndoEntry(_captureStyleSnapshot());
+  }
+
+  void _applyStyleSnapshot(StyleUndoSnapshot snapshot) {
+    _transientStyleDirty = false;
+    _preTransientSnapshot = null;
+    _lastUndoCoalesceKey = null;
+    _revertTransientFontPreview(notify: false);
+    if (eyedropperActive.value) eyedropperActive.value = false;
+    syncAll = snapshot.syncAll;
+    final ComposeMode restoredMode = snapshot.currentStyle.mode;
+    for (final PhotoItem photo in photos) {
+      final PhotoExif? savedExif = snapshot.photoExifs[photo];
+      if (savedExif != null) {
+        photo.exif = savedExif;
+      }
+      final StyleSettings? saved = snapshot.photoStyles[photo];
+      if (saved != null) {
+        photo.style.copyFrom(saved);
+      } else if (syncAll) {
+        final Offset keptCrop = photo.style.watermark.filmEdge.cropAlign;
+        photo.style.copyFrom(snapshot.currentStyle);
+        photo.style.watermark.filmEdge.cropAlign = keptCrop;
+      }
+      photo.style.mode = restoredMode;
+      photo.style.clamp();
+      _sanitizeStyleCustomFonts(photo.style);
+      photo.style.cameraId = CameraCatalog.find(photo.style.cameraId).id;
+    }
+    if (!syncAll && selectedPhoto != null) {
+      currentStyle = selectedPhoto!.style.clone();
+      currentStyle.mode = restoredMode;
+    } else {
+      currentStyle = snapshot.currentStyle.clone();
+    }
+    currentStyle.clamp();
+    _sanitizeStyleCustomFonts(currentStyle);
+    currentStyle.cameraId = CameraCatalog.find(currentStyle.cameraId).id;
+    _pinAndLoadCamera(currentStyle.cameraId);
+    if (currentStyle.cameraBgStyle == CameraBgStyle.image &&
+        currentStyle.cameraBgImagePath.isNotEmpty) {
+      if (_cameraBgLoadedPath != currentStyle.cameraBgImagePath &&
+          _cameraBgImage != null) {
+        _cameraBgLoadSeq++;
+        _cameraBgLoadedPath = '';
+        deferDisposeImage(_cameraBgImage);
+        _cameraBgImage = null;
+      }
+      unawaited(_ensureCameraBgImageLoaded(currentStyle.cameraBgImagePath));
+    } else if (_cameraBgImage != null) {
+      _cameraBgLoadSeq++;
+      _cameraBgLoadedPath = '';
+      deferDisposeImage(_cameraBgImage);
+      _cameraBgImage = null;
+    }
+    stageRevision.value++;
+    notifyListeners();
+  }
+
+  /// Restores a style snapshot captured before a mode Reset or Sync All ON.
+  bool restoreStyleSnapshot(StyleUndoSnapshot snapshot) {
+    if (_disposed || snapshot._restored) return false;
+    final int idx = _styleUndoStack.lastIndexWhere(
+      (StyleUndoSnapshot s) => identical(s, snapshot),
+    );
+    if (idx < 0) {
+      snapshot._restored = true;
+      return false;
+    }
+    snapshot._restored = true;
     _flushTransientStyleIfDirty(notify: false);
+    _styleUndoStack.removeRange(idx, _styleUndoStack.length);
+    _styleRedoStack.add(_captureStyleSnapshot());
+    if (_styleRedoStack.length > _kMaxStyleUndoSteps) {
+      _styleRedoStack.removeAt(0);
+    }
+    _applyStyleSnapshot(snapshot);
+    return true;
+  }
+
+  /// Undoes the most recent style or EXIF override edit from the bounded
+  /// workspace history stack.
+  bool undoStyle() {
+    if (_disposed || _styleUndoStack.isEmpty) return false;
+    _flushTransientStyleIfDirty(notify: false);
+    final StyleUndoSnapshot current = _captureStyleSnapshot();
+    final StyleUndoSnapshot target = _styleUndoStack.removeLast();
+    target._restored = true;
+    _styleRedoStack.add(current);
+    if (_styleRedoStack.length > _kMaxStyleUndoSteps) {
+      _styleRedoStack.removeAt(0);
+    }
+    _applyStyleSnapshot(target);
+    return true;
+  }
+
+  /// Re-applies the most recently undone style or EXIF override edit.
+  bool redoStyle() {
+    if (_disposed || _styleRedoStack.isEmpty) return false;
+    _flushTransientStyleIfDirty(notify: false);
+    final StyleUndoSnapshot current = _captureStyleSnapshot();
+    final StyleUndoSnapshot target = _styleRedoStack.removeLast();
+    _styleUndoStack.add(current);
+    if (_styleUndoStack.length > _kMaxStyleUndoSteps) {
+      _styleUndoStack.removeAt(0);
+    }
+    _applyStyleSnapshot(target);
+    return true;
+  }
+
+  /// Toggles Sync All. When turning ON with multiple photos in the library,
+  /// returns a [StyleUndoSnapshot] so the UI can offer an Undo Snackbar / Ctrl+Z
+  /// that restores per-photo styles and turns Sync All back OFF.
+  StyleUndoSnapshot? setSyncAll(bool value) {
+    if (syncAll == value) return null;
+    _flushTransientStyleIfDirty(notify: false);
+    final StyleUndoSnapshot before = _captureStyleSnapshot();
+    _pushStyleUndoEntry(before);
+    _lastUndoCoalesceKey = null;
+    final StyleUndoSnapshot? snapshot = (value && photos.length >= 2)
+        ? before
+        : null;
     syncAll = value;
     if (value) {
       _copyStyleToAll();
@@ -1245,13 +1566,60 @@ class GearLabController extends ChangeNotifier {
       _copyStyleToSelected();
     }
     notifyListeners();
+    return snapshot;
   }
 
   void setCamera(String id) {
     final String resolved = CameraCatalog.find(id).id;
+    _userPickedCamera = true;
+    if (currentStyle.cameraId != resolved) {
+      _recordStyleUndo();
+    }
     currentStyle.cameraId = resolved;
     _pinAndLoadCamera(resolved);
     _commitStyle();
+  }
+
+  String _exifSuggestionDismissKey(PhotoItem photo, CameraTemplate match) =>
+      '${photo.path}::${match.id}';
+
+  /// Built-in camera body matching [selectedPhoto]'s EXIF when it differs from
+  /// the active body (and same-model finish variants), or `null` if none /
+  /// dismissed for this photo.
+  CameraTemplate? get suggestedExifCamera {
+    final PhotoItem? photo = selectedPhoto;
+    if (photo == null || currentStyle.mode != ComposeMode.camera) return null;
+    final CameraTemplate? matched = CameraCatalog.matchExif(photo.exif);
+    if (matched == null) return null;
+    final CameraTemplate current = template;
+    if (current.id == matched.id ||
+        CameraCatalog.isSameModelFamily(current, matched)) {
+      return null;
+    }
+    if (_dismissedExifSuggestions.contains(
+      _exifSuggestionDismissKey(photo, matched),
+    )) {
+      return null;
+    }
+    return matched;
+  }
+
+  /// Switches to the EXIF-matched camera body suggestion (recording an undo
+  /// step via [setCamera]).
+  void applySuggestedExifCamera() {
+    final CameraTemplate? match = suggestedExifCamera;
+    if (match == null) return;
+    setCamera(match.id);
+  }
+
+  /// Dismisses the EXIF camera suggestion for the active photo during this
+  /// session.
+  void dismissSuggestedExifCamera() {
+    final PhotoItem? photo = selectedPhoto;
+    final CameraTemplate? match = suggestedExifCamera;
+    if (photo == null || match == null) return;
+    _dismissedExifSuggestions.add(_exifSuggestionDismissKey(photo, match));
+    _notifyTransient();
   }
 
   /// Records the bodies that actually made it onto disk, so 最近 only ever
@@ -1274,19 +1642,75 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setCameraScale(double v) => _mutateStyle((StyleSettings s) => s.cameraScale = v);
-  void setShowTitle(bool v) => _mutateStyle((StyleSettings s) => s.showTitle = v);
-  void setShowSubtitle(bool v) =>
-      _mutateStyle((StyleSettings s) => s.showSubtitle = v);
-  void setTitle(String v) => _mutateStyle((StyleSettings s) => s.title = v);
-  void setSubtitle(String v) => _mutateStyle((StyleSettings s) => s.subtitle = v);
+  void setCameraFieldEnabled(CameraTextField field, bool enabled) =>
+      _mutateStyle((StyleSettings s) => s.setCameraFieldEnabled(field, enabled));
+  void moveCameraField(CameraTextField field, int delta) {
+    final List<CameraTextField> order = currentStyle.cameraFieldOrder;
+    final int idx = order.indexOf(field);
+    final int target = idx + delta;
+    if (idx < 0 || target < 0 || target >= order.length) return;
+    _recordStyleUndo();
+    order.insert(target, order.removeAt(idx));
+    _commitStyle();
+  }
+
+  void reorderCameraField(int oldIndex, int newIndex) {
+    final List<CameraTextField> order = currentStyle.cameraFieldOrder;
+    if (oldIndex < 0 || oldIndex >= order.length) return;
+    final int target = newIndex.clamp(0, order.length - 1).toInt();
+    if (target == oldIndex) return;
+    _recordStyleUndo();
+    order.insert(target, order.removeAt(oldIndex));
+    _commitStyle();
+  }
+
+  void setTitle(String v) => _mutateScalarStyle(
+    (StyleSettings s) => s.title = v,
+    coalesceKey: 'camera.title',
+  );
+  void setSubtitle(String v) => _mutateScalarStyle(
+    (StyleSettings s) => s.subtitle = v,
+    coalesceKey: 'camera.subtitle',
+  );
+  void setCameraLocation(String v) => _mutateScalarStyle(
+    (StyleSettings s) => s.cameraLocation = v,
+    coalesceKey: 'camera.location',
+  );
   void setTitleScale(double v) =>
       _mutateStyle((StyleSettings s) => s.titleScale = v);
   void setSubtitleScale(double v) =>
       _mutateStyle((StyleSettings s) => s.subtitleScale = v);
+  void setCameraBold(bool v) =>
+      _mutateStyle((StyleSettings s) => s.cameraBold = v);
+  void setCameraItalic(bool v) =>
+      _mutateStyle((StyleSettings s) => s.cameraItalic = v);
+  void setCameraOnly(bool v) {
+    if (v && eyedropperActive.value) {
+      eyedropperActive.value = false;
+    }
+    final bool enteringSolo = v && !currentStyle.cameraOnly;
+    final PhotoItem? active = selectedPhoto;
+    final bool activeIsPortrait = active != null && active.aspect < 0.99;
+    _mutateStyle((StyleSettings s) {
+      s.cameraOnly = v;
+      if (enteringSolo) {
+        s.soloCameraOrientation = activeIsPortrait
+            ? s.portraitCameraOrientation
+            : PortraitCameraOrientation.horizontal;
+      }
+    });
+  }
+
+  void setSoloCameraAspect(SoloCameraAspect v) =>
+      _mutateStyle((StyleSettings s) => s.soloCameraAspect = v);
+  void setSoloCameraOrientation(PortraitCameraOrientation v) =>
+      _mutateStyle((StyleSettings s) => s.soloCameraOrientation = v);
+
   void setEyedropperActive(bool active) {
     final bool next =
         active &&
         currentStyle.mode == ComposeMode.camera &&
+        !currentStyle.cameraOnly &&
         selectedPhoto != null;
     if (eyedropperActive.value == next) return;
     if (next && currentStyle.cameraBgStyle != CameraBgStyle.solid) {
@@ -1313,6 +1737,162 @@ class GearLabController extends ChangeNotifier {
 
   void setPortraitLayout(PortraitPosterLayout v) =>
       _mutateStyle((StyleSettings s) => s.portraitLayout = v);
+
+  Future<
+    ({
+      int width,
+      int height,
+      bool hasTransparency,
+      bool hasWhiteCorners,
+    })?
+  >
+  probeCustomCameraImage(String sourcePath) =>
+      WorkspaceStore.probeCustomCameraImage(sourcePath);
+
+  Future<({Uint8List pngBytes, int width, int height, Rect cropRect})?>
+  previewCustomCameraCutout(String sourcePath) =>
+      WorkspaceStore.previewCustomCameraCutout(sourcePath);
+
+  /// Creates or updates a user-uploaded custom camera template, copying and
+  /// normalizing [sourceImagePath] into managed storage when provided (or
+  /// keeping [existing]'s stored file when only editing metadata / screen rect).
+  Future<CustomCameraTemplate?> saveCustomCamera({
+    CustomCameraTemplate? existing,
+    String? sourceImagePath,
+    bool removeWhiteBackground = false,
+    ({Uint8List pngBytes, int width, int height})? preProcessedCutout,
+    required String brand,
+    required String model,
+    required Rect screen,
+  }) async {
+    final String cleanModel = model.trim();
+    if (cleanModel.isEmpty || _disposed) return null;
+    final String cleanBrand = brand.trim();
+
+    String filePath = existing?.filePath ?? '';
+    double aspect = existing?.aspect ?? 1.5;
+    Rect resolvedScreen = screen;
+    String? replacedOldPath;
+
+    if (preProcessedCutout != null &&
+        sourceImagePath != null &&
+        sourceImagePath.isNotEmpty) {
+      final String? savedPath = await _store.savePreprocessedCustomCameraBytes(
+        preProcessedCutout.pngBytes,
+        sourceImagePath,
+      );
+      if (savedPath == null || _disposed) return null;
+      if (existing != null && existing.filePath != savedPath) {
+        replacedOldPath = existing.filePath;
+      }
+      filePath = savedPath;
+      aspect = preProcessedCutout.width / math.max(1, preProcessedCutout.height);
+    } else if (sourceImagePath != null && sourceImagePath.isNotEmpty) {
+      final ({String filePath, int width, int height, Rect cropRect})? imported =
+          await _store.importCustomCameraImage(
+            sourceImagePath,
+            removeWhiteBackground: removeWhiteBackground,
+          );
+      if (imported == null || _disposed) return null;
+      if (existing != null && existing.filePath != imported.filePath) {
+        replacedOldPath = existing.filePath;
+      }
+      filePath = imported.filePath;
+      aspect = imported.width / math.max(1, imported.height);
+      if (!resolvedScreen.isEmpty) {
+        resolvedScreen = _remapScreenToCrop(resolvedScreen, imported.cropRect);
+      }
+    }
+    if (filePath.isEmpty) return null;
+
+    final String id =
+        existing?.id ??
+        'custom-cam-${DateTime.now().microsecondsSinceEpoch}-${_customCameraSeq++}';
+    final CustomCameraTemplate saved = CustomCameraTemplate(
+      id: id,
+      brand: cleanBrand,
+      model: cleanModel,
+      filePath: filePath,
+      aspect: aspect,
+      screen: resolvedScreen,
+    );
+
+    final List<CustomCameraTemplate> next = customCameras.value.toList();
+    final int idx = next.indexWhere((CustomCameraTemplate t) => t.id == id);
+    if (idx >= 0) {
+      next[idx] = saved;
+    } else {
+      next.insert(0, saved);
+    }
+    customCameras.value = List<CustomCameraTemplate>.unmodifiable(next);
+    CameraCatalog.setCustomTemplates(
+      next
+          .map((CustomCameraTemplate t) => t.toCameraTemplate())
+          .toList(growable: false),
+    );
+    if (replacedOldPath != null) {
+      unawaited(_store.deleteManagedCustomCamera(replacedOldPath));
+    }
+    setCamera(saved.id);
+    return saved;
+  }
+
+  /// Remaps a screen rect framed against the raw uncropped image into the
+  /// coordinate space of the tight-cropped cutout described by [crop].
+  static Rect _remapScreenToCrop(Rect screen, Rect crop) {
+    if (screen.isEmpty || crop.width <= 0.001 || crop.height <= 0.001) {
+      return screen;
+    }
+    final double rawL = ((screen.left - crop.left) / crop.width).clamp(0.0, 1.0);
+    final double rawT = ((screen.top - crop.top) / crop.height).clamp(0.0, 1.0);
+    final double rawR = ((screen.right - crop.left) / crop.width).clamp(0.0, 1.0);
+    final double rawB = ((screen.bottom - crop.top) / crop.height).clamp(0.0, 1.0);
+    final double w = (rawR - rawL).clamp(0.08, 1.0);
+    final double h = (rawB - rawT).clamp(0.08, 1.0);
+    final double l = rawL.clamp(0.0, 1.0 - w);
+    final double t = rawT.clamp(0.0, 1.0 - h);
+    return Rect.fromLTWH(l, t, w, h);
+  }
+
+  /// Removes a user custom camera template, cleaning up its managed file and
+  /// falling back any styles pointing to it to the default camera body.
+  void removeCustomCamera(String id) {
+    final List<CustomCameraTemplate> current = customCameras.value;
+    final int idx = current.indexWhere((CustomCameraTemplate t) => t.id == id);
+    if (idx < 0) return;
+    final CustomCameraTemplate removed = current[idx];
+    final List<CustomCameraTemplate> next = List<CustomCameraTemplate>.of(
+      current,
+    )..removeAt(idx);
+    customCameras.value = List<CustomCameraTemplate>.unmodifiable(next);
+    CameraCatalog.setCustomTemplates(
+      next
+          .map((CustomCameraTemplate t) => t.toCameraTemplate())
+          .toList(growable: false),
+    );
+    final String fallbackId = CameraCatalog.all.first.id;
+    if (currentStyle.cameraId == id) {
+      currentStyle.cameraId = fallbackId;
+      _pinAndLoadCamera(fallbackId);
+    }
+    for (final PhotoItem item in photos) {
+      if (item.style.cameraId == id) {
+        item.style.cameraId = fallbackId;
+      }
+    }
+    if (recentCameras.value.contains(id)) {
+      recentCameras.value = List<String>.unmodifiable(
+        recentCameras.value.where((String cid) => cid != id),
+      );
+    }
+    if (favoriteCameras.value.contains(id)) {
+      favoriteCameras.value = List<String>.unmodifiable(
+        favoriteCameras.value.where((String cid) => cid != id),
+      );
+    }
+    unawaited(_store.deleteManagedCustomCamera(removed.filePath));
+    notifyListeners();
+  }
 
   void setPortraitOrder(PortraitSplitOrder v) =>
       _mutateStyle((StyleSettings s) => s.portraitOrder = v);
@@ -1363,7 +1943,16 @@ class GearLabController extends ChangeNotifier {
     final int seq = ++_cameraBgLoadSeq;
     try {
       final File file = File(path);
-      if (!await file.exists()) return;
+      if (!await file.exists()) {
+        if (!_disposed && seq == _cameraBgLoadSeq && _cameraBgImage != null) {
+          deferDisposeImage(_cameraBgImage);
+          _cameraBgImage = null;
+          _cameraBgLoadedPath = '';
+          stageRevision.value++;
+          _notifyTransient();
+        }
+        return;
+      }
       final ui.Image decoded = await decodeBoundedImageFile(
         path,
         maxWidth: _stageMaxWidth,
@@ -1388,9 +1977,22 @@ class GearLabController extends ChangeNotifier {
   /// `state.json`. Commit once on release via [setTopColor].
   void previewTopColor(Color v) {
     if (currentStyle.topColor == v) return;
+    _preTransientSnapshot ??= _captureStyleSnapshot();
     currentStyle.topColor = v;
     if (!syncAll && selectedPhoto != null) {
       selectedPhoto!.style.topColor = v;
+    }
+    stageRevision.value++;
+  }
+
+  /// Restores [origin] after a cancelled eyedropper gesture and clears any
+  /// pending transient undo snapshot without pushing an undo entry.
+  void cancelTopColorPreview(Color origin) {
+    _preTransientSnapshot = null;
+    if (currentStyle.topColor == origin) return;
+    currentStyle.topColor = origin;
+    if (!syncAll && selectedPhoto != null) {
+      selectedPhoto!.style.topColor = origin;
     }
     stageRevision.value++;
   }
@@ -1504,8 +2106,6 @@ class GearLabController extends ChangeNotifier {
   })?
   _transientFontOrigin;
 
-  bool get _hasTransientFontPreview => _transientFontOrigin != null;
-
   void _sanitizeStyleCustomFonts(StyleSettings style) {
     final Set<String> validFamilies = customFonts.value
         .map((CustomFontEntry e) => e.family)
@@ -1540,6 +2140,7 @@ class GearLabController extends ChangeNotifier {
           customFontFamily: style.collage.customFontFamily,
         );
       case ComposeMode.watermark:
+      case ComposeMode.film:
         return (
           font: style.watermark.font,
           customFontFamily: style.watermark.customFontFamily,
@@ -1561,6 +2162,7 @@ class GearLabController extends ChangeNotifier {
         style.collage.font = font;
         style.collage.customFontFamily = customFontFamily;
       case ComposeMode.watermark:
+      case ComposeMode.film:
         style.watermark.font = font;
         style.watermark.customFontFamily = customFontFamily;
     }
@@ -1643,12 +2245,11 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setWatermarkFont(WatermarkFont v) {
-    if (!_hasTransientFontPreview &&
-        currentStyle.watermark.font == v &&
+    _revertTransientFontPreview(notify: false);
+    if (currentStyle.watermark.font == v &&
         currentStyle.watermark.customFontFamily.isEmpty) {
       return;
     }
-    _transientFontOrigin = null;
     _mutateStyle((StyleSettings s) {
       s.watermark.font = v;
       s.watermark.customFontFamily = '';
@@ -1656,21 +2257,19 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setWatermarkCustomFont(String family) {
-    if (!_hasTransientFontPreview &&
-        currentStyle.watermark.customFontFamily == family) {
+    _revertTransientFontPreview(notify: false);
+    if (currentStyle.watermark.customFontFamily == family) {
       return;
     }
-    _transientFontOrigin = null;
     _mutateStyle((StyleSettings s) => s.watermark.customFontFamily = family);
   }
 
   void setCameraFont(WatermarkFont v) {
-    if (!_hasTransientFontPreview &&
-        currentStyle.cameraFont == v &&
+    _revertTransientFontPreview(notify: false);
+    if (currentStyle.cameraFont == v &&
         currentStyle.cameraCustomFontFamily.isEmpty) {
       return;
     }
-    _transientFontOrigin = null;
     _mutateStyle((StyleSettings s) {
       s.cameraFont = v;
       s.cameraCustomFontFamily = '';
@@ -1678,21 +2277,19 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setCameraCustomFont(String family) {
-    if (!_hasTransientFontPreview &&
-        currentStyle.cameraCustomFontFamily == family) {
+    _revertTransientFontPreview(notify: false);
+    if (currentStyle.cameraCustomFontFamily == family) {
       return;
     }
-    _transientFontOrigin = null;
     _mutateStyle((StyleSettings s) => s.cameraCustomFontFamily = family);
   }
 
   void setCollageFont(WatermarkFont v) {
-    if (!_hasTransientFontPreview &&
-        currentStyle.collage.font == v &&
+    _revertTransientFontPreview(notify: false);
+    if (currentStyle.collage.font == v &&
         currentStyle.collage.customFontFamily.isEmpty) {
       return;
     }
-    _transientFontOrigin = null;
     _mutateStyle((StyleSettings s) {
       s.collage.font = v;
       s.collage.customFontFamily = '';
@@ -1700,34 +2297,40 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setCollageCustomFont(String family) {
-    if (!_hasTransientFontPreview &&
-        currentStyle.collage.customFontFamily == family) {
+    _revertTransientFontPreview(notify: false);
+    if (currentStyle.collage.customFontFamily == family) {
       return;
     }
-    _transientFontOrigin = null;
     _mutateStyle((StyleSettings s) => s.collage.customFontFamily = family);
   }
+
+  bool lastFontImportFailed = false;
 
   Future<bool> importCustomFont({
     String? dialogTitle,
     ComposeMode? applyToMode,
   }) async {
+    lastFontImportFailed = false;
     final String? pickedPath = await platform.pickFontPath(
       dialogTitle: dialogTitle,
     );
     if (pickedPath == null || pickedPath.isEmpty || _disposed) return false;
     final CustomFontEntry? entry = await _store.importFontFile(pickedPath);
-    if (entry == null || _disposed) return false;
+    if (entry == null || _disposed) {
+      lastFontImportFailed = !_disposed;
+      return false;
+    }
     final bool loaded = await _registerCustomFont(entry);
     if (!loaded || _disposed) {
       unawaited(_store.deleteManagedFont(entry.path));
+      lastFontImportFailed = !_disposed;
       return false;
     }
     customFonts.value = List<CustomFontEntry>.unmodifiable(<CustomFontEntry>[
       ...customFonts.value,
       entry,
     ]);
-    _transientFontOrigin = null;
+    _revertTransientFontPreview(notify: false);
     final ComposeMode targetMode = applyToMode ?? ComposeMode.watermark;
     _mutateStyle((StyleSettings s) {
       switch (targetMode) {
@@ -1736,6 +2339,7 @@ class GearLabController extends ChangeNotifier {
         case ComposeMode.collage:
           s.collage.customFontFamily = entry.family;
         case ComposeMode.watermark:
+        case ComposeMode.film:
           s.watermark.customFontFamily = entry.family;
       }
     });
@@ -1810,12 +2414,25 @@ class GearLabController extends ChangeNotifier {
     final int idx = order.indexOf(field);
     final int target = idx + delta;
     if (idx < 0 || target < 0 || target >= order.length) return;
+    _recordStyleUndo();
     order.insert(target, order.removeAt(idx));
     _commitStyle();
   }
 
-  void setWatermarkCustomText(String v) =>
-      _mutateStyle((StyleSettings s) => s.watermark.customText = v);
+  void reorderWatermarkField(int oldIndex, int newIndex) {
+    final List<WatermarkField> order = currentStyle.watermark.fieldOrder;
+    if (oldIndex < 0 || oldIndex >= order.length) return;
+    final int target = newIndex.clamp(0, order.length - 1).toInt();
+    if (target == oldIndex) return;
+    _recordStyleUndo();
+    order.insert(target, order.removeAt(oldIndex));
+    _commitStyle();
+  }
+
+  void setWatermarkCustomText(String v) => _mutateScalarStyle(
+    (StyleSettings s) => s.watermark.customText = v,
+    coalesceKey: 'watermark.customText',
+  );
 
   /// Sets or clears a manual per-photo EXIF display override for [field] on
   /// [selectedPhoto]. Passing null or whitespace restores the auto-detected EXIF.
@@ -1846,6 +2463,7 @@ class GearLabController extends ChangeNotifier {
       WatermarkField.custom => photo.exif,
     };
     if (next == photo.exif) return;
+    _recordStyleUndo(coalesceKey: 'exif.${photo.path}.${field.name}');
     photo.exif = next;
     notifyListeners();
   }
@@ -1868,11 +2486,13 @@ class GearLabController extends ChangeNotifier {
   // Film Edge & Date Back setters
   void setFilmStock(FilmStockId v) =>
       _mutateStyle((StyleSettings s) => s.watermark.filmEdge.stock = v);
-  void setFilmFormat(FilmFormat v) => _mutateStyle((StyleSettings s) {
-    if (s.watermark.filmEdge.format == v) return;
-    s.watermark.filmEdge.format = v;
-    s.watermark.filmEdge.cropAlign = Offset.zero;
-  });
+  void setFilmFormat(FilmFormat v) {
+    if (currentStyle.watermark.filmEdge.format == v) return;
+    _mutateStyle((StyleSettings s) {
+      s.watermark.filmEdge.format = v;
+      s.watermark.filmEdge.cropAlign = Offset.zero;
+    });
+  }
   void setFilmViewMode(FilmViewMode v) =>
       _mutateStyle((StyleSettings s) => s.watermark.filmEdge.viewMode = v);
   void setFilmSprocketBg(FilmSprocketBg v) =>
@@ -1903,8 +2523,9 @@ class GearLabController extends ChangeNotifier {
       film.frameNumber = (film.frameNumber % maxFrame) + 1;
     }
   });
-  void setFilmCustomEdgeText(String v) => _mutateStyle(
+  void setFilmCustomEdgeText(String v) => _mutateScalarStyle(
     (StyleSettings s) => s.watermark.filmEdge.customEdgeText = v,
+    coalesceKey: 'film.customEdgeText',
   );
 
   void setFilmCropAlign(Offset align) {
@@ -1957,8 +2578,10 @@ class GearLabController extends ChangeNotifier {
       _mutateStyle((StyleSettings s) => s.watermark.dateBack.scale = v);
   void setDateBackIntensity(double v) =>
       _mutateStyle((StyleSettings s) => s.watermark.dateBack.intensity = v);
-  void setDateBackCustomText(String v) =>
-      _mutateStyle((StyleSettings s) => s.watermark.dateBack.customText = v);
+  void setDateBackCustomText(String v) => _mutateScalarStyle(
+    (StyleSettings s) => s.watermark.dateBack.customText = v,
+    coalesceKey: 'film.dateBackCustomText',
+  );
 
   int? get collageMaxSlots => currentStyle.collage.template.maxSlots;
 
@@ -2018,8 +2641,10 @@ class GearLabController extends ChangeNotifier {
     selectPhoto(index);
   }
 
-  void toggleCollagePhoto(int index) {
-    if (index < 0 || index >= photos.length) return;
+  CollageToggleResult toggleCollagePhoto(int index) {
+    if (index < 0 || index >= photos.length) {
+      return CollageToggleResult.toggled;
+    }
     final PhotoItem target = photos[index];
     final int? maxSlots = collageMaxSlots;
     final bool boundedMulti =
@@ -2030,9 +2655,11 @@ class GearLabController extends ChangeNotifier {
     if (needsMaterialize) {
       final Set<PhotoItem> activeWindow = collagePhotos.toSet();
       final bool willRemove = activeWindow.contains(target);
-      if (willRemove && activeWindow.length <= 1) return;
+      if (willRemove && activeWindow.length <= 1) {
+        return CollageToggleResult.minOneRequired;
+      }
       if (!willRemove && boundedMulti && activeWindow.length >= maxSlots) {
-        return;
+        return CollageToggleResult.slotLimitReached;
       }
       for (final PhotoItem item in photos) {
         item.exportSelected = activeWindow.contains(item);
@@ -2045,20 +2672,23 @@ class GearLabController extends ChangeNotifier {
       final int activeCount = photos
           .where((PhotoItem p) => p.exportSelected)
           .length;
-      if (activeCount <= 1) return;
+      if (activeCount <= 1) return CollageToggleResult.minOneRequired;
       target.exportSelected = false;
     } else {
       if (boundedMulti) {
         final int activeCount = photos
             .where((PhotoItem p) => p.exportSelected)
             .length;
-        if (activeCount >= maxSlots) return;
+        if (activeCount >= maxSlots) {
+          return CollageToggleResult.slotLimitReached;
+        }
       }
       target.exportSelected = true;
       unawaited(_ensureStageImage(target));
     }
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     notifyListeners();
+    return CollageToggleResult.toggled;
   }
 
   /// Reorders photos from a drag-and-drop list using Flutter's
@@ -2088,6 +2718,9 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setCollageTemplate(CollageTemplate template) {
+    if (currentStyle.collage.template != template) {
+      _recordStyleUndo();
+    }
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     applyCollageTemplateDefaults(
       currentStyle.collage,
@@ -2144,6 +2777,7 @@ class GearLabController extends ChangeNotifier {
       hasCustomCollageLayoutSettings(currentStyle.collage);
 
   void resetCollageLayoutToDefaults() {
+    _recordStyleUndo();
     final CollageSettings col = currentStyle.collage;
     final CollageSettings defaults = collageDefaultsFor(col.template);
     col
@@ -2159,16 +2793,22 @@ class GearLabController extends ChangeNotifier {
 
   void setCollageShowHeader(bool v) =>
       _mutateStyle((StyleSettings s) => s.collage.showHeader = v);
-  void setCollageHeaderTitle(String v) =>
-      _mutateStyle((StyleSettings s) => s.collage.headerTitle = v);
+  void setCollageHeaderTitle(String v) => _mutateScalarStyle(
+    (StyleSettings s) => s.collage.headerTitle = v,
+    coalesceKey: 'collage.headerTitle',
+  );
   void setCollageShowNumbers(bool v) =>
       _mutateStyle((StyleSettings s) => s.collage.showNumbers = v);
   void setCollageShowBeforeAfterLabels(bool v) =>
       _mutateStyle((StyleSettings s) => s.collage.showBeforeAfterLabels = v);
-  void setCollageBeforeLabel(String v) =>
-      _mutateStyle((StyleSettings s) => s.collage.beforeLabel = v);
-  void setCollageAfterLabel(String v) =>
-      _mutateStyle((StyleSettings s) => s.collage.afterLabel = v);
+  void setCollageBeforeLabel(String v) => _mutateScalarStyle(
+    (StyleSettings s) => s.collage.beforeLabel = v,
+    coalesceKey: 'collage.beforeLabel',
+  );
+  void setCollageAfterLabel(String v) => _mutateScalarStyle(
+    (StyleSettings s) => s.collage.afterLabel = v,
+    coalesceKey: 'collage.afterLabel',
+  );
 
   void setCollageCellCropAlign(String photoPath, Offset align) {
     final bool hadCustomBefore = currentStyle.collage.hasCustomCropAlign;
@@ -2202,31 +2842,98 @@ class GearLabController extends ChangeNotifier {
 
   void resetCollageCropAligns() {
     if (currentStyle.collage.cellCropAlign.isEmpty) return;
+    _recordStyleUndo();
     currentStyle.collage.cellCropAlign.clear();
     _commitStyle();
   }
 
-  void resetStyle() {
-    _transientFontOrigin = null;
+  static void _resetModeFields(StyleSettings target, ComposeMode mode) {
+    final StyleSettings defaults = StyleSettings(mode: mode);
+    switch (mode) {
+      case ComposeMode.camera:
+        target
+          ..cameraId = defaults.cameraId
+          ..cameraScale = defaults.cameraScale
+          ..showTitle = defaults.showTitle
+          ..showSubtitle = defaults.showSubtitle
+          ..showCameraLens = defaults.showCameraLens
+          ..showCameraDate = defaults.showCameraDate
+          ..showCameraLocation = defaults.showCameraLocation
+          ..cameraFieldOrder = List<CameraTextField>.of(
+            defaults.cameraFieldOrder,
+          )
+          ..title = defaults.title
+          ..subtitle = defaults.subtitle
+          ..cameraLocation = defaults.cameraLocation
+          ..titleScale = defaults.titleScale
+          ..subtitleScale = defaults.subtitleScale
+          ..cameraFont = defaults.cameraFont
+          ..cameraCustomFontFamily = defaults.cameraCustomFontFamily
+          ..cameraBold = defaults.cameraBold
+          ..cameraItalic = defaults.cameraItalic
+          ..screenFit = defaults.screenFit
+          ..screenGlare = defaults.screenGlare
+          ..topColor = defaults.topColor
+          ..cameraBgStyle = defaults.cameraBgStyle
+          ..cameraBgBlur = defaults.cameraBgBlur
+          ..cameraBgImagePath = defaults.cameraBgImagePath
+          ..landscapeLayout = defaults.landscapeLayout
+          ..portraitLayout = defaults.portraitLayout
+          ..portraitOrder = defaults.portraitOrder
+          ..portraitCameraOrientation = defaults.portraitCameraOrientation
+          ..cameraOnly = defaults.cameraOnly
+          ..soloCameraAspect = defaults.soloCameraAspect
+          ..soloCameraOrientation = defaults.soloCameraOrientation;
+      case ComposeMode.watermark:
+        final FilmEdgeSettings keptFilm = target.watermark.filmEdge;
+        final DateBackSettings keptDate = target.watermark.dateBack;
+        final WatermarkSettings fresh = WatermarkSettings(
+          filmEdge: keptFilm,
+          dateBack: keptDate,
+        );
+        target.watermark.copyFrom(fresh);
+      case ComposeMode.film:
+        target.watermark.filmEdge.copyFrom(FilmEdgeSettings());
+        target.watermark.dateBack.copyFrom(DateBackSettings());
+      case ComposeMode.collage:
+        target.collage.copyFrom(CollageSettings());
+    }
+    target.clamp();
+  }
+
+  /// Resets ONLY the active [ComposeMode]'s settings (preserving other modes)
+  /// and returns a [StyleUndoSnapshot] so the caller can offer Undo.
+  StyleUndoSnapshot resetStyle() {
+    _flushTransientStyleIfDirty(notify: false);
+    _revertTransientFontPreview(notify: false);
+    final StyleUndoSnapshot snapshot = _captureStyleSnapshot();
+    _pushStyleUndoEntry(snapshot);
+    _lastUndoCoalesceKey = null;
     final ComposeMode activeMode = currentStyle.mode;
-    final WatermarkLayout activeWatermarkLayout = currentStyle.watermark.layout;
     if (eyedropperActive.value) eyedropperActive.value = false;
-    _cameraBgLoadSeq++;
-    _cameraBgLoadedPath = '';
-    deferDisposeImage(_cameraBgImage);
-    _cameraBgImage = null;
-    currentStyle = StyleSettings(mode: activeMode);
-    if (activeMode == ComposeMode.watermark) {
-      currentStyle.watermark.layout = activeWatermarkLayout;
+    if (activeMode == ComposeMode.camera) {
+      _cameraBgLoadSeq++;
+      _cameraBgLoadedPath = '';
+      deferDisposeImage(_cameraBgImage);
+      _cameraBgImage = null;
     }
-    currentStyle.clamp();
-    _pinAndLoadCamera(currentStyle.cameraId);
-    if (syncAll) {
-      _copyStyleToAll(preservePerPhotoFilmCrop: false);
+    _resetModeFields(currentStyle, activeMode);
+    if (activeMode == ComposeMode.camera) {
+      _pinAndLoadCamera(currentStyle.cameraId);
+    }
+    if (syncAll || activeMode == ComposeMode.collage) {
+      for (final PhotoItem photo in photos) {
+        _resetModeFields(photo.style, activeMode);
+      }
     } else {
-      _copyStyleToSelected();
+      final PhotoItem? photo = selectedPhoto;
+      if (photo != null) {
+        _resetModeFields(photo.style, activeMode);
+      }
     }
+    stageRevision.value++;
     notifyListeners();
+    return snapshot;
   }
 
   void _copyStyleToAll({bool preservePerPhotoFilmCrop = true}) {
@@ -2251,6 +2958,9 @@ class GearLabController extends ChangeNotifier {
   /// drags without cloning styles across every photo or rebuilding the full
   /// editor tree. Commit via the matching `set*` setter on `onChangeEnd`.
   void previewStyleTransient(void Function(StyleSettings style) mutate) {
+    if (!_transientStyleDirty) {
+      _preTransientSnapshot ??= _captureStyleSnapshot();
+    }
     mutate(currentStyle);
     currentStyle.clamp();
     _transientStyleDirty = true;
@@ -2260,6 +2970,11 @@ class GearLabController extends ChangeNotifier {
   void _flushTransientStyleIfDirty({bool notify = true}) {
     if (!_transientStyleDirty) return;
     _transientStyleDirty = false;
+    final StyleUndoSnapshot? preTransient = _preTransientSnapshot;
+    if (preTransient != null) {
+      _preTransientSnapshot = null;
+      _pushStyleUndoEntry(preTransient);
+    }
     currentStyle.clamp();
     if (syncAll) {
       _copyStyleToAll();
@@ -2267,6 +2982,25 @@ class GearLabController extends ChangeNotifier {
       _copyStyleToSelected();
     }
     if (notify) notifyListeners();
+  }
+
+  void _mutateScalarStyle(
+    void Function(StyleSettings style) apply, {
+    String? coalesceKey,
+  }) {
+    _recordStyleUndo(coalesceKey: coalesceKey);
+    _transientStyleDirty = false;
+    apply(currentStyle);
+    if (syncAll) {
+      for (final PhotoItem photo in photos) {
+        apply(photo.style);
+      }
+    } else {
+      final PhotoItem? photo = selectedPhoto;
+      if (photo != null) apply(photo.style);
+    }
+    stageRevision.value++;
+    notifyListeners();
   }
 
   void _commitStyle() {
@@ -2527,6 +3261,7 @@ class GearLabController extends ChangeNotifier {
     recentCameras.dispose();
     favoriteCameras.dispose();
     customFonts.dispose();
+    customCameras.dispose();
     super.dispose();
   }
 }

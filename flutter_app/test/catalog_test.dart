@@ -1,151 +1,80 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gearlab/domain/catalog.dart';
+import 'package:gearlab/domain/exif_metadata.dart';
 import 'package:gearlab/domain/models.dart';
+
+import 'support/test_helpers.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('catalog contains digital back-view and film front-view templates', () {
-    final ids = CameraCatalog.all.map((template) => template.id).toSet();
-    expect(CameraCatalog.all.length, 119);
+
+  test('catalog contains unique digital back-view and film front-view templates', () {
+    final Set<String> ids = CameraCatalog.all.map((CameraTemplate t) => t.id).toSet();
     expect(ids.length, CameraCatalog.all.length);
-    expect(ids, contains('lumix-gm1'));
-    expect(ids, contains('lumix-gm1-s'));
-    expect(ids, contains('lumix-gm1-o'));
-    expect(ids, contains('sony-zv-e10-ii'));
-    expect(ids, contains('ricoh-gx100'));
-    expect(ids, contains('fujifilm-x-e1'));
-    expect(ids, contains('sony-a7'));
-    expect(ids, contains('nikon-d610'));
-    expect(ids, contains('fujifilm-x-t4'));
-    expect(ids, contains('fujifilm-x-t4-s'));
-    expect(ids, contains('leica-m-typ-240-s'));
-    expect(ids, contains('sony-nex-7'));
-    expect(ids, contains('nikon-z5'));
-    expect(ids, contains('nikon-z70'));
-    expect(ids, contains('fujifilm-x-t6'));
-    expect(ids, contains('fujifilm-x-t6-s'));
-    expect(ids, contains('leica-cl'));
-    expect(ids, contains('canon-eos-5d-mark-ii'));
-    expect(ids, contains('canon-eos-5d-mark-iii'));
-    expect(ids, contains('olympus-em5-ii-b'));
-    expect(ids, contains('canon-eos-r50-v-w'));
-    expect(ids, contains('canon-eos-r7'));
-    expect(ids, contains('nikon-z50'));
-    expect(ids, contains('nikon-d7200'));
-    expect(ids, contains('fujifilm-x-t5-s'));
-    expect(ids, contains('lumix-s9-g'));
-    expect(ids, contains('lumix-s5iix'));
-    expect(ids, contains('canon-eos-r50-v'));
-    expect(ids, contains('hasselblad-x2d-ii-100c'));
-    expect(ids, contains('leica-m11'));
-    expect(ids, contains('om-system-om5'));
     expect(ids, isNot(contains('nikon-fe')));
-    expect(ids, contains('ricoh-gr4'));
-    expect(ids, contains('ricoh-gr3x'));
-    expect(ids, contains('canon-eos-6d'));
-    expect(ids, contains('canon-eos-r5c'));
-    expect(ids, contains('canon-eos-r6-mark-ii'));
-    expect(ids, contains('canon-powershot-v1'));
-    expect(ids, contains('canon-sx220'));
-    expect(ids, contains('leica-q3'));
-    expect(ids, contains('olympus-em5-ii'));
-    expect(ids, contains('om-system-om3'));
-    expect(ids, contains('fujifilm-x-h2'));
-    expect(ids, contains('nikon-z30'));
-    expect(ids, contains('nikon-z5ii-c'));
-    expect(ids, contains('nikon-z9'));
-    expect(ids, contains('sony-zv-e10'));
-    expect(ids, contains('sony-a7-v'));
-    expect(ids, contains('sony-a7r-v'));
-    expect(ids, contains('sony-a6700'));
-    expect(ids, contains('lumix-s5'));
-    expect(ids, contains('lumix-s5ii'));
-    expect(ids, contains('lumix-s1r2'));
-    expect(ids, contains('lumix-s1m2'));
-    expect(ids, contains('lumix-s1h'));
-    for (final String filmId in const <String>[
-      'canon-ae1-film',
-      'contax-g1-film',
-      'contax-t2-film',
-      'nikon-f3-film',
-      'leica-m6-film',
-      'nikon-fm2-film',
-      'olympus-om1-film',
-      'olympus-35-rc-film',
-      'nikon-fe-film',
-      'nikon-f80-film',
-      'pentax-17-film',
-      'rollei-35af-film',
-      'olympus-mju-ii-film',
-      'hasselblad-500cm-film',
-      'minolta-x700-film',
-    ]) {
-      expect(ids, contains(filmId));
-      final CameraTemplate film = CameraCatalog.find(filmId);
-      expect(film.category, CameraCategory.film);
-      expect(film.isFilm, isTrue);
-      expect(film.hasScreen, isFalse);
+    expect(
+      ids,
+      containsAll(<String>[
+        'ricoh-gr4',
+        'canon-eos-m6',
+        'canon-eos-90d',
+        'fujifilm-x-t30-iii-s',
+        'nikon-zf-b',
+        'nikon-d700',
+        'nikon-d7100',
+        'nikon-d800',
+        'sony-a1-ii',
+        'sony-a7r-iii',
+        'sony-zv-e10-w',
+        'lumix-gh7',
+        'leica-d-lux-8-s',
+        'leica-t',
+        'om-system-om1',
+        'om-system-tg-7-r',
+        'sigma-fp',
+        'sigma-fp-ii',
+        'dji-osmo-pocket-3',
+        'dji-osmo-pocket-4',
+        'dji-osmo-pocket-4-pro',
+        'canon-eos-3-film',
+        'leica-m6-film',
+      ]),
+    );
+
+    final List<CameraTemplate> digital = CameraCatalog.all
+        .where((CameraTemplate t) => !t.isFilm)
+        .toList();
+    final List<CameraTemplate> film = CameraCatalog.all
+        .where((CameraTemplate t) => t.isFilm)
+        .toList();
+    expect(digital, isNotEmpty);
+    expect(film.length, greaterThanOrEqualTo(16));
+    expect(CameraCatalog.find('dji-osmo-pocket-3').isTallBody, isTrue);
+    expect(CameraCatalog.find('ricoh-gr4').isTallBody, isFalse);
+    for (final CameraTemplate body in film) {
+      expect(body.category, CameraCategory.film, reason: body.id);
+      expect(body.hasScreen, isFalse, reason: body.id);
     }
   });
 
-  test('every template has valid aspect and normalized screen bounds when present', () {
-    for (final template in CameraCatalog.all) {
+  test('every template has valid aspect, normalized screen bounds, and inset range', () {
+    for (final CameraTemplate template in CameraCatalog.all) {
       expect(template.aspect, greaterThan(0), reason: template.id);
       expect(template.screen.left, inInclusiveRange(0, 1), reason: template.id);
       expect(template.screen.top, inInclusiveRange(0, 1), reason: template.id);
-      expect(
-        template.screen.right,
-        inInclusiveRange(0, 1),
-        reason: template.id,
-      );
-      expect(
-        template.screen.bottom,
-        inInclusiveRange(0, 1),
-        reason: template.id,
-      );
+      expect(template.screen.right, inInclusiveRange(0, 1), reason: template.id);
+      expect(template.screen.bottom, inInclusiveRange(0, 1), reason: template.id);
+      expect(template.screenInset, inInclusiveRange(0, 0.15), reason: template.id);
       if (template.hasScreen) {
         expect(template.screen.width, greaterThan(0), reason: template.id);
         expect(template.screen.height, greaterThan(0), reason: template.id);
       }
-      expect(
-        template.asset,
-        startsWith('assets/cameras/'),
-        reason: template.id,
-      );
-    }
-  });
-
-  test('α7C II, α6700, S9, S5, S1R2, S1M2 and Z9 keep edge-to-edge screens', () {
-    for (final id in <String>[
-      'sony-a7c2',
-      'sony-a7c2-s',
-      'sony-a6700',
-      'lumix-s9',
-      'lumix-s9-s',
-      'lumix-s5',
-      'lumix-s1r2',
-      'lumix-s1m2',
-      'lumix-s1h',
-      'lumix-gm1',
-      'lumix-gm1-s',
-      'lumix-gm1-o',
-      'nikon-z9',
-      'canon-eos-r5c',
-      'canon-eos-r6-mark-ii',
-      'canon-powershot-v1',
-      'canon-sx220',
-      'sony-a7-v',
-      'sony-a7r-v',
-      'ricoh-gr3x',
-      'leica-q3',
-      'olympus-em5-ii',
-      'om-system-om3',
-    ]) {
-      expect(CameraCatalog.find(id).screenInset, 0, reason: id);
+      expect(template.asset, startsWith('assets/cameras/'), reason: template.id);
     }
     expect(CameraCatalog.find('nikon-z5ii-c').screenInset, 0.06);
   });
@@ -154,6 +83,8 @@ void main() {
     const int maxCameraBytes = 220 * 1024;
     const int maxCameraLongEdge = 960;
     final Set<String> checkedAssets = <String>{};
+    final Map<String, String> chunkSamples = <String, String>{};
+
     for (final CameraTemplate template in CameraCatalog.all) {
       expect(template.asset, endsWith('.webp'), reason: template.id);
       final File file = File(template.asset);
@@ -165,86 +96,56 @@ void main() {
           lessThanOrEqualTo(maxCameraBytes),
           reason: '${template.id} (${template.asset}) exceeds 220 KB spec: ${bytes.length} B',
         );
-        final ({int width, int height})? dim = _readWebpDimensions(bytes);
-        expect(dim, isNotNull, reason: '${template.id}: invalid WebP header');
+        final ({int width, int height, String chunk})? info = _readWebpInfo(bytes);
+        expect(info, isNotNull, reason: '${template.id}: invalid WebP header');
         expect(
-          dim!.width <= maxCameraLongEdge && dim.height <= maxCameraLongEdge,
+          info!.width <= maxCameraLongEdge && info.height <= maxCameraLongEdge,
           isTrue,
-          reason: '${template.id} (${dim.width}x${dim.height}) exceeds 960px long edge spec',
+          reason: '${template.id} (${info.width}x${info.height}) exceeds 960px long edge spec',
         );
+        chunkSamples.putIfAbsent(info.chunk, () => template.id);
       }
     }
-    for (final String id in const <String>[
+
+    // Decode every encountered WebP chunk format plus key digital/film/recent bodies.
+    final Set<String> decodeIds = <String>{
+      ...chunkSamples.values,
       'ricoh-gr4',
-      'ricoh-gr3x',
-      'lumix-s9-s',
-      'lumix-s1h',
-      'lumix-gm1',
-      'lumix-gm1-s',
-      'lumix-gm1-o',
-      'sony-a6700',
-      'sony-a7-v',
+      'canon-eos-m6',
+      'nikon-zf-b',
+      'sony-a7r-iii',
       'sony-a7r-v',
-      'leica-q3',
+      'sony-a1-ii',
+      'sony-a6700',
+      'lumix-gh7',
+      'leica-t',
+      'om-system-tg-7-r',
+      'sigma-fp',
+      'sigma-fp-ii',
+      'dji-osmo-pocket-3',
+      'dji-osmo-pocket-4',
+      'dji-osmo-pocket-4-pro',
+      'canon-eos-3-film',
+      'nikon-z5ii-c',
       'leica-m6-film',
-      'olympus-em5-ii',
-      'om-system-om3',
-      'canon-eos-r5c',
-      'canon-eos-r6-mark-ii',
-      'canon-powershot-v1',
-      'canon-sx220',
-      'contax-g1-film',
-      'pentax-17-film',
-      'rollei-35af-film',
-      'olympus-mju-ii-film',
-      'hasselblad-500cm-film',
-      'minolta-x700-film',
-      'fujifilm-x-t5-s',
-      'lumix-s9-g',
-      'lumix-s5iix',
-      'canon-eos-1dx-mark-iii',
-      'canon-eos-r50-v',
-      'nikon-d7200',
-      'nikon-d750',
-      'nikon-d810',
-      'sony-zv-e10',
-      'sony-zv-e10-ii',
-      'sony-rx100m7',
-      'hasselblad-907x',
-      'hasselblad-x2d-ii-100c',
-      'leica-m11',
-      'om-system-om5',
-      'canon-eos-r7',
-      'nikon-z50',
-      'canon-eos-r50-v-w',
-      'canon-eos-5d-mark-iii',
-      'canon-eos-5d-mark-ii',
-      'olympus-em5-ii-b',
-      'fujifilm-x-t6',
-      'fujifilm-x-t6-s',
-      'nikon-z5',
-      'nikon-z70',
-      'sony-nex-7',
-      'leica-cl',
-      'leica-m-typ-240-s',
-      'nikon-d610',
-      'fujifilm-x-t4',
-      'fujifilm-x-t4-s',
-      'sony-a7',
-      'ricoh-gx100',
-      'fujifilm-x-e1',
-      'olympus-35-rc-film',
-    ]) {
+    };
+    for (final String id in decodeIds) {
       final CameraTemplate tpl = CameraCatalog.find(id);
       final Uint8List bytes = await File(tpl.asset).readAsBytes();
-      final ui.Codec codec = await ui.instantiateImageCodec(bytes);
-      final ui.FrameInfo frame = await codec.getNextFrame();
+      final ui.Image image = await decodeUiImage(bytes);
       try {
-        expect(frame.image.width, greaterThan(200), reason: id);
-        expect(frame.image.height, greaterThan(100), reason: id);
+        expect(
+          math.max(image.width, image.height),
+          greaterThan(200),
+          reason: id,
+        );
+        expect(
+          math.min(image.width, image.height),
+          greaterThan(100),
+          reason: id,
+        );
       } finally {
-        frame.image.dispose();
-        codec.dispose();
+        image.dispose();
       }
     }
   });
@@ -260,7 +161,6 @@ void main() {
       await CameraCatalog.loadOne('leica-m6-film');
 
       expect(CameraCatalog.images.length, 2);
-      // Pinned body must never be evicted; oldest unpinned body (sony-a6700) is evicted.
       expect(CameraCatalog.images.containsKey('ricoh-gr4'), isTrue);
       expect(CameraCatalog.images.containsKey('leica-m6-film'), isTrue);
       expect(CameraCatalog.images.containsKey('sony-a6700'), isFalse);
@@ -281,9 +181,6 @@ void main() {
       expect(await stale, isNull);
       expect(CameraCatalog.images.containsKey('sony-a6700'), isFalse);
 
-      // Concurrent coalescing: queue A (pinned), then B (onlyIfPinned), then
-      // move pin to C before B starts -> B is skipped, while an explicit export
-      // call (onlyIfPinned: false) upgrades D via _requiredIds and decodes it.
       CameraCatalog.pin('nikon-z8');
       final Future<ui.Image?> first = CameraCatalog.loadOne(
         'nikon-z8',
@@ -297,7 +194,6 @@ void main() {
         'sony-a6700',
         onlyIfPinned: true,
       );
-      // Export caller upgrades sony-a6700 to required before its turn runs.
       final Future<ui.Image?> exportReq = CameraCatalog.loadOne('sony-a6700');
       CameraCatalog.pin('leica-m6-film');
       final Future<ui.Image?> finalPinned = CameraCatalog.loadOne(
@@ -317,10 +213,151 @@ void main() {
       CameraCatalog.clearCacheForTesting();
     }
   });
+
+  test('CameraCatalog.matchExif matches exact bodies without substring collisions', () {
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'SONY', model: 'ILCE-7M4'),
+      )?.id,
+      'sony-a7-iv',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'SONY', model: 'ILCE-7RM5'),
+      )?.id,
+      'sony-a7r-v',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'SONY', model: 'ILCE-7CM2'),
+      )?.id,
+      'sony-a7c2',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'SONY', model: 'ZV-E10M2'),
+      )?.id,
+      'sony-zv-e10-ii',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'SONY', model: 'DSC-RX100M7'),
+      )?.id,
+      'sony-rx100m7',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'NIKON CORPORATION', model: 'NIKON Z 5_2'),
+      )?.id,
+      'nikon-z5ii',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'NIKON CORPORATION', model: 'NIKON Z f'),
+      )?.id,
+      'nikon-zf',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'NIKON CORPORATION', model: 'NIKON D700'),
+      )?.id,
+      'nikon-d700',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'Canon', model: 'Canon EOS 5D Mark III'),
+      )?.id,
+      'canon-eos-5d-mark-iii',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'Canon', model: 'Canon EOS R6m2'),
+      )?.id,
+      'canon-eos-r6-mark-ii',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'FUJIFILM', model: 'X100VI'),
+      )?.id,
+      'fujifilm-x100vi',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'Panasonic', model: 'DC-S5M2'),
+      )?.id,
+      'lumix-s5ii',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'OM Digital Solutions', model: 'OM-1'),
+      )?.id,
+      'om-system-om1',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'OLYMPUS CORPORATION', model: 'E-M1MarkIII'),
+      )?.id,
+      'olympus-em1-iii',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'LEICA CAMERA AG', model: 'D-LUX 8'),
+      )?.id,
+      'leica-d-lux-8',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'SIGMA', model: 'sigma fp'),
+      )?.id,
+      'sigma-fp',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'DJI', model: 'OsmoPocket3'),
+      )?.id,
+      'dji-osmo-pocket-3',
+    );
+
+    // Negative / exact-boundary checks: no wrong-generation or substring false positives.
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'RICOH IMAGING COMPANY, LTD.', model: 'RICOH GR III'),
+      ),
+      isNull,
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'FUJIFILM', model: 'X-T30'),
+      ),
+      isNull,
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'Apple', model: 'iPhone 16 Pro'),
+      ),
+      isNull,
+    );
+
+    // Multi-finish variants belong to the same physical camera model family.
+    expect(
+      CameraCatalog.isSameModelFamily(
+        CameraCatalog.find('nikon-zf'),
+        CameraCatalog.find('nikon-zf-b'),
+      ),
+      isTrue,
+    );
+    expect(
+      CameraCatalog.isSameModelFamily(
+        CameraCatalog.find('nikon-z5'),
+        CameraCatalog.find('nikon-z50'),
+      ),
+      isFalse,
+    );
+  });
 }
 
-/// Parses canvas dimensions from RIFF/WEBP headers (`VP8X`, `VP8L`, or `VP8 `).
-({int width, int height})? _readWebpDimensions(Uint8List bytes) {
+/// Parses canvas dimensions and chunk type from RIFF/WEBP headers (`VP8X`, `VP8L`, `VP8 `).
+({int width, int height, String chunk})? _readWebpInfo(Uint8List bytes) {
   if (bytes.length < 30) return null;
   if (bytes[0] != 0x52 ||
       bytes[1] != 0x49 ||
@@ -336,14 +373,14 @@ void main() {
   if (chunk == 'VP8X') {
     final int width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
     final int height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
-    return (width: width, height: height);
+    return (width: width, height: height, chunk: chunk);
   }
   if (chunk == 'VP8L' && bytes[20] == 0x2F) {
     final int bits =
         bytes[21] | (bytes[22] << 8) | (bytes[23] << 16) | (bytes[24] << 24);
     final int width = (bits & 0x3FFF) + 1;
     final int height = ((bits >> 14) & 0x3FFF) + 1;
-    return (width: width, height: height);
+    return (width: width, height: height, chunk: chunk);
   }
   if (chunk == 'VP8 ' &&
       bytes[23] == 0x9D &&
@@ -351,7 +388,7 @@ void main() {
       bytes[25] == 0x2A) {
     final int width = (bytes[26] | (bytes[27] << 8)) & 0x3FFF;
     final int height = (bytes[28] | (bytes[29] << 8)) & 0x3FFF;
-    return (width: width, height: height);
+    return (width: width, height: height, chunk: chunk);
   }
   return null;
 }

@@ -2,23 +2,23 @@
 
 ## 应用程序代码
 
-GearLab 器材研究所 v1.1.8 — © 2026 GearLab Studio。
+GearLab 器材研究所 v1.1.9 — © 2026 GearLab Studio。
 
-当前版本为 Flutter Windows / Android 实现，位于 `flutter_app/`。
+当前版本为 Flutter Windows / macOS / Android 实现，位于 `flutter_app/`。
 
 ## 运行时与依赖
 
 - Flutter / Dart 及其插件依赖遵循各上游项目许可证（BSD-3-Clause、MIT 等）。构建时由 pub 解析，相关 NOTICES 会随应用一起打包。
 - Android 端实况图硬件 GPU 合成依赖 **AndroidX Media3 1.5.1**（`media3-common`、`media3-effect`、`media3-transformer`、`media3-muxer`），遵循 Apache License 2.0。
 - 机身、水印与拼图模式共用内置 7 套开源精选字体：Montserrat、Lora、JetBrains Mono、Courier Prime、Playfair Display、Caveat 与 Space Mono，均遵循 SIL Open Font License 1.1（OFL-1.1），存放于 `flutter_app/assets/fonts/`；界面主体及中文回退使用系统字体，并支持用户导入本地 TTF/OTF 自定义字体。
-- 应用内照片读取、排版与导出全部本地离线完成，不上传照片、不包含遥测；仅在手动点击「检查更新」或每 24 小时一次的静默版本检查时访问 GitHub Releases 获取最新版本号。
+- 应用内照片读取、排版与导出全部本地离线完成，不上传照片、不包含遥测；仅在手动点击「检查更新」或每天首次打开应用的静默版本检查时访问 GitHub Releases 获取最新版本号。
 
 ## 相机模板素材
 
-- 当前共收录 **119 款相机模板**（104 款数码机背视图 + 15 款胶片机正视图），覆盖 14 个品牌：Ricoh、Fujifilm、Nikon、Sony、Lumix、Canon、Leica、Olympus、OM System、Contax、Pentax、Rollei、Hasselblad、Minolta。
+- 当前共收录 **159 款相机模板**（143 款数码机身 + 16 款胶片机正视图），覆盖 16 个品牌：Ricoh、Fujifilm、Nikon、Sony、Lumix、Canon、Leica、Olympus、OM System、Contax、Pentax、Rollei、Hasselblad、Minolta、Sigma、DJI；同时支持用户本地导入自定义相机/无人机模板。
 - 处理方式：取自品牌官方产品图及公开器材图库，经透明抠图、高画质透明 WebP（`q95` + 无损 Alpha，`≤960px`）编码与逐款标定屏幕合成区域；仅用于本项目的界面合成与本地导出，不包含第三方商业图库素材。
 
-Ricoh、GR、Fujifilm、X100VI、Nikon、Sony、Lumix、Canon、Leica、Olympus、OM System、Contax、Pentax、Rollei、Hasselblad、Minolta 等名称与商标属于其各自权利人。GearLab 是独立工具，与上述厂商无关联，也未获得其背书。
+Ricoh、GR、Fujifilm、X100VI、Nikon、Sony、Lumix、Canon、Leica、Olympus、OM System、Contax、Pentax、Rollei、Hasselblad、Minolta、Sigma、DJI、Osmo Pocket 等名称与商标属于其各自权利人。GearLab 是独立工具，与上述厂商无关联，也未获得其背书。
 
 ## 图标
 

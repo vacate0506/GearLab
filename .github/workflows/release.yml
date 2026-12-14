@@ -1,0 +1,350 @@
+name: Build & Release
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      android_abi:
+        description: 'Android ABI packaging mode'
+        required: false
+        default: 'arm64'
+        type: choice
+        options:
+          - arm64
+          - universal
+          - split
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  verify:
+    name: Analyze & Test
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      android_abi: ${{ steps.meta.outputs.android_abi }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve version & build inputs
+        id: meta
+        shell: pwsh
+        run: |
+          $line = Select-String -LiteralPath flutter_app/pubspec.yaml -Pattern '^\s*version:\s*([^\s#]+)' | Select-Object -First 1
+          if (-not $line) { throw 'Failed to parse version from flutter_app/pubspec.yaml' }
+          $raw = $line.Matches[0].Groups[1].Value.Trim()
+          if ($raw -notmatch '^(\d+\.\d+\.\d+)\+(\d+)$') {
+            throw "Invalid pubspec.yaml version '$raw'. Expected '<major>.<minor>.<patch>+<buildNumber>'."
+          }
+          $version = $Matches[1]
+          $ref = '${{ github.ref }}'
+          $refName = '${{ github.ref_name }}'
+          if ($ref.StartsWith('refs/tags/v') -and $refName -ne "v$version") {
+            throw "Release tag '$refName' does not match flutter_app/pubspec.yaml version 'v$version'. Align pubspec.yaml before tagging."
+          }
+          $abi = '${{ inputs.android_abi }}'
+          if ([string]::IsNullOrWhiteSpace($abi)) { $abi = 'arm64' }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "android_abi=$abi" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Version: $version ($raw), Android ABI: $abi"
+
+      - name: Install dependencies
+        working-directory: flutter_app
+        run: flutter pub get
+
+      - name: Static analysis
+        working-directory: flutter_app
+        run: flutter analyze --no-pub
+
+      - name: Unit & widget tests
+        working-directory: flutter_app
+        run: flutter test
+
+      - name: Release preflight check
+        shell: pwsh
+        run: ./scripts/package.ps1 -CheckOnly
+
+  build-windows:
+    name: Build Windows
+    if: github.event_name != 'pull_request'
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build & package Windows ZIP
+        shell: pwsh
+        run: ./scripts/package.ps1 -Only windows -NoAnalyze -NoTest
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GearLab-Windows
+          path: dist/GearLab-Windows-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  build-android:
+    name: Build Android
+    if: github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Configure optional Android release signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          COUNT=0
+          [ -n "$KEYSTORE_B64" ] && COUNT=$((COUNT + 1))
+          [ -n "$KEYSTORE_PASS" ] && COUNT=$((COUNT + 1))
+          [ -n "$KEY_ALIAS" ] && COUNT=$((COUNT + 1))
+          [ -n "$KEY_PASS" ] && COUNT=$((COUNT + 1))
+
+          if [ "$COUNT" -eq 4 ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/gearlab-release.jks"
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+            CLEAN_STORE_PASS="$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')"
+            CLEAN_KEY_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
+            CLEAN_KEY_PASS="$(printf '%s' "$KEY_PASS" | tr -d '\r\n')"
+            {
+              echo "GEARLAB_KEYSTORE_PATH=$KEYSTORE_FILE"
+              echo "GEARLAB_KEYSTORE_PASSWORD=$CLEAN_STORE_PASS"
+              echo "GEARLAB_KEY_ALIAS=$CLEAN_KEY_ALIAS"
+              echo "GEARLAB_KEY_PASSWORD=$CLEAN_KEY_PASS"
+            } >> "$GITHUB_ENV"
+            echo "Android release signing configured from repository secrets."
+          elif [ "$COUNT" -gt 0 ]; then
+            echo "::error::Incomplete Android signing secrets ($COUNT/4 configured). Provide all 4 of ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+            exit 1
+          elif [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            echo "::error::Release tag builds require Android release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Refusing debug-signed release APK."
+            exit 1
+          else
+            echo "::warning::Android signing secrets not configured; falling back to debug signing for non-tag build."
+          fi
+
+      - name: Use official Gradle distribution & CI heap on GitHub runner
+        working-directory: flutter_app/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i 's|mirrors\.cloud\.tencent\.com/gradle|services.gradle.org/distributions|g' gradle/wrapper/gradle-wrapper.properties
+          sed -i 's|-Xmx8G -XX:MaxMetaspaceSize=4G|-Xmx4G -XX:MaxMetaspaceSize=1G|g' gradle.properties
+
+      - name: Install dependencies
+        working-directory: flutter_app
+        run: flutter pub get
+
+      - name: Build & verify Android APK
+        working-directory: flutter_app
+        shell: bash
+        env:
+          APP_VERSION: ${{ needs.verify.outputs.version }}
+          ANDROID_ABI: ${{ needs.verify.outputs.android_abi }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/debug-symbols/android ../dist
+          if [ "$ANDROID_ABI" = "split" ]; then
+            flutter build apk --release --split-per-abi \
+              --target-platform android-arm64,android-arm \
+              --split-debug-info=build/debug-symbols/android \
+              --dart-define=APP_VERSION="$APP_VERSION"
+            for abi in arm64-v8a armeabi-v7a; do
+              cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" \
+                 "../dist/GearLab-Android-${APP_VERSION}-${abi}.apk"
+            done
+          else
+            TARGET_PLATFORMS="android-arm64"
+            if [ "$ANDROID_ABI" = "universal" ]; then
+              TARGET_PLATFORMS="android-arm64,android-arm"
+            fi
+            flutter build apk --release \
+              --target-platform "$TARGET_PLATFORMS" \
+              --split-debug-info=build/debug-symbols/android \
+              --dart-define=APP_VERSION="$APP_VERSION"
+            cp "build/app/outputs/flutter-apk/app-release.apk" \
+               "../dist/GearLab-Android-${APP_VERSION}.apk"
+          fi
+
+          python3 - <<'PY'
+          import glob, re, sys, zipfile
+          apks = sorted(glob.glob('../dist/GearLab-Android-*.apk'))
+          if not apks:
+              sys.exit('No Android APKs staged in ../dist')
+          for apk in apks:
+              by_abi = {}
+              with zipfile.ZipFile(apk) as zf:
+                  for name in zf.namelist():
+                      m = re.match(r'^lib/([^/]+)/([^/]+\.so)$', name)
+                      if m:
+                          by_abi.setdefault(m.group(1), set()).add(m.group(2))
+              if not by_abi:
+                  sys.exit(f'{apk}: missing native libraries under lib/')
+              for abi, libs in by_abi.items():
+                  if 'libflutter.so' not in libs or 'libapp.so' not in libs:
+                      sys.exit(f'{apk}: incomplete ABI {abi} ({sorted(libs)})')
+              print(f'ABI check OK: {apk} -> {sorted(by_abi.keys())}')
+          PY
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GearLab-Android
+          path: dist/GearLab-Android-*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  build-macos:
+    name: Build macOS
+    if: github.event_name != 'pull_request'
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        working-directory: flutter_app
+        run: flutter pub get
+
+      - name: Build macOS Universal App
+        working-directory: flutter_app
+        env:
+          APP_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          mkdir -p build/debug-symbols/macos
+          flutter build macos --release \
+            --split-debug-info=build/debug-symbols/macos \
+            --dart-define=APP_VERSION="$APP_VERSION"
+
+      - name: Package macOS DMG
+        shell: bash
+        env:
+          APP_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          APP_BUNDLE="flutter_app/build/macos/Build/Products/Release/GearLab.app"
+          if [ ! -d "$APP_BUNDLE" ]; then
+            echo "Expected macOS app bundle not found at $APP_BUNDLE"
+            ls -la flutter_app/build/macos/Build/Products/Release || true
+            exit 1
+          fi
+
+          mkdir -p dist
+          STAGE_DIR="$(mktemp -d "${RUNNER_TEMP}/gearlab-macos-stage.XXXXXX")"
+          trap 'rm -rf "$STAGE_DIR"' EXIT
+          ditto "$APP_BUNDLE" "$STAGE_DIR/GearLab.app"
+          ln -s /Applications "$STAGE_DIR/Applications"
+
+          DMG_PATH="dist/GearLab-macOS-${APP_VERSION}.dmg"
+          rm -f "$DMG_PATH"
+          for attempt in 1 2 3; do
+            if hdiutil create -volname "GearLab" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_PATH"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "hdiutil failed after 3 attempts"
+              exit 1
+            fi
+            echo "hdiutil transient error (attempt $attempt), retrying in 5s..."
+            sleep 5
+          done
+          ls -lh "$DMG_PATH"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GearLab-macOS
+          path: dist/GearLab-macOS-*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  package-and-release:
+    name: Checksums & Release
+    if: github.event_name != 'pull_request'
+    needs: [verify, build-windows, build-android, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt & summary
+        shell: bash
+        env:
+          APP_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          LC_ALL=C sha256sum GearLab-* > SHA256SUMS.txt
+          {
+            echo "### GearLab ${APP_VERSION} Build Artifacts"
+            echo ""
+            echo "| File | Size | SHA-256 |"
+            echo "| --- | ---: | --- |"
+            while read -r hash file; do
+              size=$(du -h "$file" | cut -f1)
+              echo "| \`$file\` | $size | \`${hash:0:16}…\` |"
+            done < SHA256SUMS.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS.txt
+
+      - name: Upload combined bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GearLab-All-${{ needs.verify.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*

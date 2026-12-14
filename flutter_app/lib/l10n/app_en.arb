@@ -1,16 +1,12 @@
 {
   "@@locale": "en",
   "appTitle": "GearLab Camera Lab",
-  "brandSubtitle": "CAMERA LAB",
-  "localOnlyNote": "Local only · photos stay on this device",
   "importPhotos": "Import photos",
   "exportWork": "Export",
+  "exportShort": "Export",
   "exportAll": "Export {count} works",
-  "exportAllOne": "Export 1 work",
   "exportCurrent": "Export current",
   "library": "Library",
-  "preview": "Preview",
-  "layoutSettings": "Layout",
   "syncAll": "Sync all",
   "reset": "Reset",
   "emptyLibraryTitle": "No photos yet",
@@ -26,7 +22,6 @@
   "tabText": "Text",
   "tabLayout": "Layout",
   "tabBackground": "Background",
-  "cameraHint": "Scroll to browse",
   "browseAllCameras": "All {count}",
   "cameraPanelNote": "Pick a body to apply it to the current photo.",
   "cameraSearchHint": "Search brand or model",
@@ -44,6 +39,8 @@
   "cameraAliasRollei": "rollei mint",
   "cameraAliasHasselblad": "hasselblad",
   "cameraAliasMinolta": "minolta",
+  "cameraAliasSigma": "sigma",
+  "cameraAliasDji": "dji osmo pocket mavic air mini avata",
   "filterAll": "All",
   "filterRecent": "Recent",
   "filterFavorites": "Favorites",
@@ -54,18 +51,17 @@
   "cameraFinishGreen": "Green",
   "cameraFinishWhite": "White",
   "cameraFinishOrange": "Orange",
+  "cameraFinishRed": "Red",
   "noCameraMatch": "No matching body",
   "previousPhoto": "Previous photo",
   "nextPhoto": "Next photo",
   "titleLabel": "Title",
-  "showTitle": "Show title",
   "titleHint": "Defaults to the camera model",
-  "subtitleLabel": "Subtitle",
-  "showSubtitle": "Show subtitle",
-  "subtitleHint": "Defaults to shooting parameters",
-  "photoRatio": "Photo ratio",
-  "photoRatioValue": "Original",
-  "split": "Split",
+  "cameraFieldDate": "Date & time",
+  "cameraFieldLocation": "Location",
+  "cameraLocationHint": "Add location (syncs with all)",
+  "cameraLocationSyncNote": "Location syncs across all photos",
+  "cameraTitleSyncNote": "Leave blank to use the camera model",
   "splitValue": "1:1 top/bottom",
   "cameraSize": "Camera size",
   "layoutNote": "Photos are never cropped; hiding text keeps the selected layout split.",
@@ -89,7 +85,6 @@
   "saveTo": "Save to",
   "exportChangeFolder": "Change",
   "exportPickFolderTitle": "Choose export folder",
-  "saveToGallery": "Save to gallery",
   "galleryFolder": "Gallery · GearLab",
   "galleryNote": "Saved to the GearLab album in your gallery.",
   "cancel": "Cancel",
@@ -107,8 +102,6 @@
   "exportClose": "Done",
   "exportFailed": "Exported with {count} failures:",
   "exportGallerySaved": "Saved to the GearLab album.",
-  "resetConfirmTitle": "Reset layout?",
-  "resetConfirmBody": "Restores the current photo's template, text, color, and screen settings.",
   "clearPhotos": "Clear",
   "clearConfirmTitle": "Clear the library?",
   "clearConfirmBody": "Files stay on disk; they are only removed from the editor.",
@@ -135,7 +128,7 @@
   "importedCountOne": "1 imported",
   "preferencesNote": "Preferences are saved on this device and restored next launch.",
   "aboutLocal": "All photo processing stays on this device; photos are never uploaded.",
-  "watermarkSectionText": "Watermark & EXIF",
+  "watermarkSectionText": "Text & EXIF",
   "watermarkSectionBackdrop": "Backdrop & aspect",
   "watermarkSectionFrame": "Photo frame",
   "watermarkTabText": "Text",
@@ -159,26 +152,28 @@
   "watermarkFieldLens": "Lens",
   "watermarkFieldDate": "Date",
   "watermarkFieldCustom": "Custom text",
-  "watermarkCustomHint": "Signature, location, or note (syncs across photos)",
+  "watermarkCustomHint": "Add signature, place, or note",
   "watermarkMoveUp": "Move up",
   "watermarkMoveDown": "Move down",
   "watermarkEditCustom": "Edit custom text",
   "watermarkFieldEmpty": "Not in EXIF",
   "watermarkTextColor": "Text color",
   "watermarkTextColorAuto": "Auto",
-  "watermarkTextColorNote": "Auto adapts to backdrop luminance, or pick a custom color.",
   "stageFooterWatermark": "Watermark",
   "modeCameraShort": "Camera",
-  "modeWatermarkShort": "Mark",
+  "modeWatermarkShort": "Frame",
+  "modeFilmShort": "Film",
   "modeCollage": "Collage",
   "cameraCategoryDigital": "Digital",
   "cameraCategoryFilm": "Film",
+  "cameraCategoryDrone": "Drone",
+  "cameraCategoryCustom": "Custom",
   "collageSectionTemplate": "Collage templates",
   "collageSectionLayout": "Aspect & spacing",
   "collageSectionStyle": "Backdrop & header",
   "collageTabTemplate": "Templates",
   "collageTabLayout": "Layout",
-  "collageTabStyle": "Header",
+  "collageTabStyle": "Style",
   "collageTplGrid9": "3×3 Grid",
   "collageTplGrid9Numbered": "Numbered 9",
   "collageTplGrid4": "2×2 Grid",
@@ -194,13 +189,14 @@
   "collageCornerRadius": "Corners",
   "collageShowHeader": "Header title",
   "collageHeaderHint": "e.g. Some moments...",
-  "collageShowNumbers": "Show numbers (01-09)",
+  "collageShowNumbers": "Show numbers",
   "collageShowBaLabels": "Show Before / After badges",
   "collageSelectedCount": "{count} in collage",
   "collageExport": "Export collage",
   "stageFooterCollage": "Collage",
   "dockPhotos": "Photos",
   "dockCollapse": "Done",
+  "sheetExpand": "Expand panel",
   "cancelExport": "Stop export",
   "cancellingExport": "Stopping…",
   "exportCancelled": "Export stopped",
@@ -226,9 +222,6 @@
   "watermarkExifEdited": "Edited",
   "watermarkLayoutCentered": "Centered",
   "watermarkLayoutSplit": "Split bar",
-  "watermarkSplitHint": "Left: model & date · Right: exposure & lens",
-  "watermarkSlotLeft": "L",
-  "watermarkSlotRight": "R",
   "watermarkFont": "Typography",
   "watermarkFontSystem": "System",
   "watermarkFontSans": "Sans",
@@ -310,7 +303,6 @@
   "importCountTotal": "{count} photos",
   "importProgressCount": "{done} / {total}",
   "importCancelled": "Import cancelled",
-  "watermarkLayoutFilm": "Film",
   "filmSectionEdge": "Film edge",
   "filmSectionDateBack": "Date back",
   "filmSectionCraft": "Darkroom craft",
@@ -347,9 +339,9 @@
   "dateBackCustomHint": "Empty uses EXIF",
   "filmEdgeFogLabel": "Edge fog",
   "filmLightLeakLabel": "Light leak",
-  "filmBodyAndRollLabel": "Body & advance",
-  "filmSwapCamera": "Swap body",
-  "filmAdvanceFrame": "Next frame",
+  "filmBodyAndRollLabel": "Gate & frame",
+  "filmSwapCamera": "Randomize gate",
+  "filmAdvanceFrame": "Advance frame",
   "filmCustomEdgeLabel": "Custom edge text",
   "filmCustomEdgeHint": "Empty uses stock marking",
   "filmCropHint": "Drag inside frame to pan · Double-tap to center",
@@ -377,7 +369,7 @@
   "cameraEyedropper": "Eyedropper",
   "cameraEyedropperHint": "Tap or drag photo to pick",
   "cameraTitleScale": "Title size",
-  "cameraSubtitleScale": "Subtitle size",
+  "cameraSubtitleScale": "Metadata size",
   "cameraLandscapeLayout": "Landscape layout",
   "cameraLandscapeLayoutBalanced": "50/50 split",
   "cameraLandscapeLayoutCompact": "Compact split",
@@ -398,6 +390,18 @@
   "cameraPortraitHorizontal": "Flat",
   "splitSideCompactValue": "62:38 side-by-side",
   "splitSideBySideValue": "1:1 side-by-side",
+  "cameraLayoutPhotoAndBody": "Photo & body",
+  "cameraLayoutBodyOnly": "Camera only",
+  "cameraSoloFooterValue": "Camera {aspect}",
+  "@cameraSoloFooterValue": {
+    "placeholders": {
+      "aspect": {
+        "type": "String"
+      }
+    }
+  },
+  "cameraSoloLayoutNote": "Photo stays inside the camera screen on your chosen backdrop.",
+  "cameraSoloFilmLayoutNote": "Screenless bodies display front view on your chosen backdrop.",
   "releaseNotesTag": "Release notes",
   "releaseNotesTitle": "GearLab updated to v{version}",
   "@releaseNotesTitle": {
@@ -407,9 +411,17 @@
       }
     }
   },
-  "releaseHighlight1": "Expanded the camera library to 119 bodies",
-  "releaseHighlight2": "Frosted blur, photo eyedropper, and custom image backdrops",
-  "releaseHighlight3": "4 built-in vintage fonts plus local TTF/OTF font import",
+  "releaseHighlight1": "Expanded to {count} camera bodies with EXIF auto-match and Custom Camera templates (live cutout & 2× LCD framing)",
+  "@releaseHighlight1": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "releaseHighlight2": "Promoted Film to a top-level mode; added Solo Camera, bold/italic typography, and drag-to-reorder EXIF",
+  "releaseHighlight3": "Added 20-step Style & EXIF Undo/Redo (Ctrl/Cmd+Z / Shift+Z), scoped mode reset, and undoable Sync All",
+  "releaseHighlight4": "Added tablet/split-screen collage manager, cross-mode 35mm focal toggles, native macOS polish, and daily update checks",
   "releaseStarNote": "GearLab is free and open source. If it helps your photography, consider starring it on GitHub.",
   "releaseGoStar": "Star on GitHub",
   "releaseStartUsing": "Get started",
@@ -430,5 +442,193 @@
   "fontGroupCustom": "My fonts",
   "fontImportLocal": "Import local font (.ttf / .otf)",
   "fontFamilySystemSubtitle": "System default",
-  "fontPreviewHint": "Hover or press ↑↓ to preview live"
+  "fontPreviewHint": "Hover or press ↑↓ to preview live",
+  "watermarkGroupLeft": "Left column",
+  "watermarkGroupRight": "Right column",
+  "watermarkGroupOrder": "Field order · Drag to reorder",
+  "watermarkGroupStyle": "Typography & style",
+  "watermarkTapToEditHint": "Tap to edit",
+  "watermarkEditTitle": "Edit {field}",
+  "@watermarkEditTitle": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "watermarkExifOriginalNote": "Original EXIF: {value}",
+  "@watermarkExifOriginalNote": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "watermarkExifManualNote": "Not in EXIF · manual entry applies to this photo",
+  "watermarkCustomSyncNote": "Custom text syncs across all photos",
+  "watermarkClearText": "Clear text",
+  "watermarkDragHandle": "Drag to reorder",
+  "emptyStageWatermarkTitle": "Frame your photo with EXIF",
+  "emptyStageWatermarkBody": "Auto-reads camera, lens, and exposure into a frosted blur or solid gallery frame.",
+  "emptyStageFilmTitle": "Wrap your photo in classic film rebates",
+  "emptyStageFilmBody": "25 slide, negative, and B&W film stocks with authentic rebates and quartz date back.",
+  "emptyStageCollageTitle": "Bind your photos into a collage",
+  "emptyStageCollageBody": "Build grids, long strips, before/after pairs, or social slices with per-cell crop pan.",
+  "exifPendingImport": "Auto-read after importing a photo",
+  "resetConfirmTitleMode": "Reset {mode} settings?",
+  "@resetConfirmTitleMode": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "resetConfirmBodyScoped": "Restores only {mode} settings ({scope}). Other modes stay intact, and you can undo.",
+  "@resetConfirmBodyScoped": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "resetScopeCurrent": "current photo only",
+  "resetScopeAll": "all {count} photos",
+  "@resetScopeAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "resetDone": "Reset {mode} settings",
+  "@resetDone": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "syncAllApplied": "Sync all enabled across {count} photos",
+  "@syncAllApplied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceSaved": "Workspace saved",
+  "watermarkFontImportFailed": "Could not import font. Choose a valid TTF or OTF file.",
+  "galleryPickerLoadFailed": "Could not load gallery",
+  "galleryPickerLoadFailedHint": "Check gallery permission and try again.",
+  "retry": "Retry",
+  "exportStarInvite": "Enjoying GearLab? Star it on GitHub",
+  "exportStarAction": "Star",
+  "exportErrorTimeout": "Render timed out. Try a smaller export size.",
+  "exportErrorStorage": "Could not write file. Check storage space or folder permissions.",
+  "menuFile": "File",
+  "menuEdit": "Edit",
+  "menuWindow": "Window",
+  "menuSaveWorkspace": "Save Workspace",
+  "customCameraAdd": "Add custom body",
+  "customCameraAddShort": "Add body",
+  "customCameraEditTitle": "Edit custom body",
+  "customCameraCreateTitle": "Add custom camera body",
+  "customCameraSpecTitle": "Template image guidelines",
+  "customCameraSpecBody": "Transparent PNG / WebP recommended (white-background JPG also supported). Best at 600–1200 px long edge; imported assets are scaled to ≤960 px locally.",
+  "customCameraPickImage": "Choose image",
+  "customCameraReplaceImage": "Replace image",
+  "customCameraInvalidImage": "Could not read image. Pick a valid PNG / WebP / JPG (≥32 px).",
+  "customCameraImageInfo": "{width} × {height} · {alpha}",
+  "@customCameraImageInfo": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      },
+      "alpha": {
+        "type": "String"
+      }
+    }
+  },
+  "customCameraAlphaTransparent": "Transparent",
+  "customCameraAlphaOpaque": "Opaque",
+  "customCameraRemoveWhiteBg": "Remove white background",
+  "customCameraRemoveWhiteBgHint": "Removes solid white margins around product shots on import",
+  "customCameraModelLabel": "Model name",
+  "customCameraModelHint": "e.g. Mavic 3 Pro, GR III",
+  "customCameraBrandLabel": "Brand (optional)",
+  "customCameraBrandHint": "e.g. DJI, RICOH (defaults to CUSTOM)",
+  "customCameraHasScreen": "Includes LCD screen",
+  "customCameraHasScreenHint": "Drag the frame below to place the photo inside the screen; turn off for film bodies or drones",
+  "customCameraScreenDragHint": "Drag inside to move; drag edges or corners to resize",
+  "customCameraZoomIn": "Zoom 2×",
+  "customCameraZoomReset": "Reset 1×",
+  "customCameraResetScreen": "Center",
+  "customCameraSave": "Save template",
+  "customCameraDelete": "Delete",
+  "customCameraDeleteConfirm": "Delete \"{name}\"? Photos using it will switch back to the default body.",
+  "@customCameraDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "customCameraEmptyTitle": "No custom templates yet",
+  "customCameraEmptyHint": "Upload a transparent or white-background camera or drone photo, frame its LCD if any, and reuse it anytime.",
+  "customCameraEditTooltip": "Edit template",
+  "exportStarDismiss": "Dismiss",
+  "collageSlotLimitReached": "Up to {max} photos for this layout — unselect one first",
+  "@collageSlotLimitReached": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "collageMinOnePhoto": "Keep at least 1 photo in the collage",
+  "redo": "Redo",
+  "undoApplied": "Undone",
+  "redoApplied": "Redone",
+  "menuCut": "Cut",
+  "menuCopy": "Copy",
+  "menuPaste": "Paste",
+  "menuSelectAll": "Select All",
+  "watermarkFontDeleteConfirm": "Delete custom font \"{name}\"? Styles using it will revert to the default font.",
+  "@watermarkFontDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "exifCameraSuggestionLabel": "EXIF matched: {camera}",
+  "@exifCameraSuggestionLabel": {
+    "placeholders": {
+      "camera": {
+        "type": "String"
+      }
+    }
+  },
+  "exifCameraSuggestionApply": "Switch",
+  "collageSelectReorder": "Select & reorder",
+  "customCameraCutoutPreviewing": "Previewing cutout…",
+  "customCameraScreenSemantics": "Position {x}%, {y}%, size {w}% × {h}%",
+  "@customCameraScreenSemantics": {
+    "placeholders": {
+      "x": { "type": "int" },
+      "y": { "type": "int" },
+      "w": { "type": "int" },
+      "h": { "type": "int" }
+    }
+  },
+  "customCameraActionMoveLeft": "Move frame left",
+  "customCameraActionMoveRight": "Move frame right",
+  "customCameraActionMoveUp": "Move frame up",
+  "customCameraActionMoveDown": "Move frame down"
 }
