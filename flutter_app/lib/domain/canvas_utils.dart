@@ -4,9 +4,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
-/// Disposes a `dart:ui` GPU [image] safely after the current frame finishes
-/// when a frame is scheduled or active, preventing use-after-free while the
-/// raster thread still references the texture handle.
+/// Disposes a `dart:ui` GPU [image] safely after the next frame finishes
+/// whenever a Flutter [SchedulerBinding] is active, preventing use-after-free
+/// while the raster thread still references the texture handle.
 void deferDisposeImage(ui.Image? image) {
   if (image == null) return;
   SchedulerBinding? binding;
@@ -15,10 +15,12 @@ void deferDisposeImage(ui.Image? image) {
   } catch (_) {
     binding = null;
   }
-  if (binding != null &&
-      (binding.hasScheduledFrame ||
-          binding.schedulerPhase != SchedulerPhase.idle)) {
+  if (binding != null) {
     binding.addPostFrameCallback((_) => image.dispose());
+    if (!binding.hasScheduledFrame &&
+        binding.schedulerPhase == SchedulerPhase.idle) {
+      binding.scheduleFrame();
+    }
   } else {
     image.dispose();
   }

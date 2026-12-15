@@ -164,12 +164,15 @@ class _CameraSection extends StatelessWidget {
             children: <Widget>[
               Text(
                 l10n.browseAllCameras(CameraCatalog.available.length),
-                style: GlType.caption.copyWith(color: context.gl.ink2),
+                style: GlType.caption.copyWith(
+                  color: context.gl.ink2,
+                  fontFeatures: const <FontFeature>[GlType.tabular],
+                ),
               ),
               const SizedBox(width: GlSpace.xxs),
               Icon(
                 Icons.chevron_right,
-                size: 14,
+                size: GlIconSize.sm,
                 color: context.gl.ink3,
               ),
             ],
@@ -230,7 +233,7 @@ class _ExifCameraSuggestionBar extends StatelessWidget {
         children: <Widget>[
           Icon(
             Icons.photo_camera_outlined,
-            size: 15,
+            size: GlIconSize.md,
             color: p.accentText,
           ),
           const SizedBox(width: GlSpace.xs),
@@ -254,7 +257,7 @@ class _ExifCameraSuggestionBar extends StatelessWidget {
           GlIconButton(
             icon: Icons.close,
             tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            size: 14,
+            size: GlIconSize.md,
             onPressed: onDismiss,
           ),
         ],
@@ -438,7 +441,7 @@ class _CameraStripState extends State<_CameraStrip> {
     final bool touch = context.density.touch;
     final double stripHeight =
         GlSize.cameraStrip +
-        (touch ? 6.0 : 0.0) +
+        (touch ? GlSpace.sm : 0.0) +
         math.max(0.0, textScale - 1.0) * 44.0;
     final Widget categoryControl = GlSegmentedControl<CameraCategory>(
       value: _category,
@@ -530,7 +533,11 @@ class _CameraStripState extends State<_CameraStrip> {
                       child: ListView.separated(
                         controller: _scroll,
                         scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(120),
+                        addAutomaticKeepAlives: false,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: GlSpace.xxs,
+                        ),
                         itemCount: itemCount,
                         separatorBuilder: (BuildContext context, int index) =>
                             const SizedBox(width: GlSpace.sm),
@@ -550,14 +557,11 @@ class _CameraStripState extends State<_CameraStrip> {
                               template.isCustom
                               ? widget.controller.findCustomCamera(template.id)
                               : null;
-                          return GlCameraCard(
-                            assetPath: template.asset,
-                            customFilePath: template.customFilePath,
-                            brand: template.brand,
-                            model: template.model,
+                          return SerializedCameraCard(
+                            template: template,
                             selected: template.id == selected,
                             width: GlSize.cameraCard,
-                            stageHeight: touch ? 54 : 48,
+                            stageHeight: touch ? 56 : 48,
                             showBrand: true,
                             finishBadge: buildCameraFinishBadge(
                               template.finish,
@@ -569,7 +573,6 @@ class _CameraStripState extends State<_CameraStrip> {
                                     icon: Icons.edit_outlined,
                                     tooltip: l10n.customCameraEditTooltip,
                                     alignment: Alignment.topRight,
-                                    iconSize: touch ? 13 : 12,
                                     onTap: () => showCustomCameraDialog(
                                       context,
                                       widget.controller,
@@ -703,6 +706,7 @@ class _StripHoverArrow extends StatelessWidget {
       child: AnimatedOpacity(
         opacity: visible ? 1.0 : 0.0,
         duration: context.glDuration(GlDuration.fast),
+        curve: GlCurve.standard,
         child: Semantics(
           button: true,
           onTap: onPressed,
@@ -724,7 +728,7 @@ class _StripHoverArrow extends StatelessWidget {
                 child: SizedBox(
                   width: GlSize.dragHandle,
                   height: GlSize.dragHandle,
-                  child: Icon(icon, size: 16, color: p.ink2),
+                  child: Icon(icon, size: GlIconSize.md, color: p.ink2),
                 ),
               ),
             ),
@@ -1332,7 +1336,10 @@ class _LayoutSection extends StatelessWidget {
       showHeader: showHeader,
       trailing: Text(
         splitDisplay,
-        style: GlType.caption.copyWith(color: context.gl.ink3),
+        style: GlType.caption.copyWith(
+          color: context.gl.ink3,
+          fontFeatures: const <FontFeature>[GlType.tabular],
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1625,12 +1632,6 @@ class _BackgroundSection extends StatelessWidget {
                   value: color,
                   size: 24,
                   onChanged: controller.setTopColor,
-                  trailing: GlIconButton(
-                    icon: Icons.palette_outlined,
-                    tooltip: l10n.backgroundLabel,
-                    size: 16,
-                    onPressed: () => _pickColor(context),
-                  ),
                 ),
               )
             else
@@ -1639,12 +1640,6 @@ class _BackgroundSection extends StatelessWidget {
                 value: color,
                 size: 24,
                 onChanged: controller.setTopColor,
-                trailing: GlIconButton(
-                  icon: Icons.palette_outlined,
-                  tooltip: l10n.backgroundLabel,
-                  size: 16,
-                  onPressed: () => _pickColor(context),
-                ),
               ),
             if (!style.cameraOnly) ...<Widget>[
               const SizedBox(height: GlSpace.md),
@@ -1654,7 +1649,7 @@ class _BackgroundSection extends StatelessWidget {
                   return Row(
                     children: <Widget>[
                       GlChoicePill(
-                        icon: Icons.colorize,
+                        icon: Icons.colorize_outlined,
                         label: l10n.cameraEyedropper,
                         selected: picking,
                         toggled: true,
@@ -1743,7 +1738,7 @@ class _BackgroundSection extends StatelessWidget {
                       GlIconButton(
                         icon: Icons.close,
                         tooltip: l10n.cameraBgClearImage,
-                        size: 16,
+                        size: GlIconSize.md,
                         onPressed: controller.clearCameraBgImage,
                       ),
                     ],
@@ -1766,6 +1761,7 @@ class _BackgroundSection extends StatelessWidget {
     final Color? color = await GlColorPickerDialog.pick(
       context,
       initial: controller.currentStyle.topColor,
+      title: AppLocalizations.of(context).backgroundLabel,
     );
     if (color != null) controller.setTopColor(color);
   }
@@ -1833,11 +1829,18 @@ class _ScreenSection extends StatelessWidget {
   }
 }
 
-class _AddCustomCameraCard extends StatelessWidget {
+class _AddCustomCameraCard extends StatefulWidget {
   const _AddCustomCameraCard({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
+
+  @override
+  State<_AddCustomCameraCard> createState() => _AddCustomCameraCardState();
+}
+
+class _AddCustomCameraCardState extends State<_AddCustomCameraCard> {
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1845,35 +1848,45 @@ class _AddCustomCameraCard extends StatelessWidget {
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: label,
-      onTap: onTap,
+      label: widget.label,
+      onTap: widget.onTap,
       child: Material(
         color: p.sunken,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(GlRadius.md),
-          side: BorderSide(color: p.lineStrong),
+          side: BorderSide(
+            color: _focused ? p.focus : p.lineStrong,
+            width: _focused ? 1.5 : 1,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
-          onTap: onTap,
+          onFocusChange: (bool value) {
+            if (_focused != value) setState(() => _focused = value);
+          },
+          onTap: widget.onTap,
           child: SizedBox(
             width: GlSize.cameraCard,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Icon(Icons.add_circle_outline, size: 22, color: p.accentText),
+                Icon(
+                  Icons.add_circle_outline,
+                  size: GlIconSize.touch,
+                  color: p.ink2,
+                ),
                 const SizedBox(height: GlSpace.xs),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: GlSpace.xs),
                   child: Text(
-                    label,
+                    widget.label,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: GlType.caption.copyWith(
                       color: p.ink,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),

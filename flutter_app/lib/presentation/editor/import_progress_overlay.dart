@@ -342,7 +342,7 @@ class _ContactSheetThumbStack extends StatelessWidget {
         : Center(
             child: Icon(
               Icons.photo_library_outlined,
-              size: 18,
+              size: GlIconSize.lg,
               color: p.ink3,
             ),
           );

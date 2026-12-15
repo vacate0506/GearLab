@@ -858,10 +858,10 @@ class GearLabController extends ChangeNotifier {
       }
       photo.attachStageImage(stageImg);
       _touchStageLru(photo);
-      _evictOverflowStageImages();
       if (!_disposed) {
         stageRevision.value++;
       }
+      _evictOverflowStageImages();
     } catch (_) {
       // Keep the lightweight thumbnail if high-res decode fails.
     } finally {
@@ -1824,12 +1824,12 @@ class GearLabController extends ChangeNotifier {
     } else {
       next.insert(0, saved);
     }
-    customCameras.value = List<CustomCameraTemplate>.unmodifiable(next);
     CameraCatalog.setCustomTemplates(
       next
           .map((CustomCameraTemplate t) => t.toCameraTemplate())
           .toList(growable: false),
     );
+    customCameras.value = List<CustomCameraTemplate>.unmodifiable(next);
     if (replacedOldPath != null) {
       unawaited(_store.deleteManagedCustomCamera(replacedOldPath));
     }
@@ -1864,12 +1864,12 @@ class GearLabController extends ChangeNotifier {
     final List<CustomCameraTemplate> next = List<CustomCameraTemplate>.of(
       current,
     )..removeAt(idx);
-    customCameras.value = List<CustomCameraTemplate>.unmodifiable(next);
     CameraCatalog.setCustomTemplates(
       next
           .map((CustomCameraTemplate t) => t.toCameraTemplate())
           .toList(growable: false),
     );
+    customCameras.value = List<CustomCameraTemplate>.unmodifiable(next);
     final String fallbackId = CameraCatalog.all.first.id;
     if (currentStyle.cameraId == id) {
       currentStyle.cameraId = fallbackId;
@@ -1964,9 +1964,9 @@ class GearLabController extends ChangeNotifier {
       final ui.Image? previous = _cameraBgImage;
       _cameraBgImage = decoded;
       _cameraBgLoadedPath = path;
-      deferDisposeImage(previous);
       stageRevision.value++;
       _notifyTransient();
+      deferDisposeImage(previous);
     } catch (_) {
       // Missing or unreadable background file falls back to topColor.
     }
@@ -3139,7 +3139,10 @@ class GearLabController extends ChangeNotifier {
     } finally {
       busy = false;
       _exportCancelRequested = false;
-      if (!_disposed) notifyListeners();
+      if (!_disposed) {
+        _pinAndLoadCamera(currentStyle.cameraId);
+        notifyListeners();
+      }
     }
   }
 

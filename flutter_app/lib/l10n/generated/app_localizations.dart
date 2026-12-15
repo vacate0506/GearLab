@@ -161,7 +161,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyLibraryBody.
   ///
   /// In zh, this message translates to:
-  /// **'导入照片后，它们会在这里排成胶片条。'**
+  /// **'导入照片后，它们会在这里排成胶片条'**
   String get emptyLibraryBody;
 
   /// No description provided for @emptyStageTitle.
@@ -173,7 +173,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyStageBody.
   ///
   /// In zh, this message translates to:
-  /// **'导入照片，选一台机身，1:1 排版后导出。'**
+  /// **'导入照片，套入真实机身屏幕，自由调整图文比例后导出'**
   String get emptyStageBody;
 
   /// No description provided for @sectionCamera.
@@ -239,7 +239,7 @@ abstract class AppLocalizations {
   /// No description provided for @cameraPanelNote.
   ///
   /// In zh, this message translates to:
-  /// **'点选机身立即套用到当前照片。'**
+  /// **'点选机身立即套用到当前照片'**
   String get cameraPanelNote;
 
   /// No description provided for @cameraSearchHint.
@@ -455,7 +455,7 @@ abstract class AppLocalizations {
   /// No description provided for @cameraLocationHint.
   ///
   /// In zh, this message translates to:
-  /// **'输入拍摄地点（支持同步全部）'**
+  /// **'输入拍摄地点'**
   String get cameraLocationHint;
 
   /// No description provided for @cameraLocationSyncNote.
@@ -485,7 +485,7 @@ abstract class AppLocalizations {
   /// No description provided for @layoutNote.
   ///
   /// In zh, this message translates to:
-  /// **'照片完整不裁切，隐藏文字仍保持当前版面比例。'**
+  /// **'照片完整不裁切，隐藏文字仍保持当前版面比例'**
   String get layoutNote;
 
   /// No description provided for @backgroundLabel.
@@ -493,6 +493,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'相机背景'**
   String get backgroundLabel;
+
+  /// No description provided for @backdropColorLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'背景颜色'**
+  String get backdropColorLabel;
 
   /// No description provided for @fill.
   ///
@@ -515,7 +521,7 @@ abstract class AppLocalizations {
   /// No description provided for @screenNote.
   ///
   /// In zh, this message translates to:
-  /// **'填满时照片铺满屏幕，完整时保留屏幕黑边。'**
+  /// **'填满时照片铺满屏幕，完整时保留屏幕黑边'**
   String get screenNote;
 
   /// No description provided for @exportTitle.
@@ -527,7 +533,7 @@ abstract class AppLocalizations {
   /// No description provided for @exportSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'使用每张照片自己的设置，生成本地作品。'**
+  /// **'使用每张照片各自的设置，生成本地作品'**
   String get exportSubtitle;
 
   /// No description provided for @scope.
@@ -587,7 +593,7 @@ abstract class AppLocalizations {
   /// No description provided for @qualityHint.
   ///
   /// In zh, this message translates to:
-  /// **'默认 90：兼顾高画质与文件体积。'**
+  /// **'默认 90：兼顾高画质与文件体积'**
   String get qualityHint;
 
   /// No description provided for @saveTo.
@@ -617,7 +623,7 @@ abstract class AppLocalizations {
   /// No description provided for @galleryNote.
   ///
   /// In zh, this message translates to:
-  /// **'默认保存到系统相册 GearLab，可在相册中直接查看。'**
+  /// **'默认保存到系统相册 GearLab，可在相册中直接查看'**
   String get galleryNote;
 
   /// No description provided for @cancel.
@@ -665,13 +671,13 @@ abstract class AppLocalizations {
   /// No description provided for @exportDoneBody.
   ///
   /// In zh, this message translates to:
-  /// **'已生成 {count} 张作品。'**
+  /// **'已生成 {count} 张作品'**
   String exportDoneBody(Object count);
 
   /// No description provided for @exportDoneBodyOne.
   ///
   /// In zh, this message translates to:
-  /// **'已生成 1 张作品。'**
+  /// **'已生成 1 张作品'**
   String get exportDoneBodyOne;
 
   /// No description provided for @exportOpenFolder.
@@ -698,16 +704,46 @@ abstract class AppLocalizations {
   /// **'完成'**
   String get exportClose;
 
-  /// No description provided for @exportFailed.
+  /// No description provided for @exportFailedTitle.
   ///
   /// In zh, this message translates to:
-  /// **'导出完成，但有 {count} 张失败：'**
-  String exportFailed(Object count);
+  /// **'导出失败'**
+  String get exportFailedTitle;
+
+  /// No description provided for @exportPartialTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分导出失败'**
+  String get exportPartialTitle;
+
+  /// No description provided for @exportPartialBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'已生成 {ok} 张，{failed} 张失败'**
+  String exportPartialBody(int ok, int failed);
+
+  /// No description provided for @exportAllFailedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 张导出失败'**
+  String exportAllFailedBody(int count);
+
+  /// No description provided for @exportMoreErrors.
+  ///
+  /// In zh, this message translates to:
+  /// **'另有 {count} 条错误'**
+  String exportMoreErrors(int count);
+
+  /// No description provided for @exportErrorUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出失败，请重试或尝试较低输出尺寸'**
+  String get exportErrorUnknown;
 
   /// No description provided for @exportGallerySaved.
   ///
   /// In zh, this message translates to:
-  /// **'已保存到系统相册 GearLab。'**
+  /// **'已保存到系统相册 GearLab'**
   String get exportGallerySaved;
 
   /// No description provided for @clearPhotos.
@@ -725,8 +761,8 @@ abstract class AppLocalizations {
   /// No description provided for @clearConfirmBody.
   ///
   /// In zh, this message translates to:
-  /// **'照片仍保留在磁盘上，只从编辑区移除。'**
-  String get clearConfirmBody;
+  /// **'将移除全部 {count} 张照片及其当前排版与撤销记录，且无法撤销（磁盘原图不受影响）。'**
+  String clearConfirmBody(int count);
 
   /// No description provided for @deletePhoto.
   ///
@@ -821,7 +857,7 @@ abstract class AppLocalizations {
   /// No description provided for @stageFooterWidth.
   ///
   /// In zh, this message translates to:
-  /// **'{width} PX'**
+  /// **'{width} px'**
   String stageFooterWidth(Object width);
 
   /// No description provided for @currentOf.
@@ -857,13 +893,13 @@ abstract class AppLocalizations {
   /// No description provided for @preferencesNote.
   ///
   /// In zh, this message translates to:
-  /// **'偏好会保存到本机，并在下次启动时恢复。'**
+  /// **'偏好会保存到本机，并在下次启动时恢复'**
   String get preferencesNote;
 
   /// No description provided for @aboutLocal.
   ///
   /// In zh, this message translates to:
-  /// **'照片处理全部在本机完成，不上传。'**
+  /// **'照片处理全部在本机完成，不上传'**
   String get aboutLocal;
 
   /// No description provided for @watermarkSectionText.
@@ -929,7 +965,7 @@ abstract class AppLocalizations {
   /// No description provided for @watermarkBgBlur.
   ///
   /// In zh, this message translates to:
-  /// **'毛玻璃模糊'**
+  /// **'毛玻璃'**
   String get watermarkBgBlur;
 
   /// No description provided for @watermarkBgSolid.
@@ -1001,7 +1037,7 @@ abstract class AppLocalizations {
   /// No description provided for @watermarkFieldDate.
   ///
   /// In zh, this message translates to:
-  /// **'拍摄日期'**
+  /// **'拍摄时间'**
   String get watermarkFieldDate;
 
   /// No description provided for @watermarkFieldCustom.
@@ -1229,7 +1265,7 @@ abstract class AppLocalizations {
   /// No description provided for @collageHeaderHint.
   ///
   /// In zh, this message translates to:
-  /// **'例如：Some moments / 这一刻的想法...'**
+  /// **'例如：秋日散步'**
   String get collageHeaderHint;
 
   /// No description provided for @collageShowNumbers.
@@ -1301,13 +1337,13 @@ abstract class AppLocalizations {
   /// No description provided for @exportCancelledBody.
   ///
   /// In zh, this message translates to:
-  /// **'已中断导出，已完成 {count} 张。'**
+  /// **'已中断导出，已完成 {count} 张'**
   String exportCancelledBody(Object count);
 
   /// No description provided for @exportCancelledNone.
   ///
   /// In zh, this message translates to:
-  /// **'已中断导出，未生成文件。'**
+  /// **'已中断导出，未生成文件'**
   String get exportCancelledNone;
 
   /// No description provided for @collageDragHint.
@@ -1397,7 +1433,7 @@ abstract class AppLocalizations {
   /// No description provided for @watermarkParamsHint.
   ///
   /// In zh, this message translates to:
-  /// **'例如：35mm  f/2.0  1/500s  ISO 100'**
+  /// **'例如：35mm f/2.0 1/500s ISO 100'**
   String get watermarkParamsHint;
 
   /// No description provided for @watermarkLensHint.
@@ -1433,7 +1469,7 @@ abstract class AppLocalizations {
   /// No description provided for @watermarkFont.
   ///
   /// In zh, this message translates to:
-  /// **'精选字体'**
+  /// **'字体'**
   String get watermarkFont;
 
   /// No description provided for @watermarkFontSystem.
@@ -1535,7 +1571,7 @@ abstract class AppLocalizations {
   /// No description provided for @collageSliceNote.
   ///
   /// In zh, this message translates to:
-  /// **'使用当前选中照片无缝切分为 {count} 张独立图片'**
+  /// **'将当前选中照片切分为 {count} 张独立图片'**
   String collageSliceNote(Object count);
 
   /// No description provided for @collagePanHint.
@@ -1589,7 +1625,7 @@ abstract class AppLocalizations {
   /// No description provided for @importFailed.
   ///
   /// In zh, this message translates to:
-  /// **'导入照片失败，请检查文件格式或访问权限。'**
+  /// **'导入照片失败，请检查文件格式或访问权限'**
   String get importFailed;
 
   /// No description provided for @exportErrorCreateFolder.
@@ -2459,13 +2495,13 @@ abstract class AppLocalizations {
   /// No description provided for @cameraSoloLayoutNote.
   ///
   /// In zh, this message translates to:
-  /// **'照片继续嵌入相机屏幕，可搭配纯色、毛玻璃或图片背景。'**
+  /// **'照片继续嵌入相机屏幕，可搭配纯色、毛玻璃或图片背景'**
   String get cameraSoloLayoutNote;
 
   /// No description provided for @cameraSoloFilmLayoutNote.
   ///
   /// In zh, this message translates to:
-  /// **'无屏机身展示正视图，可搭配纯色、毛玻璃或图片背景。'**
+  /// **'无屏机身展示正视图，可搭配纯色、毛玻璃或图片背景'**
   String get cameraSoloFilmLayoutNote;
 
   /// No description provided for @releaseNotesTag.
@@ -2495,7 +2531,7 @@ abstract class AppLocalizations {
   /// No description provided for @releaseHighlight3.
   ///
   /// In zh, this message translates to:
-  /// **'新增 20 步样式与 EXIF 撤销/重做（Ctrl/Cmd+Z / Shift+Z）、局部重置与同步全部可撤销'**
+  /// **'新增 20 步样式与 EXIF 撤销/重做、局部重置与同步全部可撤销'**
   String get releaseHighlight3;
 
   /// No description provided for @releaseHighlight4.
@@ -2531,7 +2567,7 @@ abstract class AppLocalizations {
   /// No description provided for @updateDialogBody.
   ///
   /// In zh, this message translates to:
-  /// **'GitHub Releases 已发布新版本，可前往下载最新安装包。'**
+  /// **'GitHub Releases 已发布新版本，可前往下载最新安装包'**
   String get updateDialogBody;
 
   /// No description provided for @updateIgnoreVersion.
@@ -2561,7 +2597,7 @@ abstract class AppLocalizations {
   /// No description provided for @fontGroupVintage.
   ///
   /// In zh, this message translates to:
-  /// **'复古精选'**
+  /// **'复古风格'**
   String get fontGroupVintage;
 
   /// No description provided for @fontGroupCustom.
@@ -2663,7 +2699,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyStageWatermarkBody.
   ///
   /// In zh, this message translates to:
-  /// **'自动读取机型、镜头与拍摄参数，支持毛玻璃或纯色画廊印框。'**
+  /// **'自动读取机型、镜头与拍摄参数，支持毛玻璃或纯色画廊印框'**
   String get emptyStageWatermarkBody;
 
   /// No description provided for @emptyStageFilmTitle.
@@ -2675,7 +2711,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyStageFilmBody.
   ///
   /// In zh, this message translates to:
-  /// **'内置 25 款正片/负片/黑白胶卷与石英日期后背，还原暗房片边质感。'**
+  /// **'内置 25 款正片/负片/黑白胶卷与石英日期后背，还原暗房片边质感'**
   String get emptyStageFilmBody;
 
   /// No description provided for @emptyStageCollageTitle.
@@ -2687,7 +2723,7 @@ abstract class AppLocalizations {
   /// No description provided for @emptyStageCollageBody.
   ///
   /// In zh, this message translates to:
-  /// **'支持九宫格、长图、前后对比与社交切图，画布内可拖动微调构图。'**
+  /// **'支持九宫格、长图、前后对比与社交切图，画布内可拖动微调构图'**
   String get emptyStageCollageBody;
 
   /// No description provided for @exifPendingImport.
@@ -2903,7 +2939,7 @@ abstract class AppLocalizations {
   /// No description provided for @customCameraModelHint.
   ///
   /// In zh, this message translates to:
-  /// **'例如 Mavic 3 Pro、GR III'**
+  /// **'例如：Mavic 3 Pro / GR III'**
   String get customCameraModelHint;
 
   /// No description provided for @customCameraBrandLabel.
@@ -2915,13 +2951,13 @@ abstract class AppLocalizations {
   /// No description provided for @customCameraBrandHint.
   ///
   /// In zh, this message translates to:
-  /// **'例如 DJI、RICOH（留空归为 CUSTOM）'**
+  /// **'例如：DJI / RICOH（留空归为 CUSTOM）'**
   String get customCameraBrandHint;
 
   /// No description provided for @customCameraHasScreen.
   ///
   /// In zh, this message translates to:
-  /// **'含机内屏幕（套入照片）'**
+  /// **'含机内屏幕'**
   String get customCameraHasScreen;
 
   /// No description provided for @customCameraHasScreenHint.
@@ -2981,7 +3017,7 @@ abstract class AppLocalizations {
   /// No description provided for @customCameraEmptyHint.
   ///
   /// In zh, this message translates to:
-  /// **'上传透明底或白底相机/无人机图片，自由框选屏幕区域并长期保存。'**
+  /// **'上传透明底或白底相机/无人机图片，自由框选屏幕区域并长期保存'**
   String get customCameraEmptyHint;
 
   /// No description provided for @customCameraEditTooltip.
@@ -3109,6 +3145,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'下移屏幕框'**
   String get customCameraActionMoveDown;
+
+  /// No description provided for @clearSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空搜索'**
+  String get clearSearch;
+
+  /// No description provided for @sectionLayoutAndScreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'版面与屏幕'**
+  String get sectionLayoutAndScreen;
+
+  /// No description provided for @syncAllTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后，后续样式调整将同步应用到全部照片'**
+  String get syncAllTooltip;
 }
 
 class _AppLocalizationsDelegate

@@ -336,7 +336,7 @@ class _EditorPageState extends State<EditorPage> {
         isScrollControlled: true,
         useSafeArea: true,
         isDismissible: true,
-        enableDrag: true,
+        enableDrag: false,
         backgroundColor: Colors.transparent,
         builder: (BuildContext sheetContext) => ExportDialog(
           controller: controller,
@@ -426,8 +426,16 @@ class _EditorPageState extends State<EditorPage> {
     });
   }
 
-  bool _performUndo() {
-    if (!mounted || _isEditingText) return false;
+  bool get _canUndo => _pendingUndo != null || controller.canUndoStyle;
+  bool get _canRedo => controller.canRedoStyle;
+
+  bool _performUndo({bool fromButton = false}) {
+    if (!mounted) return false;
+    if (fromButton) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else if (_isEditingText) {
+      return false;
+    }
     final ({Object token, VoidCallback undo})? pending = _pendingUndo;
     final bool usePending =
         pending != null &&
@@ -446,8 +454,13 @@ class _EditorPageState extends State<EditorPage> {
     return false;
   }
 
-  bool _performRedo() {
-    if (!mounted || _isEditingText) return false;
+  bool _performRedo({bool fromButton = false}) {
+    if (!mounted) return false;
+    if (fromButton) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else if (_isEditingText) {
+      return false;
+    }
     if (controller.redoStyle()) {
       _announce(AppLocalizations.of(context).redoApplied);
       return true;
@@ -510,7 +523,7 @@ class _EditorPageState extends State<EditorPage> {
       context: context,
       builder: (BuildContext context) => _ConfirmDialog(
         title: l10n.clearConfirmTitle,
-        message: l10n.clearConfirmBody,
+        message: l10n.clearConfirmBody(controller.photos.length),
         confirmLabel: l10n.clearPhotos,
         destructive: true,
       ),
@@ -739,6 +752,10 @@ class _EditorPageState extends State<EditorPage> {
                         onClear: _confirmClear,
                         onRemovePhoto: _removePhotoWithUndo,
                         onPreferences: _showPreferences,
+                        canUndo: _canUndo,
+                        canRedo: _canRedo,
+                        onUndo: () => _performUndo(fromButton: true),
+                        onRedo: () => _performRedo(fromButton: true),
                       )
                     : Column(
                         children: <Widget>[
@@ -749,6 +766,10 @@ class _EditorPageState extends State<EditorPage> {
                               child: _TopBar(
                                 controller: controller,
                                 onPreferences: _showPreferences,
+                                canUndo: _canUndo,
+                                canRedo: _canRedo,
+                                onUndo: () => _performUndo(fromButton: true),
+                                onRedo: () => _performRedo(fromButton: true),
                               ),
                             ),
                           ),

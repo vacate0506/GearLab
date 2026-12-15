@@ -125,6 +125,7 @@ class CameraCatalog {
     _d('nikon-d750', 'NIKON', 'D750', 960 / 764, const Rect.fromLTWH(0.185417, 0.513927, 0.466250, 0.432408), screenInset: 0),
     _d('nikon-d800', 'NIKON', 'D800', 960 / 788, const Rect.fromLTWH(0.177083, 0.478426, 0.443750, 0.408629), screenInset: 0),
     _d('nikon-d810', 'NIKON', 'D810', 945 / 752, const Rect.fromLTWH(0.186720, 0.472074, 0.414921, 0.421543), screenInset: 0),
+    _d('nikon-d850', 'NIKON', 'D850', 960 / 789, const Rect.fromLTWH(0.210417, 0.532319, 0.434375, 0.397972), screenInset: 0),
     _d('sony-a7c', 'SONY', 'α7C', 960 / 510, const Rect.fromLTWH(0.123958, 0.292157, 0.494792, 0.631373), screenInset: 0),
     _d('sony-a7c2', 'SONY', 'α7C II', 518 / 290, const Rect.fromLTWH(0.1295, 0.3352, 0.5017, 0.5848), finish: CameraFinish.black, screenInset: 0),
     _d('sony-a7c2-s', 'SONY', 'α7C II', 632 / 353, const Rect.fromLTWH(0.1304, 0.3369, 0.5025, 0.5782), asset: 'assets/cameras/sony-a7c2-silver.webp', finish: CameraFinish.silver, screenInset: 0),
@@ -139,7 +140,9 @@ class CameraCatalog {
     _d('sony-a7r', 'SONY', 'α7R', 960 / 674, const Rect.fromLTWH(0.159375, 0.446588, 0.450000, 0.476261), screenInset: 0),
     _d('sony-a7r-ii', 'SONY', 'α7R II', 960 / 670, const Rect.fromLTWH(0.134375, 0.438806, 0.433333, 0.464179), screenInset: 0),
     _d('sony-a7r-iii', 'SONY', 'α7R III', 960 / 673, const Rect.fromLTWH(0.162500, 0.435364, 0.443750, 0.478455), screenInset: 0),
+    _d('sony-a7r-iv', 'SONY', 'α7R IV', 960 / 668, const Rect.fromLTWH(0.168750, 0.432635, 0.433333, 0.467066), screenInset: 0),
     _d('sony-a7r-v', 'SONY', 'α7R V', 960 / 654, const Rect.fromLTWH(0.134375, 0.422018, 0.473958, 0.466361), screenInset: 0),
+    _d('sony-a7r-vi', 'SONY', 'α7R VI', 960 / 654, const Rect.fromLTWH(0.135417, 0.423547, 0.471875, 0.464832), screenInset: 0),
     _d('sony-a6000', 'SONY', 'α6000', 960 / 502, const Rect.fromLTWH(0.094792, 0.360558, 0.511458, 0.555777), screenInset: 0),
     _d('sony-a6400', 'SONY', 'α6400', 960 / 502, const Rect.fromLTWH(0.098958, 0.362550, 0.509375, 0.557769), screenInset: 0),
     _d('sony-a6700', 'SONY', 'α6700', 760 / 415, const Rect.fromLTWH(0.122368, 0.327711, 0.531579, 0.592771), screenInset: 0),
@@ -186,6 +189,7 @@ class CameraCatalog {
     _d('canon-eos-r50-v', 'CANON', 'EOS R50 V', 500 / 318, const Rect.fromLTWH(0.115, 0.245, 0.642, 0.650), finish: CameraFinish.black, screenInset: 0),
     _d('canon-eos-r50-v-w', 'CANON', 'EOS R50 V', 680 / 440, const Rect.fromLTWH(0.115, 0.245, 0.642, 0.650), asset: 'assets/cameras/canon-eos-r50-v-white.webp', finish: CameraFinish.white, screenInset: 0),
     _d('canon-eos-r100', 'CANON', 'EOS R100', 960 / 720, const Rect.fromLTWH(0.079167, 0.368056, 0.650000, 0.559722), screenInset: 0),
+    _d('canon-eos-rp', 'CANON', 'EOS RP', 960 / 637, const Rect.fromLTWH(0.176042, 0.434851, 0.480208, 0.485086), screenInset: 0),
     _d('canon-eos-m6', 'CANON', 'EOS M6', 960 / 565, const Rect.fromLTWH(0.153125, 0.307965, 0.530208, 0.603540), screenInset: 0),
     _d('canon-powershot-v1', 'CANON', 'PowerShot V1', 542 / 324, const Rect.fromLTWH(0.152362, 0.311728, 0.583985, 0.586420), screenInset: 0),
     _d('canon-sx220', 'CANON', 'PowerShot SX220 HS', 760 / 442, const Rect.fromLTWH(0.064474, 0.260181, 0.682895, 0.631222), screenInset: 0),
@@ -205,6 +209,7 @@ class CameraCatalog {
     _d('hasselblad-x2d-ii-100c', 'HASSELBLAD', 'X2D II 100C', 960 / 694, const Rect.fromLTWH(0.072, 0.325, 0.532, 0.535), screenInset: 0),
     _d('olympus-em1-ii', 'OLYMPUS', 'OM-D E-M1 Mark II', 960 / 649, const Rect.fromLTWH(0.148958, 0.454545, 0.464583, 0.459168), screenInset: 0),
     _d('olympus-em1-iii', 'OLYMPUS', 'OM-D E-M1 Mark III', 960 / 648, const Rect.fromLTWH(0.150000, 0.456790, 0.462500, 0.458333), screenInset: 0),
+    _d('olympus-em1x', 'OLYMPUS', 'OM-D E-M1X', 748 / 752, const Rect.fromLTWH(0.137701, 0.320479, 0.431818, 0.287234), screenInset: 0),
     _d('olympus-em5-ii', 'OLYMPUS', 'OM-D E-M5 Mark II', 760 / 506, const Rect.fromLTWH(0.148684, 0.409091, 0.490789, 0.492095), finish: CameraFinish.silver, screenInset: 0),
     _d('olympus-em5-ii-b', 'OLYMPUS', 'OM-D E-M5 Mark II', 960 / 638, const Rect.fromLTWH(0.147917, 0.409091, 0.491667, 0.492163), asset: 'assets/cameras/olympus-em5-ii-black.webp', finish: CameraFinish.black, screenInset: 0),
     _d('om-system-om1', 'OM SYSTEM', 'OM-1', 960 / 651, const Rect.fromLTWH(0.152083, 0.428571, 0.471500, 0.460829), screenInset: 0),
@@ -244,12 +249,25 @@ class CameraCatalog {
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
   static String? _pinnedId;
   static Future<void> _decodeChain = Future<void>.value();
+  static int _cacheGeneration = 0;
+
+  static final Map<String, ui.Image> thumbs = <String, ui.Image>{};
+  static final List<String> _thumbLruOrder = <String>[];
+  static final Map<String, int> _thumbRefs = <String, int>{};
+  static final Map<String, Future<ui.Image?>> _thumbInFlight =
+      <String, Future<ui.Image?>>{};
+  static Future<void> _thumbDecodeChain = Future<void>.value();
 
   /// Maximum number of full-resolution camera body GPU textures kept resident
-  /// simultaneously. Camera picker cards use lightweight thumbnails via
-  /// `Image.asset(..., cacheWidth: 180)`, so only active/recent bodies need
-  /// full-resolution `ui.Image` decoding.
+  /// simultaneously. Camera picker cards use serialized 180px thumbnails via
+  /// [loadThumb], so only active/recent bodies need full-resolution `ui.Image`
+  /// decoding.
   static int maxCachedFullImages = 6;
+
+  /// Maximum number of 180px picker card thumbnails retained in GPU memory.
+  /// Mounted cards are reference-counted via [retainThumb]/[releaseThumb] so
+  /// visible thumbnails are never evicted mid-frame.
+  static int maxCachedThumbs = 96;
 
   static final Map<String, CameraTemplate> _byId = <String, CameraTemplate>{
     for (final CameraTemplate template in all) template.id: template,
@@ -274,6 +292,7 @@ class CameraCatalog {
     final Map<String, CameraTemplate> nextById = <String, CameraTemplate>{
       for (final CameraTemplate t in next) t.id: t,
     };
+    final List<ui.Image> evictedImages = <ui.Image>[];
     for (final MapEntry<String, CameraTemplate> entry in prev.entries) {
       final CameraTemplate? replacement = nextById[entry.key];
       if (replacement == null ||
@@ -282,12 +301,22 @@ class CameraCatalog {
         _requiredIds.remove(entry.key);
         _lruOrder.remove(entry.key);
         final ui.Image? evicted = images.remove(entry.key);
-        deferDisposeImage(evicted);
+        if (evicted != null) evictedImages.add(evicted);
+        _thumbInFlight.remove(entry.key);
+        _thumbLruOrder.remove(entry.key);
+        if (replacement == null) {
+          _thumbRefs.remove(entry.key);
+        }
+        final ui.Image? evictedThumb = thumbs.remove(entry.key);
+        if (evictedThumb != null) evictedImages.add(evictedThumb);
       }
     }
     _custom = next;
     _customById = nextById;
     revision.value++;
+    for (final ui.Image img in evictedImages) {
+      deferDisposeImage(img);
+    }
   }
 
   static CameraTemplate find(String id) =>
@@ -504,9 +533,12 @@ class CameraCatalog {
     CameraTemplate template, {
     required bool onlyIfPinned,
   }) async {
+    final int gen = _cacheGeneration;
     try {
       await prior;
-      if (_isStaleCustomTemplate(template)) return null;
+      if (gen != _cacheGeneration || _isStaleCustomTemplate(template)) {
+        return null;
+      }
       final ui.Image? cached = images[template.id];
       if (cached != null) {
         _touchLru(template.id);
@@ -524,16 +556,22 @@ class CameraCatalog {
         final ByteData data = await rootBundle.load(template.asset);
         bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
       }
-      if (_isStaleCustomTemplate(template)) return null;
+      if (gen != _cacheGeneration || _isStaleCustomTemplate(template)) {
+        return null;
+      }
       if (onlyIfPinned &&
           _pinnedId != template.id &&
           !_requiredIds.contains(template.id)) {
         return null;
       }
       final ui.Codec codec = await ui.instantiateImageCodec(bytes);
-      final ui.FrameInfo frame = await codec.getNextFrame();
-      codec.dispose();
-      if (_isStaleCustomTemplate(template)) {
+      final ui.FrameInfo frame;
+      try {
+        frame = await codec.getNextFrame();
+      } finally {
+        codec.dispose();
+      }
+      if (gen != _cacheGeneration || _isStaleCustomTemplate(template)) {
         frame.image.dispose();
         return null;
       }
@@ -547,8 +585,142 @@ class CameraCatalog {
         return previous;
       }
       _touchLru(template.id);
-      _evictOverflow(protectId: template.id);
       revision.value++;
+      _evictOverflow(protectId: template.id);
+      return frame.image;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Increments the active UI reference count for exact template [id] so LRU
+  /// eviction never drops its cached thumbnail while a card is mounted.
+  static void retainThumb(String id) {
+    if (id.isEmpty) return;
+    _thumbRefs[id] = (_thumbRefs[id] ?? 0) + 1;
+    if (thumbs.containsKey(id)) {
+      _touchThumbLru(id);
+    }
+  }
+
+  /// Decrements the active UI reference count for exact template [id] (never
+  /// falling back to `all.first`) and trims unreferenced LRU overflow via
+  /// deferred GPU disposal.
+  static void releaseThumb(String id) {
+    if (id.isEmpty) return;
+    final int? current = _thumbRefs[id];
+    if (current == null) return;
+    final int next = current - 1;
+    if (next <= 0) {
+      _thumbRefs.remove(id);
+      _evictThumbOverflow();
+    } else {
+      _thumbRefs[id] = next;
+    }
+  }
+
+  static void _touchThumbLru(String id) {
+    _thumbLruOrder.remove(id);
+    _thumbLruOrder.add(id);
+  }
+
+  static void _evictThumbOverflow({String? protectId}) {
+    final int limit = maxCachedThumbs < 1 ? 1 : maxCachedThumbs;
+    while (thumbs.length > limit && _thumbLruOrder.isNotEmpty) {
+      final int victimIdx = _thumbLruOrder.indexWhere(
+        (String id) => id != protectId && (_thumbRefs[id] ?? 0) <= 0,
+      );
+      if (victimIdx < 0) break;
+      final String victimId = _thumbLruOrder.removeAt(victimIdx);
+      final ui.Image? evicted = thumbs.remove(victimId);
+      deferDisposeImage(evicted);
+    }
+  }
+
+  /// Decodes a single 180px picker-card thumbnail on a strictly serialized
+  /// single-channel queue, preventing concurrent WebP decode and GPU texture
+  /// upload bursts when opening or scrolling the 160+ camera catalog on
+  /// Windows. Queued decodes whose card scrolled off-screen (`_thumbRefs == 0`)
+  /// are skipped immediately with zero native work.
+  static Future<ui.Image?> loadThumb(String id) {
+    final CameraTemplate? template = _customById[id] ?? _byId[id];
+    if (template == null) return Future<ui.Image?>.value(null);
+    final ui.Image? cached = thumbs[template.id];
+    if (cached != null) {
+      _touchThumbLru(template.id);
+      return Future<ui.Image?>.value(cached);
+    }
+    final Future<ui.Image?>? active = _thumbInFlight[template.id];
+    if (active != null) return active;
+    final Future<void> prior = _thumbDecodeChain;
+    late final Future<ui.Image?> task;
+    task = _enqueueThumbDecode(prior, template).whenComplete(() {
+      if (identical(_thumbInFlight[template.id], task)) {
+        _thumbInFlight.remove(template.id);
+      }
+    });
+    _thumbDecodeChain = task.then<void>((_) {}, onError: (_) {});
+    _thumbInFlight[template.id] = task;
+    return task;
+  }
+
+  static Future<ui.Image?> _enqueueThumbDecode(
+    Future<void> prior,
+    CameraTemplate template,
+  ) async {
+    final int gen = _cacheGeneration;
+    try {
+      await prior;
+      if (gen != _cacheGeneration || _isStaleCustomTemplate(template)) {
+        return null;
+      }
+      final ui.Image? cached = thumbs[template.id];
+      if (cached != null) {
+        _touchThumbLru(template.id);
+        return cached;
+      }
+      if ((_thumbRefs[template.id] ?? 0) <= 0) {
+        return null;
+      }
+      final Uint8List bytes;
+      if (template.customFilePath != null) {
+        bytes = await File(template.customFilePath!).readAsBytes();
+      } else {
+        final ByteData data = await rootBundle.load(template.asset);
+        bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      }
+      if (gen != _cacheGeneration ||
+          _isStaleCustomTemplate(template) ||
+          (_thumbRefs[template.id] ?? 0) <= 0) {
+        return null;
+      }
+      final ui.Codec codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 180,
+      );
+      final ui.FrameInfo frame;
+      try {
+        frame = await codec.getNextFrame();
+      } finally {
+        codec.dispose();
+      }
+      if (gen != _cacheGeneration ||
+          _isStaleCustomTemplate(template) ||
+          (_thumbRefs[template.id] ?? 0) <= 0) {
+        frame.image.dispose();
+        return null;
+      }
+      final ui.Image previous = thumbs.putIfAbsent(
+        template.id,
+        () => frame.image,
+      );
+      if (!identical(previous, frame.image)) {
+        frame.image.dispose();
+        _touchThumbLru(template.id);
+        return previous;
+      }
+      _touchThumbLru(template.id);
+      _evictThumbOverflow(protectId: template.id);
       return frame.image;
     } catch (_) {
       return null;
@@ -557,16 +729,26 @@ class CameraCatalog {
 
   @visibleForTesting
   static void clearCacheForTesting() {
-    for (final ui.Image img in images.values) {
-      img.dispose();
-    }
+    _cacheGeneration++;
+    final List<ui.Image> toDispose = <ui.Image>[
+      ...images.values,
+      ...thumbs.values,
+    ];
     images.clear();
     _lruOrder.clear();
     _inFlight.clear();
     _requiredIds.clear();
     _pinnedId = null;
+    thumbs.clear();
+    _thumbLruOrder.clear();
+    _thumbRefs.clear();
+    _thumbInFlight.clear();
     _custom = const <CameraTemplate>[];
     _customById = const <String, CameraTemplate>{};
     _decodeChain = Future<void>.value();
+    _thumbDecodeChain = Future<void>.value();
+    for (final ui.Image img in toDispose) {
+      deferDisposeImage(img);
+    }
   }
 }

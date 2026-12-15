@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
+import '../../design/tokens.dart';
 import '../../domain/canvas_utils.dart';
 import '../../domain/catalog.dart';
 import '../../domain/collage_renderer.dart';
@@ -88,16 +89,16 @@ class ExportService {
 
   final AppPlatform platform;
 
-  String? get _defaultFontFamily => platform.isWindows ? 'Segoe UI' : null;
-  List<String>? get _defaultFontFallback {
-    if (platform.isWindows) {
-      return const <String>['Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI'];
-    }
-    if (platform.isMacOS) {
-      return const <String>['PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue'];
-    }
-    return null;
+  TargetPlatform get _targetPlatform {
+    if (platform.isWindows) return TargetPlatform.windows;
+    if (platform.isMacOS) return TargetPlatform.macOS;
+    if (platform.isAndroid) return TargetPlatform.android;
+    return defaultTargetPlatform;
   }
+
+  String? get _defaultFontFamily => GlType.platformFontFamily(_targetPlatform);
+  List<String>? get _defaultFontFallback =>
+      GlType.platformFontFallback(_targetPlatform);
 
   Future<({ui.Image image, bool owned})> _loadExportSource(
     PhotoItem photo, {
@@ -477,7 +478,6 @@ class ExportService {
           cameraOnly: job.style.cameraOnly,
           soloCameraAspect: job.style.soloCameraAspect,
         );
-        CameraCatalog.pin(cameraTemplate.id);
         final ui.Image? cameraImage =
             CameraCatalog.images[cameraTemplate.id] ??
             await CameraCatalog.loadOne(cameraTemplate.id);

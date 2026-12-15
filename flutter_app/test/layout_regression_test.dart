@@ -90,7 +90,12 @@ void main() {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    GlTextField(controller: textCtrl, hint: '自动识别机型'),
+                    GlTextField(
+                      controller: textCtrl,
+                      hint: '自动识别机型',
+                      clearable: true,
+                      clearTooltip: '清空搜索',
+                    ),
                   ],
                 ),
               ),
@@ -105,6 +110,7 @@ void main() {
     final Rect tileBefore = tester.getRect(find.byType(GlChoiceTile).first);
     final Rect fieldBefore = tester.getRect(find.byType(GlTextField));
     expect(fieldBefore.height, 32.0);
+    expect(find.byTooltip('清空搜索'), findsNothing);
 
     await tester.tap(find.text('超清'));
     await tester.pumpAndSettle();
@@ -113,6 +119,11 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'Sony α7C II 海边日落');
     await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(GlTextField)).height, 32.0);
+    expect(find.byTooltip('清空搜索'), findsOneWidget);
+    await tester.tap(find.byTooltip('清空搜索'));
+    await tester.pumpAndSettle();
+    expect(textCtrl.text, isEmpty);
     expect(tester.getRect(find.byType(GlTextField)).height, 32.0);
   });
 
@@ -233,7 +244,12 @@ void main() {
 
       await tester.pumpWidget(triggerButton('OPEN_PANEL', touch: false));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('OPEN_PANEL'));
+      // Rapid double-invocation on the same Navigator must only open one Dialog.
+      final ElevatedButton openBtn = tester.widget<ElevatedButton>(
+        find.byType(ElevatedButton),
+      );
+      openBtn.onPressed!();
+      openBtn.onPressed!();
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
 
@@ -292,10 +308,10 @@ void main() {
       expect(exportRect.bottom, lessThanOrEqualTo(640));
       expect(exportRect.top, greaterThan(500));
       expect(find.text('拖入照片或文件夹'), findsOneWidget);
-      expect(find.text('2160 PX'), findsOneWidget);
+      expect(find.text('2160 px'), findsOneWidget);
       ws.controller.saveExportSettings(width: 4096, quality: 92);
       await tester.pumpAndSettle();
-      expect(find.text('4096 PX'), findsOneWidget);
+      expect(find.text('4096 px'), findsOneWidget);
 
       // Expand viewport to standard desktop height for full Camera inspector interaction checks.
       setViewport(tester, const Size(1280, 820), registerReset: false);
@@ -492,7 +508,7 @@ void main() {
       expect(find.text('左栏内容'), findsOneWidget);
       expect(find.text('右栏内容'), findsOneWidget);
       expect(
-        tester.getRect(find.text('拍摄日期')).top - tester.getRect(find.text('机型')).top,
+        tester.getRect(find.text('拍摄时间')).top - tester.getRect(find.text('机型')).top,
         lessThan(72.0),
       );
       final SemanticsHandle sem = tester.ensureSemantics();
@@ -816,8 +832,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Empty stage stays on GlEmptyState with no sample button, even when cameraOnly is toggled.
+      // Empty stage renders darkroom GlCropMarks with no sample button, even when cameraOnly is toggled.
       expect(find.text('把照片装进相机里'), findsOneWidget);
+      expect(find.byType(GlCropMarks), findsOneWidget);
       expect(find.text('试用示例照片'), findsNothing);
       ctrl.setCameraOnly(true);
       await tester.pumpAndSettle();
@@ -1241,6 +1258,74 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('透明度'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'TopBar & mobile overflow Undo/Redo buttons work and Android tablet 800x1200 @ 1.5x stays overflow-free',
+    (WidgetTester tester) async {
+      // 1. Desktop TopBar visible Undo/Redo buttons execute style undo/redo.
+      setViewport(tester, const Size(1280, 760));
+      final GearLabController winCtrl = GearLabController(FakeAppPlatform.windows());
+      addTearDown(winCtrl.dispose);
+      winCtrl.setCameraScale(0.55);
+
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: winCtrl), touch: false),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('撤销 (Ctrl+Z)'), findsOneWidget);
+      expect(find.byTooltip('重做 (Ctrl+Y)'), findsOneWidget);
+      await tester.tap(find.byTooltip('撤销 (Ctrl+Z)'));
+      await tester.pumpAndSettle();
+      expect(winCtrl.currentStyle.cameraScale, isNot(closeTo(0.55, 0.001)));
+      await tester.tap(find.byTooltip('重做 (Ctrl+Y)'));
+      await tester.pumpAndSettle();
+      expect(winCtrl.currentStyle.cameraScale, closeTo(0.55, 0.001));
+
+      // 2. Android tablet (800x1200, touch, English, 1.5x): zero overflow & no Ctrl+Z tooltip.
+      setViewport(tester, const Size(800, 1200), registerReset: false);
+      final GearLabController tabletCtrl = GearLabController(
+        FakeAppPlatform.android(),
+      );
+      addTearDown(tabletCtrl.dispose);
+      tabletCtrl.setCameraScale(0.60);
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: true,
+          locale: const Locale('en'),
+          textScaleFactor: 1.5,
+          EditorPage(key: const ValueKey<String>('tablet_en'), controller: tabletCtrl),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Undo'), findsOneWidget);
+      expect(find.byTooltip('Undo (Ctrl+Z)'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // 3. Mobile phone overflow menu exposes Undo/Redo and Layout & screen sheet title.
+      setViewport(tester, const Size(390, 844), registerReset: false);
+      final GearLabController phoneCtrl = GearLabController(
+        FakeAppPlatform.android(),
+      );
+      addTearDown(phoneCtrl.dispose);
+      phoneCtrl.setCameraScale(0.62);
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: true,
+          EditorPage(key: const ValueKey<String>('phone_undo'), controller: phoneCtrl),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('撤销'));
+      await tester.pumpAndSettle();
+      expect(phoneCtrl.currentStyle.cameraScale, isNot(closeTo(0.62, 0.001)));
+      await tester.tap(find.text('版面'));
+      await tester.pumpAndSettle();
+      expect(find.text('版面与屏幕'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

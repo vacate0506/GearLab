@@ -75,6 +75,7 @@ class _ExportDialogState extends State<ExportDialog> {
   }
 
   Future<void> _startExport() async {
+    if (_stage == _ExportStage.exporting || widget.controller.busy) return;
     widget.controller.saveExportSettings(
       width: _width,
       quality: _quality.round(),
@@ -122,8 +123,13 @@ class _ExportDialogState extends State<ExportDialog> {
         result: _result!,
         controller: widget.controller,
         asBottomSheet: widget.asBottomSheet,
+        onRetry: _startExport,
       );
     }
+    return _buildConfigureStage(context);
+  }
+
+  Widget _buildConfigureStage(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final GlPalette p = context.gl;
     final GearLabController controller = widget.controller;
@@ -132,7 +138,7 @@ class _ExportDialogState extends State<ExportDialog> {
       description: controller.platform.usesGallery ? null : l10n.exportSubtitle,
       maxWidth: 540,
       asBottomSheet: widget.asBottomSheet,
-      showDragHandle: widget.asBottomSheet,
+      showDragHandle: false,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
         GlButton(
@@ -227,10 +233,10 @@ class _ExportDialogState extends State<ExportDialog> {
                 onChanged: (bool value) =>
                     setState(() => _keepMotionAudio = value),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: GlSpace.xxs),
               Text(
                 l10n.motionAudioHint,
-                style: GlType.micro.copyWith(color: p.ink3),
+                style: GlType.caption.copyWith(color: p.ink3),
               ),
             ],
           ] else if (controller.activeCollageHasMotionPhoto) ...<Widget>[
@@ -246,10 +252,10 @@ class _ExportDialogState extends State<ExportDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Padding(
-                  padding: const EdgeInsets.only(top: 1),
+                  padding: const EdgeInsets.only(top: GlSpace.xxs),
                   child: Icon(
                     Icons.photo_library_outlined,
-                    size: 15,
+                    size: GlIconSize.md,
                     color: p.ink3,
                   ),
                 ),
@@ -310,7 +316,7 @@ class _ExportDialogState extends State<ExportDialog> {
                                     children: <Widget>[
                                       Icon(
                                         Icons.folder_outlined,
-                                        size: 15,
+                                        size: GlIconSize.md,
                                         color: p.ink3,
                                       ),
                                       const SizedBox(width: GlSpace.sm),
@@ -470,11 +476,13 @@ class ExportResultDialog extends StatefulWidget {
     required this.result,
     required this.controller,
     this.asBottomSheet = false,
+    this.onRetry,
   });
 
   final ExportResult result;
   final GearLabController controller;
   final bool asBottomSheet;
+  final VoidCallback? onRetry;
 
   @override
   State<ExportResultDialog> createState() => _ExportResultDialogState();
@@ -499,6 +507,20 @@ class ExportResultDialog extends StatefulWidget {
     }
     if (raw.contains('FileSystemException')) {
       return l10n.exportErrorStorage;
+    }
+    final int sep = raw.indexOf(': ');
+    if (sep > 0) {
+      final String prefix = raw.substring(0, sep);
+      final String detail = raw.substring(sep + 2);
+      if (detail.contains('Exception') ||
+          detail.contains('Error') ||
+          detail.contains('Bad state')) {
+        return '$prefix: ${l10n.exportErrorUnknown}';
+      }
+    } else if (raw.contains('Exception') ||
+        raw.contains('Error') ||
+        raw.contains('Bad state')) {
+      return l10n.exportErrorUnknown;
     }
     return raw;
   }
@@ -527,20 +549,34 @@ class _ExportResultDialogState extends State<ExportResultDialog> {
     final GearLabController controller = widget.controller;
     final bool hasErrors = result.errors.isNotEmpty;
     final bool cancelled = result.cancelled;
-    final String title = cancelled ? l10n.exportCancelled : l10n.exportDone;
+    final bool hasOutput = result.files.isNotEmpty || result.gallerySaved > 0;
+    final bool allFailed = !cancelled && hasErrors && !hasOutput;
+    final bool partialFailed = !cancelled && hasErrors && hasOutput;
+    final String title = cancelled
+        ? l10n.exportCancelled
+        : allFailed
+        ? l10n.exportFailedTitle
+        : partialFailed
+        ? l10n.exportPartialTitle
+        : l10n.exportDone;
     final String bodyText = cancelled
         ? (result.files.isEmpty
               ? l10n.exportCancelledNone
               : l10n.exportCancelledBody(result.files.length))
-        : hasErrors
-        ? l10n.exportFailed(result.errors.length)
+        : allFailed
+        ? l10n.exportAllFailedBody(result.errors.length)
+        : partialFailed
+        ? l10n.exportPartialBody(
+            result.files.isNotEmpty ? result.files.length : result.gallerySaved,
+            result.errors.length,
+          )
         : result.files.length == 1
         ? l10n.exportDoneBodyOne
         : l10n.exportDoneBody(result.files.length);
     final bool showStarInvite =
         !cancelled &&
         !hasErrors &&
-        (result.files.isNotEmpty || result.gallerySaved > 0) &&
+        hasOutput &&
         !controller.hasClickedGitHubStar &&
         !controller.hasDismissedExportStarInvite &&
         !_starredNow &&
@@ -553,10 +589,19 @@ class _ExportResultDialogState extends State<ExportResultDialog> {
           : result.folder,
       maxWidth: 460,
       asBottomSheet: widget.asBottomSheet,
-      showDragHandle: widget.asBottomSheet,
+      showDragHandle: false,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
-        if (controller.platform.supportsOpenFolder && result.folder.isNotEmpty)
+        if (hasErrors && widget.onRetry != null)
+          GlButton(
+            label: l10n.retry,
+            icon: Icons.refresh,
+            variant: GlButtonVariant.secondary,
+            onPressed: widget.onRetry,
+          ),
+        if (controller.platform.supportsOpenFolder &&
+            result.folder.isNotEmpty &&
+            hasOutput)
           GlButton(
             label: l10n.exportOpenFolder,
             icon: Icons.folder_open_outlined,
@@ -594,11 +639,15 @@ class _ExportResultDialogState extends State<ExportResultDialog> {
               Icon(
                 cancelled
                     ? Icons.stop_circle_outlined
-                    : (hasErrors
-                          ? Icons.error_outline
-                          : Icons.check_circle_outline),
-                size: 18,
-                color: (cancelled || hasErrors) ? p.warning : p.success,
+                    : allFailed
+                    ? Icons.error_outline
+                    : partialFailed
+                    ? Icons.warning_amber_outlined
+                    : Icons.check_circle_outline,
+                size: GlIconSize.lg,
+                color: allFailed
+                    ? p.danger
+                    : (cancelled || partialFailed ? p.warning : p.success),
               ),
               const SizedBox(width: GlSpace.sm),
               Expanded(
@@ -634,7 +683,7 @@ class _ExportResultDialogState extends State<ExportResultDialog> {
             const SizedBox(height: GlSpace.md),
             for (final String error in result.errors.take(4))
               Padding(
-                padding: const EdgeInsets.only(bottom: 3),
+                padding: const EdgeInsets.only(bottom: GlSpace.xs),
                 child: Text(
                   ExportResultDialog._localizeExportError(l10n, error),
                   maxLines: 2,
@@ -644,7 +693,7 @@ class _ExportResultDialogState extends State<ExportResultDialog> {
               ),
             if (result.errors.length > 4)
               Text(
-                '…',
+                l10n.exportMoreErrors(result.errors.length - 4),
                 style: GlType.caption.copyWith(color: p.ink3),
               ),
           ],
@@ -679,7 +728,7 @@ class _ExportResultDialogState extends State<ExportResultDialog> {
                   final Widget dismissButton = GlIconButton(
                     icon: Icons.close,
                     tooltip: l10n.exportStarDismiss,
-                    size: 15,
+                    size: GlIconSize.md,
                     onPressed: () {
                       setState(() => _dismissedStarNow = true);
                       controller.dismissExportStarInvite();
@@ -688,8 +737,8 @@ class _ExportResultDialogState extends State<ExportResultDialog> {
                   final Widget messageRow = Row(
                     children: <Widget>[
                       Icon(
-                        Icons.star_rounded,
-                        size: 16,
+                        Icons.star_border,
+                        size: GlIconSize.md,
                         color: p.accentText,
                       ),
                       const SizedBox(width: GlSpace.sm),

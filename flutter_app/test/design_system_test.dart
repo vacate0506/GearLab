@@ -3,7 +3,9 @@ import 'package:gearlab/bootstrap.dart';
 import 'package:gearlab/design/components.dart';
 import 'package:gearlab/design/theme.dart';
 import 'package:gearlab/design/tokens.dart';
+import 'package:gearlab/domain/catalog.dart';
 import 'package:gearlab/domain/models.dart';
+import 'package:gearlab/presentation/editor/camera_panel.dart';
 import 'package:gearlab/presentation/editor/color_picker_dialog.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,6 +51,17 @@ void main() {
       greaterThanOrEqualTo(4.5),
       reason: 'light success/sunken',
     );
+    // Dark hairline tokens must stay visually distinct on raised cards/dialogs.
+    expect(
+      (GlPalette.dark.lineSoft.r - GlPalette.dark.raised.r).abs() * 255,
+      greaterThanOrEqualTo(6),
+      reason: 'dark lineSoft must not vanish into dark raised',
+    );
+    expect(
+      (GlPalette.dark.line.r - GlPalette.dark.raised.r).abs() * 255,
+      greaterThanOrEqualTo(14),
+      reason: 'dark line must stay crisp on dark raised',
+    );
 
     final GlPalette mid = GlPalette.light.lerp(GlPalette.dark, 0.5);
     expect(mid.brightness, Brightness.dark);
@@ -65,7 +78,29 @@ void main() {
         reason: '$brightness ColorScheme.inversePrimary on inverseSurface',
       );
     }
-    expect(GlBreakpoint.compactHeight, 480);
+    expect(
+      GlPalette.dark.cameraStage.computeLuminance(),
+      greaterThan(GlPalette.dark.raised.computeLuminance()),
+      reason: 'dark cameraStage plinth should lift above dark raised card',
+    );
+    final ThemeData winTheme = GlTheme.build(
+      brightness: Brightness.dark,
+      touch: false,
+      platform: TargetPlatform.windows,
+    );
+    expect(
+      winTheme.textTheme.bodyMedium?.fontFamilyFallback,
+      contains('Microsoft YaHei UI'),
+    );
+    final ThemeData macTheme = GlTheme.build(
+      brightness: Brightness.dark,
+      touch: false,
+      platform: TargetPlatform.macOS,
+    );
+    expect(
+      macTheme.textTheme.bodyMedium?.fontFamilyFallback,
+      contains('PingFang SC'),
+    );
   });
 
   test('GlTheme uses PredictiveBackPageTransitionsBuilder for Android', () {
@@ -92,6 +127,12 @@ void main() {
     await tester.pumpWidget(errWidget);
     expect(find.textContaining('Safe Mode'), findsOneWidget);
     expect(find.textContaining('synthetic boom'), findsOneWidget);
+
+    // Safe Mode must survive tight partial-subtree constraints without overflow.
+    await tester.pumpWidget(
+      Center(child: SizedBox(width: 48, height: 48, child: errWidget)),
+    );
+    expect(tester.takeException(), isNull);
 
     Duration? resolved;
     await tester.pumpWidget(
@@ -246,5 +287,87 @@ void main() {
     } finally {
       handle.dispose();
     }
+  });
+
+  testWidgets('GlSheetHeader and SerializedCameraCard lifecycle handle updates and disposal cleanly', (
+    WidgetTester tester,
+  ) async {
+    int closed = 0;
+    await tester.pumpWidget(
+      wrapTestApp(
+        touch: true,
+        Scaffold(
+          body: GlSheetHeader(
+            title: '相机模板',
+            meta: '164',
+            actions: <Widget>[
+              GlCompactPill(
+                label: '新增模板',
+                outlined: true,
+                onTap: () {},
+              ),
+            ],
+            onClose: () => closed++,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('相机模板'), findsOneWidget);
+    expect(find.text('164'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(closed, 1);
+    expect(tester.takeException(), isNull);
+
+    final int prevLimit = CameraCatalog.maxCachedThumbs;
+    CameraCatalog.clearCacheForTesting();
+    CameraCatalog.maxCachedThumbs = 1;
+    addTearDown(() {
+      CameraCatalog.maxCachedThumbs = prevLimit;
+      CameraCatalog.clearCacheForTesting();
+    });
+
+    final CameraTemplate first = CameraCatalog.find('ricoh-gr4');
+    final CameraTemplate second = CameraCatalog.find('canon-eos-rp');
+
+    await tester.pumpWidget(
+      wrapTestApp(
+        touch: false,
+        Scaffold(
+          body: SerializedCameraCard(
+            template: first,
+            selected: false,
+            onTap: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+    await tester.pumpAndSettle();
+    expect(CameraCatalog.thumbs.containsKey(first.id), isTrue);
+
+    // Switching template swaps ref counts and allows LRU eviction of the previous body.
+    await tester.pumpWidget(
+      wrapTestApp(
+        touch: false,
+        Scaffold(
+          body: SerializedCameraCard(
+            template: second,
+            selected: true,
+            onTap: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+    await tester.pumpAndSettle();
+    expect(CameraCatalog.thumbs.containsKey(second.id), isTrue);
+    expect(CameraCatalog.thumbs.containsKey(first.id), isFalse);
+
+    // Unmounting disposes owned clone and releases ref count without throwing.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 }

@@ -29,11 +29,11 @@ class GlPalette extends ThemeExtension<GlPalette> {
     required this.onInverseAccent,
     required this.focus,
     required this.stage,
+    required this.cameraStage,
     required this.danger,
     required this.dangerInk,
     required this.success,
     required this.warning,
-    required this.brand,
     required this.scrim,
     required this.shadow,
   });
@@ -58,11 +58,11 @@ class GlPalette extends ThemeExtension<GlPalette> {
   final Color onInverseAccent;
   final Color focus;
   final Color stage;
+  final Color cameraStage;
   final Color danger;
   final Color dangerInk;
   final Color success;
   final Color warning;
-  final Color brand;
   final Color scrim;
   final Color shadow;
 
@@ -89,11 +89,11 @@ class GlPalette extends ThemeExtension<GlPalette> {
     onInverseAccent: Color(0xFFFF9470),
     focus: Color(0xFFB53608),
     stage: Color(0xFFE7E3DA),
+    cameraStage: Color(0xFFF0EDE7),
     danger: Color(0xFFB3261E),
     dangerInk: Color(0xFFFFFFFF),
     success: Color(0xFF186449),
     warning: Color(0xFF9A6210),
-    brand: Color(0xFFD94A14),
     scrim: Color(0x990B0907),
     shadow: Color(0x1C120D08),
   );
@@ -104,8 +104,8 @@ class GlPalette extends ThemeExtension<GlPalette> {
     surface: Color(0xFF141417),
     raised: Color(0xFF1C1C20),
     sunken: Color(0xFF0E0E11),
-    line: Color(0xFF26262B),
-    lineSoft: Color(0xFF1D1D21),
+    line: Color(0xFF2E2E34),
+    lineSoft: Color(0xFF242429),
     lineStrong: Color(0xFF76767D),
     ink: Color(0xFFF2F0EC),
     ink2: Color(0xFFC7C5C0),
@@ -119,11 +119,11 @@ class GlPalette extends ThemeExtension<GlPalette> {
     onInverseAccent: Color(0xFFA83308),
     focus: Color(0xFFFFAA8C),
     stage: Color(0xFF08080A),
+    cameraStage: Color(0xFF26262C),
     danger: Color(0xFFE9A29A),
     dangerInk: Color(0xFF1A0A04),
     success: Color(0xFF7BC8A4),
     warning: Color(0xFFE7BE78),
-    brand: Color(0xFFF06438),
     scrim: Color(0xB3000000),
     shadow: Color(0x66000000),
   );
@@ -150,11 +150,11 @@ class GlPalette extends ThemeExtension<GlPalette> {
     Color? onInverseAccent,
     Color? focus,
     Color? stage,
+    Color? cameraStage,
     Color? danger,
     Color? dangerInk,
     Color? success,
     Color? warning,
-    Color? brand,
     Color? scrim,
     Color? shadow,
   }) {
@@ -179,11 +179,11 @@ class GlPalette extends ThemeExtension<GlPalette> {
       onInverseAccent: onInverseAccent ?? this.onInverseAccent,
       focus: focus ?? this.focus,
       stage: stage ?? this.stage,
+      cameraStage: cameraStage ?? this.cameraStage,
       danger: danger ?? this.danger,
       dangerInk: dangerInk ?? this.dangerInk,
       success: success ?? this.success,
       warning: warning ?? this.warning,
-      brand: brand ?? this.brand,
       scrim: scrim ?? this.scrim,
       shadow: shadow ?? this.shadow,
     );
@@ -214,11 +214,11 @@ class GlPalette extends ThemeExtension<GlPalette> {
       onInverseAccent: mix(onInverseAccent, other.onInverseAccent),
       focus: mix(focus, other.focus),
       stage: mix(stage, other.stage),
+      cameraStage: mix(cameraStage, other.cameraStage),
       danger: mix(danger, other.danger),
       dangerInk: mix(dangerInk, other.dangerInk),
       success: mix(success, other.success),
       warning: mix(warning, other.warning),
-      brand: mix(brand, other.brand),
       scrim: mix(scrim, other.scrim),
       shadow: mix(shadow, other.shadow),
     );
@@ -230,17 +230,38 @@ class GlPalette extends ThemeExtension<GlPalette> {
 abstract final class GlType {
   static const FontFeature tabular = FontFeature.tabularFigures();
 
+  /// Platform primary UI font family shared by theme and offscreen export so
+  /// live previews match exported images.
+  static String? platformFontFamily(TargetPlatform platform) =>
+      platform == TargetPlatform.windows ? 'Segoe UI' : null;
+
+  /// Explicit CJK fallback chain per desktop OS. Without this on Windows,
+  /// DirectWrite splits medium/semibold CJK weights across `Yu Gothic UI` and
+  /// `Microsoft YaHei UI`, causing mixed-weight tearing inside a single word.
+  static List<String>? platformFontFallback(TargetPlatform platform) =>
+      switch (platform) {
+        TargetPlatform.windows => const <String>[
+          'Microsoft YaHei UI',
+          'Microsoft YaHei',
+          'Segoe UI',
+        ],
+        TargetPlatform.macOS => const <String>[
+          'PingFang SC',
+          'Hiragino Sans GB',
+          'Helvetica Neue',
+        ],
+        _ => null,
+      };
+
   static const TextStyle display = TextStyle(
     fontSize: 28,
     height: 1.22,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.3,
   );
   static const TextStyle title = TextStyle(
     fontSize: 22,
     height: 1.28,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.2,
   );
   static const TextStyle heading = TextStyle(
     fontSize: 17,
@@ -273,10 +294,9 @@ abstract final class GlType {
   static const TextStyle caption = TextStyle(fontSize: 12, height: 1.45);
   static const TextStyle captionSmall = TextStyle(fontSize: 11, height: 1.35);
   static const TextStyle micro = TextStyle(
-    fontSize: 10,
-    height: 1.4,
+    fontSize: 11,
+    height: 1.35,
     fontWeight: FontWeight.w500,
-    letterSpacing: 0.2,
   );
   static const TextStyle button = TextStyle(
     fontSize: 13,
@@ -305,8 +325,15 @@ abstract final class GlType {
     fontSize: 15,
     height: 1.3,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.2,
   );
+}
+
+/// Unified icon size scale across desktop pointer and Android touch surfaces.
+abstract final class GlIconSize {
+  static const double sm = 14;
+  static const double md = 16;
+  static const double lg = 18;
+  static const double touch = 20;
 }
 
 /// 4px spacing scale. Values are logical pixels.
@@ -355,7 +382,7 @@ abstract final class GlSize {
   static const double inspectorLarge = 364;
   static const double inspectorMedium = 316;
   static const double cameraCard = 108;
-  static const double cameraStrip = 110;
+  static const double cameraStrip = 112;
   static const double libraryRow = 56;
 }
 

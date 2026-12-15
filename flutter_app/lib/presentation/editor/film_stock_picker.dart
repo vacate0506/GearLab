@@ -28,8 +28,8 @@ class FilmBoxBadge extends StatelessWidget {
   const FilmBoxBadge({
     super.key,
     required this.spec,
-    this.width = 34,
-    this.height = 22,
+    this.width = 36,
+    this.height = 24,
   });
 
   final FilmStockSpec spec;
@@ -54,16 +54,16 @@ class FilmBoxBadge extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(horizontal: GlSpace.xxs),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 'CINE',
                 style: GlType.micro.copyWith(
                   color: cineColor,
-                  fontSize: 8.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.4,
                   height: 1.0,
                 ),
               ),
@@ -113,7 +113,7 @@ class FilmBoxBadge extends StatelessWidget {
             Align(
               alignment: const Alignment(0, -0.35),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
+                padding: const EdgeInsets.symmetric(horizontal: GlSpace.xxs),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
@@ -171,18 +171,10 @@ class FilmStockDropdown extends StatelessWidget {
             tooltip: l10n.filmPickStockTitle,
             position: PopupMenuPosition.under,
             offset: const Offset(0, GlSpace.xs),
-            color: p.raised,
-            elevation: 6,
-            shadowColor: p.shadow,
-            surfaceTintColor: Colors.transparent,
             constraints: BoxConstraints(
               minWidth: menuWidth,
               maxWidth: menuWidth,
               maxHeight: 420,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(GlRadius.md),
-              side: BorderSide(color: p.line),
             ),
             onSelected: onSelected,
             itemBuilder: (BuildContext menuContext) {
@@ -211,7 +203,7 @@ class FilmStockDropdown extends StatelessWidget {
                   entries.add(
                     PopupMenuItem<FilmStockId>(
                       value: spec.id,
-                      height: 38,
+                      height: GlSize.fieldRow,
                       padding: const EdgeInsets.symmetric(
                         horizontal: GlSpace.md,
                       ),
@@ -232,7 +224,11 @@ class FilmStockDropdown extends StatelessWidget {
                           ),
                           if (isSelected) ...<Widget>[
                             const SizedBox(width: GlSpace.xs),
-                            Icon(Icons.check, size: 14, color: p.accent),
+                            Icon(
+                              Icons.check,
+                              size: GlIconSize.md,
+                              color: p.accent,
+                            ),
                           ],
                           const SizedBox(width: GlSpace.sm),
                           FilmBoxBadge(spec: spec),
@@ -244,31 +240,38 @@ class FilmStockDropdown extends StatelessWidget {
               }
               return entries;
             },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 38),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: GlSpace.md,
-                  vertical: GlSpace.xs,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        active.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.label.copyWith(
-                          color: p.ink,
-                          fontWeight: FontWeight.w500,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: GlSize.fieldRow),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlSpace.md,
+                    vertical: GlSpace.xs,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          active.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.label.copyWith(
+                            color: p.ink,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: GlSpace.sm),
-                    FilmBoxBadge(spec: active, width: 30, height: 20),
-                    const SizedBox(width: GlSpace.xs),
-                    Icon(Icons.keyboard_arrow_down, size: 16, color: p.ink2),
-                  ],
+                      const SizedBox(width: GlSpace.sm),
+                      FilmBoxBadge(spec: active, width: 32, height: 20),
+                      const SizedBox(width: GlSpace.xs),
+                      Icon(
+                        Icons.keyboard_arrow_down,
+                        size: GlIconSize.md,
+                        color: p.ink2,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -343,7 +346,7 @@ class FilmStockMobileTile extends StatelessWidget {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: GlSpace.xxs),
                         Text(
                           subtitle,
                           maxLines: 1,
@@ -354,9 +357,13 @@ class FilmStockMobileTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: GlSpace.sm),
-                  FilmBoxBadge(spec: active, width: 38, height: 24),
+                  FilmBoxBadge(spec: active, width: 36, height: 24),
                   const SizedBox(width: GlSpace.xs),
-                  Icon(Icons.chevron_right, size: 20, color: p.ink2),
+                  Icon(
+                    Icons.chevron_right,
+                    size: GlIconSize.touch,
+                    color: p.ink2,
+                  ),
                 ],
               ),
             ),
@@ -476,29 +483,9 @@ class _FilmStockSheetBodyState extends State<_FilmStockSheetBody> {
         ),
         child: Column(
           children: <Widget>[
-            const GlSheetHandle(bottomMargin: 0),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                GlSpace.lg,
-                GlSpace.xs,
-                GlSpace.xs,
-                GlSpace.xs,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.filmPickStockTitle,
-                      style: GlType.section.copyWith(color: p.ink),
-                    ),
-                  ),
-                  GlIconButton(
-                    icon: Icons.close,
-                    tooltip: l10n.cancel,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
+            GlSheetHeader(
+              title: l10n.filmPickStockTitle,
+              onClose: () => Navigator.of(context).pop(),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -603,10 +590,14 @@ class _FilmStockSheetBodyState extends State<_FilmStockSheetBody> {
                                 ),
                                 if (active) ...<Widget>[
                                   const SizedBox(width: GlSpace.sm),
-                                  Icon(Icons.check, size: 18, color: p.accent),
+                                  Icon(
+                                    Icons.check,
+                                    size: GlIconSize.lg,
+                                    color: p.accent,
+                                  ),
                                 ],
                                 const SizedBox(width: GlSpace.sm),
-                                FilmBoxBadge(spec: spec, width: 38, height: 24),
+                                FilmBoxBadge(spec: spec, width: 36, height: 24),
                               ],
                             ),
                           ),

@@ -129,6 +129,7 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                           style: GlType.label.copyWith(
                             color: p.ink,
                             fontWeight: FontWeight.w600,
+                            fontFeatures: const <FontFeature>[GlType.tabular],
                           ),
                         ),
                         GlButton(
@@ -157,11 +158,11 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Padding(
-                          padding: const EdgeInsets.only(top: 1),
+                          padding: const EdgeInsets.only(top: GlSpace.xxs),
                           child: Icon(
-                            Icons.star_rounded,
-                            size: 16,
-                            color: p.accent,
+                            Icons.star_border,
+                            size: GlIconSize.md,
+                            color: p.ink2,
                           ),
                         ),
                         const SizedBox(width: GlSpace.xs),
@@ -174,59 +175,10 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
                       ],
                     ),
                     const SizedBox(height: GlSpace.sm),
-                    Semantics(
-                      link: true,
-                      excludeSemantics: true,
-                      label: kGitHubRepoUrl,
+                    _GitHubLinkTile(
+                      url: kGitHubRepoUrl,
                       onTap: () => widget.controller.openExternalUrl(
                         kGitHubRepoUrl,
-                      ),
-                      child: Material(
-                        color: p.raised,
-                        borderRadius: BorderRadius.circular(GlRadius.sm),
-                        child: InkWell(
-                          mouseCursor: SystemMouseCursors.click,
-                          borderRadius: BorderRadius.circular(GlRadius.sm),
-                          onTap: () => widget.controller.openExternalUrl(
-                            kGitHubRepoUrl,
-                          ),
-                          child: Container(
-                            constraints: BoxConstraints(
-                              minHeight: context.density.touch ? 48 : 0,
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: GlSpace.md,
-                              vertical: GlSpace.sm,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(GlRadius.sm),
-                              border: Border.all(color: p.line),
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                Icon(Icons.code_rounded, size: 15, color: p.ink2),
-                                const SizedBox(width: GlSpace.xs),
-                                Expanded(
-                                  child: Text(
-                                    kGitHubRepoUrl,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GlType.caption.copyWith(
-                                      color: p.accentText,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: GlSpace.xs),
-                                Icon(
-                                  Icons.open_in_new,
-                                  size: 13,
-                                  color: p.accentText,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ),
                     ),
                   ],
@@ -236,7 +188,7 @@ class _PreferencesDialogState extends State<PreferencesDialog> {
               const SizedBox(height: GlSpace.md),
               Text(
                 l10n.aboutLocal,
-                style: GlType.micro.copyWith(color: p.ink3),
+                style: GlType.caption.copyWith(color: p.ink3),
               ),
             ],
           );
@@ -270,7 +222,11 @@ class _UpdateStatusRow extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(Icons.new_releases_outlined, size: 15, color: p.accent),
+                Icon(
+                  Icons.new_releases_outlined,
+                  size: GlIconSize.md,
+                  color: p.accent,
+                ),
                 const SizedBox(width: GlSpace.xs),
                 Flexible(
                   child: Text(
@@ -278,6 +234,7 @@ class _UpdateStatusRow extends StatelessWidget {
                     style: GlType.caption.copyWith(
                       color: p.accentText,
                       fontWeight: FontWeight.w600,
+                      fontFeatures: const <FontFeature>[GlType.tabular],
                     ),
                   ),
                 ),
@@ -293,7 +250,11 @@ class _UpdateStatusRow extends StatelessWidget {
       case AppUpdateStatus.upToDate:
         return Row(
           children: <Widget>[
-            Icon(Icons.check_circle_outline, size: 15, color: p.success),
+            Icon(
+              Icons.check_circle_outline,
+              size: GlIconSize.md,
+              color: p.success,
+            ),
             const SizedBox(width: GlSpace.xs),
             Expanded(
               child: Text(
@@ -313,7 +274,7 @@ class _UpdateStatusRow extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(Icons.info_outline, size: 15, color: p.warning),
+                Icon(Icons.info_outline, size: GlIconSize.md, color: p.warning),
                 const SizedBox(width: GlSpace.xs),
                 Flexible(
                   child: Text(
@@ -326,7 +287,10 @@ class _UpdateStatusRow extends StatelessWidget {
             TextButton(
               onPressed: onOpenRelease,
               style: TextButton.styleFrom(
-                minimumSize: Size(0, context.density.touch ? 48 : 26),
+                minimumSize: Size(
+                  0,
+                  context.density.touch ? 48 : GlSize.dragHandle,
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: GlSpace.sm),
                 tapTargetSize: context.density.touch
                     ? MaterialTapTargetSize.padded
@@ -343,5 +307,84 @@ class _UpdateStatusRow extends StatelessWidget {
           ],
         );
     }
+  }
+}
+
+class _GitHubLinkTile extends StatefulWidget {
+  const _GitHubLinkTile({required this.url, required this.onTap});
+
+  final String url;
+  final VoidCallback onTap;
+
+  @override
+  State<_GitHubLinkTile> createState() => _GitHubLinkTileState();
+}
+
+class _GitHubLinkTileState extends State<_GitHubLinkTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    final BorderRadius radius = BorderRadius.circular(GlRadius.xs);
+    return Semantics(
+      link: true,
+      excludeSemantics: true,
+      label: widget.url,
+      onTap: widget.onTap,
+      child: Material(
+        color: p.raised,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: _focused ? p.focus : p.line,
+            width: _focused ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: radius,
+          onFocusChange: (bool focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          onTap: widget.onTap,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: context.density.touch ? 48 : 0,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: GlSpace.md,
+                vertical: GlSpace.sm,
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.code, size: GlIconSize.md, color: p.ink2),
+                  const SizedBox(width: GlSpace.xs),
+                  Expanded(
+                    child: Text(
+                      widget.url,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GlType.caption.copyWith(
+                        color: p.accentText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: GlSpace.xs),
+                  Icon(
+                    Icons.open_in_new,
+                    size: GlIconSize.md,
+                    color: p.accentText,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

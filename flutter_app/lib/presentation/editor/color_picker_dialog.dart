@@ -118,8 +118,8 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
     final bool touch = context.density.touch;
     final double sliderHitHeight = touch ? 48 : 24;
     return GlDialogFrame(
-      title: widget.title ?? l10n.backgroundLabel,
-      maxWidth: 390,
+      title: widget.title ?? l10n.backdropColorLabel,
+      maxWidth: 392,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
         GlButton(
@@ -136,7 +136,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           SizedBox(
-            height: 150,
+            height: 152,
             child: _SaturationValueField(
               semanticLabel: l10n.colorPickerPlane,
               hue: _hsv.hue,
@@ -184,7 +184,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
           Row(
             children: <Widget>[
               Container(
-                width: 34,
+                width: 36,
                 height: context.density.controlHeight,
                 decoration: BoxDecoration(
                   color: _color,
@@ -197,7 +197,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
                 child: GlTextField(
                   controller: _hexController,
                   hint: '#FFFFFF',
-                  semanticLabel: widget.title ?? l10n.backgroundLabel,
+                  semanticLabel: widget.title ?? l10n.backdropColorLabel,
                   textInputAction: TextInputAction.done,
                   onChanged: _onHexChanged,
                   onSubmitted: _onHexSubmitted,

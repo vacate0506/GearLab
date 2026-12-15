@@ -524,7 +524,7 @@ class ReorderableFieldRow extends StatelessWidget {
                   const SizedBox(width: GlSpace.sm),
                   Icon(
                     Icons.edit_outlined,
-                    size: 16,
+                    size: GlIconSize.md,
                     color: enabled
                         ? p.ink3
                         : p.ink3.withValues(alpha: 0.55),
@@ -755,7 +755,7 @@ class FieldMiniIconButton extends StatelessWidget {
               height: GlSize.miniAction,
               child: Icon(
                 icon,
-                size: 13,
+                size: GlIconSize.sm,
                 color: !enabled
                     ? p.lineStrong
                     : (active ? p.accent : p.ink2),
@@ -926,19 +926,10 @@ class _FieldQuickEditSheetState extends State<FieldQuickEditSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const GlSheetHandle(),
-              const SizedBox(height: GlSpace.xs),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.watermarkEditTitle(widget.fieldLabel),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GlType.section.copyWith(color: p.ink),
-                    ),
-                  ),
-                  const SizedBox(width: GlSpace.sm),
+              GlSheetHeader(
+                title: l10n.watermarkEditTitle(widget.fieldLabel),
+                horizontalPadding: 0,
+                actions: <Widget>[
                   GlButton(
                     label: l10n.done,
                     variant: GlButtonVariant.primary,
@@ -946,7 +937,7 @@ class _FieldQuickEditSheetState extends State<FieldQuickEditSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: GlSpace.md),
+              const SizedBox(height: GlSpace.sm),
               Row(
                 children: <Widget>[
                   Expanded(
@@ -966,7 +957,7 @@ class _FieldQuickEditSheetState extends State<FieldQuickEditSheet> {
                     GlIconButton(
                       icon: Icons.close,
                       tooltip: l10n.watermarkClearText,
-                      size: 18,
+                      size: GlIconSize.lg,
                       onPressed: () {
                         _textController.clear();
                         _applyText('');
@@ -988,13 +979,13 @@ class _FieldQuickEditSheetState extends State<FieldQuickEditSheet> {
                       GlIconButton(
                         icon: Icons.arrow_upward,
                         tooltip: l10n.watermarkMoveUp,
-                        size: 18,
+                        size: GlIconSize.lg,
                         onPressed: canUp ? widget.onMoveUp : null,
                       ),
                       GlIconButton(
                         icon: Icons.arrow_downward,
                         tooltip: l10n.watermarkMoveDown,
-                        size: 18,
+                        size: GlIconSize.lg,
                         onPressed: canDown ? widget.onMoveDown : null,
                       ),
                     ],

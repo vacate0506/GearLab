@@ -318,7 +318,7 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(Icons.info_outline, size: 16, color: p.accentText),
+          Icon(Icons.info_outline, size: GlIconSize.md, color: p.ink2),
           const SizedBox(width: GlSpace.sm),
           Expanded(
             child: Column(
@@ -1188,7 +1188,7 @@ class _CustomCameraPreviewStageState extends State<_CustomCameraPreviewStage> {
                               decoration: BoxDecoration(
                                 color: p.raised.withValues(alpha: 0.90),
                                 borderRadius: BorderRadius.circular(
-                                  GlRadius.pill,
+                                  GlRadius.xs,
                                 ),
                                 border: Border.all(color: p.line),
                               ),
@@ -1228,7 +1228,7 @@ class _CustomCameraPreviewStageState extends State<_CustomCameraPreviewStage> {
                               decoration: BoxDecoration(
                                 color: p.raised.withValues(alpha: 0.92),
                                 borderRadius: BorderRadius.circular(
-                                  GlRadius.pill,
+                                  GlRadius.xs,
                                 ),
                                 border: Border.all(color: p.line),
                               ),
@@ -1236,8 +1236,8 @@ class _CustomCameraPreviewStageState extends State<_CustomCameraPreviewStage> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
                                   SizedBox(
-                                    width: 11,
-                                    height: 11,
+                                    width: GlSpace.md,
+                                    height: GlSpace.md,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 1.6,
                                       color: p.accent,

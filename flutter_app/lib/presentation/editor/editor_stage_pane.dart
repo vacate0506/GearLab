@@ -50,16 +50,28 @@ class _StagePane extends StatelessWidget {
           ),
         };
     final Widget stageBody = photo == null
-        ? GlEmptyState(
-            icon: emptyIcon,
-            title: emptyTitle,
-            message: emptyBody,
-            action: GlButton(
-              label: l10n.importPhotos,
-              icon: Icons.add_photo_alternate_outlined,
-              variant: GlButtonVariant.primary,
-              onPressed: onImport,
-            ),
+        ? Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: GlCropMarks(
+                  color: p.lineStrong.withValues(
+                    alpha: minimalChrome ? 0.35 : 0.45,
+                  ),
+                  inset: minimalChrome ? GlSpace.md : GlSpace.lg,
+                ),
+              ),
+              GlEmptyState(
+                icon: emptyIcon,
+                title: emptyTitle,
+                message: emptyBody,
+                action: GlButton(
+                  label: l10n.importPhotos,
+                  icon: Icons.add_photo_alternate_outlined,
+                  variant: GlButtonVariant.primary,
+                  onPressed: onImport,
+                ),
+              ),
+            ],
           )
         : _PosterStage(
             controller: controller,
@@ -77,7 +89,7 @@ class _StagePane extends StatelessWidget {
         leftLabel = liveCount > 0 ? '$base · ${l10n.motionLiveBadge}' : base;
       } else if (isCollage) {
         final String countStr =
-            '${controller.collagePhotos.length.toString().padLeft(2, '0')}/${controller.photos.length.toString().padLeft(2, '0')}';
+            '${controller.collagePhotos.length} / ${controller.photos.length}';
         leftLabel = liveCount > 0
             ? '$countStr · ${l10n.collageStageLiveCount(liveCount)}'
             : countStr;
@@ -181,7 +193,7 @@ class _StagePane extends StatelessWidget {
                     if (dimLabel != null) ...<InlineSpan>[
                       TextSpan(
                         text: dimLabel,
-                        style: GlType.numericSmall.copyWith(color: p.ink3),
+                        style: GlType.numeric.copyWith(color: p.ink3),
                       ),
                       dotSpan,
                     ],
@@ -192,7 +204,7 @@ class _StagePane extends StatelessWidget {
                     dotSpan,
                     TextSpan(
                       text: l10n.stageFooterFormat,
-                      style: GlType.numeric.copyWith(color: p.ink3),
+                      style: GlType.caption.copyWith(color: p.ink3),
                     ),
                   ];
                   final bool showName = !isCollage || isSlice;
@@ -386,8 +398,8 @@ class _PosterStageState extends State<_PosterStage> {
       _posterBlurredPhotoId = key.photoId;
       _posterBlurredKey = key;
       _inFlightPosterBlurKey = null;
-      deferDisposeImage(previous);
       setState(() {});
+      deferDisposeImage(previous);
       final ({ui.Image photo, PosterPlan plan, double bgBlur})? next =
           _pendingPosterBlurRequest;
       _pendingPosterBlurRequest = null;
@@ -496,8 +508,8 @@ class _PosterStageState extends State<_PosterStage> {
       _blurredPhotoId = key.photoId;
       _blurredKey = key;
       _inFlightBlurKey = null;
-      deferDisposeImage(previous);
       setState(() {});
+      deferDisposeImage(previous);
       final ({ui.Image photo, WatermarkPlan plan, double bgBlur})? next =
           _pendingBlurRequest;
       _pendingBlurRequest = null;
@@ -1124,10 +1136,13 @@ class _PosterStageState extends State<_PosterStage> {
                     color: p.shadow,
                     blurRadius: 28,
                     spreadRadius: -8,
-                    offset: const Offset(0, 14),
+                    offset: const Offset(0, 12),
                   ),
                 ],
               ),
+              foregroundDecoration: p.isLight
+                  ? null
+                  : BoxDecoration(border: Border.all(color: p.line)),
               child: canvasWidget,
             ),
           ),
@@ -1235,8 +1250,8 @@ class _PosterStageState extends State<_PosterStage> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
                                   Icon(
-                                    Icons.colorize,
-                                    size: 15,
+                                    Icons.colorize_outlined,
+                                    size: GlIconSize.md,
                                     color: p.accentText,
                                   ),
                                   const SizedBox(width: GlSpace.xs),
@@ -1255,7 +1270,7 @@ class _PosterStageState extends State<_PosterStage> {
                                   GlIconButton(
                                     icon: Icons.close,
                                     tooltip: l10n.cancel,
-                                    size: 16,
+                                    size: GlIconSize.md,
                                     onPressed: () => widget.controller
                                         .setEyedropperActive(false),
                                   ),
@@ -1405,8 +1420,8 @@ class _StageMotionPreviewToggle extends StatelessWidget {
           solidAccent: true,
           icon: playing
               ? Icons.stop_circle_outlined
-              : Icons.motion_photos_on_rounded,
-          iconSize: 16,
+              : Icons.motion_photos_on_outlined,
+          iconSize: GlIconSize.md,
           onTap: () => controller.toggleMotionPreview(),
         );
       },
@@ -1452,6 +1467,7 @@ class _StageArrowState extends State<_StageArrow> {
         child: AnimatedOpacity(
           opacity: shown ? 1 : 0,
           duration: context.glDuration(GlDuration.fast),
+          curve: GlCurve.standard,
           child: Semantics(
             button: true,
             enabled: shown,
@@ -1489,7 +1505,7 @@ class _StageArrowState extends State<_StageArrow> {
                       height: size,
                       child: Icon(
                         widget.icon,
-                        size: 18,
+                        size: GlIconSize.lg,
                         color: active ? p.ink : p.ink2,
                       ),
                     ),

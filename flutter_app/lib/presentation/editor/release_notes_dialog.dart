@@ -54,7 +54,7 @@ class ReleaseNotesDialog extends StatelessWidget {
           ),
           GlButton(
             label: l10n.releaseGoStar,
-            icon: Icons.star_outline_rounded,
+            icon: Icons.star_border,
             variant: GlButtonVariant.primary,
             onPressed: onStarGitHub,
           ),
@@ -69,22 +69,17 @@ class ReleaseNotesDialog extends StatelessWidget {
         if (asBottomSheet) const GlSheetHandle(),
         Row(
           children: <Widget>[
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: GlSpace.sm,
-                vertical: GlSpace.xxs,
-              ),
-              decoration: BoxDecoration(
-                color: p.sunken,
-                borderRadius: BorderRadius.circular(GlRadius.xs),
-                border: Border.all(color: p.line),
-              ),
+            Text(
+              'v$kAppVersion',
+              style: GlType.numeric.copyWith(color: p.ink2),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: GlSpace.sm),
               child: Text(
-                'v$kAppVersion',
-                style: GlType.numeric.copyWith(color: p.ink2),
+                '·',
+                style: GlType.caption.copyWith(color: p.lineStrong),
               ),
             ),
-            const SizedBox(width: GlSpace.sm),
             Expanded(
               child: Text(
                 l10n.releaseNotesTag,

@@ -709,13 +709,6 @@ class _WatermarkTextSectionState extends State<_WatermarkTextSection> {
                         onAutoSelected: () =>
                             controller.setWatermarkTextColor(null),
                         onChanged: controller.setWatermarkTextColor,
-                        trailing: GlIconButton(
-                          icon: Icons.palette_outlined,
-                          tooltip: l10n.watermarkTextColor,
-                          size: 16,
-                          onPressed: () =>
-                              _pickTextColor(context, effectiveInk),
-                        ),
                       ),
                     ],
                   ),
@@ -753,7 +746,7 @@ class _WatermarkBackdropSection extends StatelessWidget {
       trailing: isSolid
           ? GlColorHexBadge(
               color: wm.bgColor,
-              semanticLabel: l10n.backgroundLabel,
+              semanticLabel: l10n.backdropColorLabel,
               onTap: () => _pickColor(context),
             )
           : null,
@@ -791,10 +784,10 @@ class _WatermarkBackdropSection extends StatelessWidget {
           else ...<Widget>[
             if (!showHeader)
               GlField(
-                label: l10n.backgroundLabel,
+                label: l10n.backdropColorLabel,
                 trailing: GlColorHexBadge(
                   color: wm.bgColor,
-                  semanticLabel: l10n.backgroundLabel,
+                  semanticLabel: l10n.backdropColorLabel,
                   onTap: () => _pickColor(context),
                 ),
                 child: GlColorSwatches(
@@ -802,12 +795,6 @@ class _WatermarkBackdropSection extends StatelessWidget {
                   value: wm.bgColor,
                   size: 24,
                   onChanged: controller.setWatermarkBgColor,
-                  trailing: GlIconButton(
-                    icon: Icons.palette_outlined,
-                    tooltip: l10n.backgroundLabel,
-                    size: 16,
-                    onPressed: () => _pickColor(context),
-                  ),
                 ),
               )
             else
@@ -816,12 +803,6 @@ class _WatermarkBackdropSection extends StatelessWidget {
                 value: wm.bgColor,
                 size: 24,
                 onChanged: controller.setWatermarkBgColor,
-                trailing: GlIconButton(
-                  icon: Icons.palette_outlined,
-                  tooltip: l10n.backgroundLabel,
-                  size: 16,
-                  onPressed: () => _pickColor(context),
-                ),
               ),
           ],
           const SizedBox(height: GlSpace.md),
@@ -846,6 +827,7 @@ class _WatermarkBackdropSection extends StatelessWidget {
     final Color? color = await GlColorPickerDialog.pick(
       context,
       initial: controller.currentStyle.watermark.bgColor,
+      title: AppLocalizations.of(context).backdropColorLabel,
     );
     if (color != null) controller.setWatermarkBgColor(color);
   }
@@ -1321,7 +1303,7 @@ class _StepperIconButton extends StatelessWidget {
             height: size,
             child: Icon(
               icon,
-              size: 15,
+              size: GlIconSize.md,
               color: enabled ? p.ink2 : p.lineStrong,
             ),
           ),
@@ -1527,14 +1509,6 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
                       tooltip: l10n.dateBackPositionLabel,
                       position: PopupMenuPosition.under,
                       offset: const Offset(0, GlSpace.xs),
-                      color: p.raised,
-                      elevation: 6,
-                      shadowColor: p.shadow,
-                      surfaceTintColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(GlRadius.md),
-                        side: BorderSide(color: p.line),
-                      ),
                       onSelected: _applyPlacement,
                       itemBuilder: (BuildContext _) =>
                           <PopupMenuEntry<_DateBackPlacement>>[
@@ -1561,7 +1535,7 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
                                     if (opt == placement)
                                       Icon(
                                         Icons.check,
-                                        size: 15,
+                                        size: GlIconSize.md,
                                         color: p.accent,
                                       ),
                                   ],
@@ -1593,7 +1567,7 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
                                 const SizedBox(width: GlSpace.xs),
                                 Icon(
                                   Icons.keyboard_arrow_down,
-                                  size: 16,
+                                  size: GlIconSize.md,
                                   color: p.ink2,
                                 ),
                               ],
@@ -1679,7 +1653,7 @@ class _FilmDateBackSectionState extends State<_FilmDateBackSection> {
                           max: 1.60,
                           divisions: 20,
                           valueLabelBuilder: (double v) =>
-                              '${v.toStringAsFixed(2)}×',
+                              '${(v * 100).round()}%',
                           onChanged: (double v) =>
                               controller.previewStyleTransient(
                                 (StyleSettings s) =>
@@ -1859,7 +1833,7 @@ class _FilmCraftSectionState extends State<_FilmCraftSection> {
                 Expanded(
                   child: GlButton(
                     label: l10n.filmSwapCamera,
-                    icon: Icons.camera_alt_outlined,
+                    icon: Icons.photo_camera_outlined,
                     onPressed: controller.randomizeFilmCameraSeed,
                   ),
                 ),

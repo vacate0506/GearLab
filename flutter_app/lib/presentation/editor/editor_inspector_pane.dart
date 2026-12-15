@@ -49,12 +49,15 @@ class _InspectorPaneState extends State<_InspectorPane> {
     }
     _lastMode = mode;
     final bool hasScreen = widget.controller.template.hasScreen;
-    final bool touch = context.density.touch;
+    final bool isSlice =
+        mode == ComposeMode.collage &&
+        widget.controller.currentStyle.collage.template.isSlice;
     final String paneTitle = switch (mode) {
       ComposeMode.camera => l10n.modeCameraShort,
       ComposeMode.watermark => l10n.stageFooterWatermark,
-      ComposeMode.film => l10n.filmSectionEdge,
-      ComposeMode.collage => l10n.stageFooterCollage,
+      ComposeMode.film => l10n.modeFilmShort,
+      ComposeMode.collage =>
+        isSlice ? l10n.stageFooterSlice : l10n.stageFooterCollage,
     };
     return Material(
       color: p.surface,
@@ -63,49 +66,28 @@ class _InspectorPaneState extends State<_InspectorPane> {
           border: Border(left: BorderSide(color: p.line)),
         ),
         child: Column(
-        children: <Widget>[
-          Container(
-            constraints: BoxConstraints(
-              minHeight: touch ? context.density.tapTarget : GlSize.paneHeader,
-            ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: GlSpace.lg,
-              vertical: GlSpace.xs,
-            ),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: p.lineSoft)),
-            ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    paneTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GlType.paneTitle.copyWith(color: p.ink),
-                  ),
-                ),
-                if (mode != ComposeMode.collage) ...<Widget>[
-                  const SizedBox(width: GlSpace.sm),
+          children: <Widget>[
+            GlPaneHeader(
+              title: paneTitle,
+              actions: <Widget>[
+                if (mode != ComposeMode.collage)
                   GlCompactPill(
                     label: l10n.syncAll,
+                    tooltip: l10n.syncAllTooltip,
                     icon: Icons.link,
                     selected: widget.controller.syncAll,
                     toggled: true,
                     neutralActive: true,
                     onTap: widget.onToggleSyncAll,
                   ),
-                ],
-                const SizedBox(width: GlSpace.xs),
                 GlIconButton(
                   icon: Icons.restart_alt,
                   tooltip: l10n.reset,
-                  size: 17,
+                  size: GlIconSize.md,
                   onPressed: widget.onReset,
                 ),
               ],
             ),
-          ),
           Expanded(
             child: Scrollbar(
               controller: _scrollController,

@@ -95,9 +95,9 @@ class MainFlutterWindow: NSWindow, NSDraggingDestination {
     let expectedBytes = bytesPerRow * height
     guard data.count >= expectedBytes else { return false }
 
+    let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     guard
       let provider = CGDataProvider(data: data as CFData),
-      let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
       let cgImage = CGImage(
         width: width,
         height: height,

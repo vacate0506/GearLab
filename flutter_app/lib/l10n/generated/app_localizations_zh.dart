@@ -42,13 +42,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyLibraryTitle => '还没有照片';
 
   @override
-  String get emptyLibraryBody => '导入照片后，它们会在这里排成胶片条。';
+  String get emptyLibraryBody => '导入照片后，它们会在这里排成胶片条';
 
   @override
   String get emptyStageTitle => '把照片装进相机里';
 
   @override
-  String get emptyStageBody => '导入照片，选一台机身，1:1 排版后导出。';
+  String get emptyStageBody => '导入照片，套入真实机身屏幕，自由调整图文比例后导出';
 
   @override
   String get sectionCamera => '相机模板';
@@ -83,7 +83,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get cameraPanelNote => '点选机身立即套用到当前照片。';
+  String get cameraPanelNote => '点选机身立即套用到当前照片';
 
   @override
   String get cameraSearchHint => '搜索品牌或型号';
@@ -191,7 +191,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraFieldLocation => '地点';
 
   @override
-  String get cameraLocationHint => '输入拍摄地点（支持同步全部）';
+  String get cameraLocationHint => '输入拍摄地点';
 
   @override
   String get cameraLocationSyncNote => '地点支持同步应用到全部照片';
@@ -206,10 +206,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraSize => '相机大小';
 
   @override
-  String get layoutNote => '照片完整不裁切，隐藏文字仍保持当前版面比例。';
+  String get layoutNote => '照片完整不裁切，隐藏文字仍保持当前版面比例';
 
   @override
   String get backgroundLabel => '相机背景';
+
+  @override
+  String get backdropColorLabel => '背景颜色';
 
   @override
   String get fill => '填满';
@@ -221,13 +224,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get glare => '反光';
 
   @override
-  String get screenNote => '填满时照片铺满屏幕，完整时保留屏幕黑边。';
+  String get screenNote => '填满时照片铺满屏幕，完整时保留屏幕黑边';
 
   @override
   String get exportTitle => '导出作品';
 
   @override
-  String get exportSubtitle => '使用每张照片自己的设置，生成本地作品。';
+  String get exportSubtitle => '使用每张照片各自的设置，生成本地作品';
 
   @override
   String get scope => '导出范围';
@@ -259,7 +262,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quality => 'JPG 画质';
 
   @override
-  String get qualityHint => '默认 90：兼顾高画质与文件体积。';
+  String get qualityHint => '默认 90：兼顾高画质与文件体积';
 
   @override
   String get saveTo => '保存到';
@@ -274,7 +277,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get galleryFolder => '系统相册 · GearLab';
 
   @override
-  String get galleryNote => '默认保存到系统相册 GearLab，可在相册中直接查看。';
+  String get galleryNote => '默认保存到系统相册 GearLab，可在相册中直接查看';
 
   @override
   String get cancel => '取消';
@@ -303,11 +306,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String exportDoneBody(Object count) {
-    return '已生成 $count 张作品。';
+    return '已生成 $count 张作品';
   }
 
   @override
-  String get exportDoneBodyOne => '已生成 1 张作品。';
+  String get exportDoneBodyOne => '已生成 1 张作品';
 
   @override
   String get exportOpenFolder => '打开文件夹';
@@ -322,12 +325,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportClose => '完成';
 
   @override
-  String exportFailed(Object count) {
-    return '导出完成，但有 $count 张失败：';
+  String get exportFailedTitle => '导出失败';
+
+  @override
+  String get exportPartialTitle => '部分导出失败';
+
+  @override
+  String exportPartialBody(int ok, int failed) {
+    return '已生成 $ok 张，$failed 张失败';
   }
 
   @override
-  String get exportGallerySaved => '已保存到系统相册 GearLab。';
+  String exportAllFailedBody(int count) {
+    return '$count 张导出失败';
+  }
+
+  @override
+  String exportMoreErrors(int count) {
+    return '另有 $count 条错误';
+  }
+
+  @override
+  String get exportErrorUnknown => '导出失败，请重试或尝试较低输出尺寸';
+
+  @override
+  String get exportGallerySaved => '已保存到系统相册 GearLab';
 
   @override
   String get clearPhotos => '清空';
@@ -336,7 +358,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clearConfirmTitle => '清空照片库？';
 
   @override
-  String get clearConfirmBody => '照片仍保留在磁盘上，只从编辑区移除。';
+  String clearConfirmBody(int count) {
+    return '将移除全部 $count 张照片及其当前排版与撤销记录，且无法撤销（磁盘原图不受影响）。';
+  }
 
   @override
   String get deletePhoto => '移除照片';
@@ -389,7 +413,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String stageFooterWidth(Object width) {
-    return '$width PX';
+    return '$width px';
   }
 
   @override
@@ -412,10 +436,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importedCountOne => '1 张已导入';
 
   @override
-  String get preferencesNote => '偏好会保存到本机，并在下次启动时恢复。';
+  String get preferencesNote => '偏好会保存到本机，并在下次启动时恢复';
 
   @override
-  String get aboutLocal => '照片处理全部在本机完成，不上传。';
+  String get aboutLocal => '照片处理全部在本机完成，不上传';
 
   @override
   String get watermarkSectionText => '文字与 EXIF';
@@ -448,7 +472,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watermarkItalic => '斜体';
 
   @override
-  String get watermarkBgBlur => '毛玻璃模糊';
+  String get watermarkBgBlur => '毛玻璃';
 
   @override
   String get watermarkBgSolid => '纯色印框';
@@ -484,7 +508,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watermarkFieldLens => '镜头';
 
   @override
-  String get watermarkFieldDate => '拍摄日期';
+  String get watermarkFieldDate => '拍摄时间';
 
   @override
   String get watermarkFieldCustom => '自定义文字';
@@ -598,7 +622,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get collageShowHeader => '顶部标题';
 
   @override
-  String get collageHeaderHint => '例如：Some moments / 这一刻的想法...';
+  String get collageHeaderHint => '例如：秋日散步';
 
   @override
   String get collageShowNumbers => '显示序号';
@@ -637,11 +661,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String exportCancelledBody(Object count) {
-    return '已中断导出，已完成 $count 张。';
+    return '已中断导出，已完成 $count 张';
   }
 
   @override
-  String get exportCancelledNone => '已中断导出，未生成文件。';
+  String get exportCancelledNone => '已中断导出，未生成文件';
 
   @override
   String get collageDragHint => '拖拽调整顺序';
@@ -690,7 +714,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watermarkModelHint => '例如：Nikon Z5II / Leica M6';
 
   @override
-  String get watermarkParamsHint => '例如：35mm  f/2.0  1/500s  ISO 100';
+  String get watermarkParamsHint => '例如：35mm f/2.0 1/500s ISO 100';
 
   @override
   String get watermarkLensHint => '例如：NIKKOR Z 35mm f/1.8 S';
@@ -708,7 +732,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watermarkLayoutSplit => '左右分栏';
 
   @override
-  String get watermarkFont => '精选字体';
+  String get watermarkFont => '字体';
 
   @override
   String get watermarkFontSystem => '系统';
@@ -764,7 +788,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String collageSliceNote(Object count) {
-    return '使用当前选中照片无缝切分为 $count 张独立图片';
+    return '将当前选中照片切分为 $count 张独立图片';
   }
 
   @override
@@ -794,7 +818,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get importFailed => '导入照片失败，请检查文件格式或访问权限。';
+  String get importFailed => '导入照片失败，请检查文件格式或访问权限';
 
   @override
   String get exportErrorCreateFolder => '无法创建导出目录';
@@ -1247,10 +1271,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get cameraSoloLayoutNote => '照片继续嵌入相机屏幕，可搭配纯色、毛玻璃或图片背景。';
+  String get cameraSoloLayoutNote => '照片继续嵌入相机屏幕，可搭配纯色、毛玻璃或图片背景';
 
   @override
-  String get cameraSoloFilmLayoutNote => '无屏机身展示正视图，可搭配纯色、毛玻璃或图片背景。';
+  String get cameraSoloFilmLayoutNote => '无屏机身展示正视图，可搭配纯色、毛玻璃或图片背景';
 
   @override
   String get releaseNotesTag => '更新手记';
@@ -1269,8 +1293,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get releaseHighlight2 => '胶卷升级为独立顶级模式；机身模式新增「仅显示相机」、加粗/斜体与 EXIF 拖拽排序';
 
   @override
-  String get releaseHighlight3 =>
-      '新增 20 步样式与 EXIF 撤销/重做（Ctrl/Cmd+Z / Shift+Z）、局部重置与同步全部可撤销';
+  String get releaseHighlight3 => '新增 20 步样式与 EXIF 撤销/重做、局部重置与同步全部可撤销';
 
   @override
   String get releaseHighlight4 =>
@@ -1292,7 +1315,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get updateDialogBody => 'GitHub Releases 已发布新版本，可前往下载最新安装包。';
+  String get updateDialogBody => 'GitHub Releases 已发布新版本，可前往下载最新安装包';
 
   @override
   String get updateIgnoreVersion => '忽略此版本';
@@ -1307,7 +1330,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fontGroupBasic => '基础字体';
 
   @override
-  String get fontGroupVintage => '复古精选';
+  String get fontGroupVintage => '复古风格';
 
   @override
   String get fontGroupCustom => '我的字体';
@@ -1362,19 +1385,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyStageWatermarkTitle => '给照片加上画廊印框';
 
   @override
-  String get emptyStageWatermarkBody => '自动读取机型、镜头与拍摄参数，支持毛玻璃或纯色画廊印框。';
+  String get emptyStageWatermarkBody => '自动读取机型、镜头与拍摄参数，支持毛玻璃或纯色画廊印框';
 
   @override
   String get emptyStageFilmTitle => '把照片装进经典胶卷片边';
 
   @override
-  String get emptyStageFilmBody => '内置 25 款正片/负片/黑白胶卷与石英日期后背，还原暗房片边质感。';
+  String get emptyStageFilmBody => '内置 25 款正片/负片/黑白胶卷与石英日期后背，还原暗房片边质感';
 
   @override
   String get emptyStageCollageTitle => '把多张照片拼成画册';
 
   @override
-  String get emptyStageCollageBody => '支持九宫格、长图、前后对比与社交切图，画布内可拖动微调构图。';
+  String get emptyStageCollageBody => '支持九宫格、长图、前后对比与社交切图，画布内可拖动微调构图';
 
   @override
   String get exifPendingImport => '导入照片后自动读取';
@@ -1496,16 +1519,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customCameraModelLabel => '机型名称';
 
   @override
-  String get customCameraModelHint => '例如 Mavic 3 Pro、GR III';
+  String get customCameraModelHint => '例如：Mavic 3 Pro / GR III';
 
   @override
   String get customCameraBrandLabel => '品牌（选填）';
 
   @override
-  String get customCameraBrandHint => '例如 DJI、RICOH（留空归为 CUSTOM）';
+  String get customCameraBrandHint => '例如：DJI / RICOH（留空归为 CUSTOM）';
 
   @override
-  String get customCameraHasScreen => '含机内屏幕（套入照片）';
+  String get customCameraHasScreen => '含机内屏幕';
 
   @override
   String get customCameraHasScreenHint => '开启后在下方框选屏幕区域；胶片机、无人机等无屏器材请关闭';
@@ -1537,7 +1560,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customCameraEmptyTitle => '还没有自定义模板';
 
   @override
-  String get customCameraEmptyHint => '上传透明底或白底相机/无人机图片，自由框选屏幕区域并长期保存。';
+  String get customCameraEmptyHint => '上传透明底或白底相机/无人机图片，自由框选屏幕区域并长期保存';
 
   @override
   String get customCameraEditTooltip => '编辑模板';
@@ -1609,4 +1632,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get customCameraActionMoveDown => '下移屏幕框';
+
+  @override
+  String get clearSearch => '清空搜索';
+
+  @override
+  String get sectionLayoutAndScreen => '版面与屏幕';
+
+  @override
+  String get syncAllTooltip => '开启后，后续样式调整将同步应用到全部照片';
 }

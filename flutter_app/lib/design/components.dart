@@ -1,4 +1,3 @@
-import 'dart:io' show File;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -38,13 +37,13 @@ class GlButton extends StatelessWidget {
     final GlPalette p = context.gl;
     final Widget iconWidget = busy
         ? SizedBox.square(
-            dimension: 14,
+            dimension: GlIconSize.sm,
             child: CircularProgressIndicator(
               strokeWidth: 1.8,
-              color: p.ink2,
+              color: p.ink3,
             ),
           )
-        : Icon(icon, size: 16);
+        : Icon(icon, size: GlIconSize.md);
     final Widget child = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -111,7 +110,7 @@ class GlIconButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     required this.tooltip,
-    this.size = 18,
+    this.size = GlIconSize.lg,
     this.selected = false,
     this.badge,
   });
@@ -139,7 +138,13 @@ class GlIconButton extends StatelessWidget {
     return Semantics(
       label: '$tooltip ($badge)',
       child: Badge(
-        label: Text(badge!, style: GlType.micro.copyWith(color: p.onAccent)),
+        label: Text(
+          badge!,
+          style: GlType.micro.copyWith(
+            color: p.onAccent,
+            fontFeatures: const <FontFeature>[GlType.tabular],
+          ),
+        ),
         backgroundColor: p.accent,
         child: button,
       ),
@@ -404,6 +409,8 @@ class GlTextField extends StatelessWidget {
     this.maxLength,
     this.textInputAction,
     this.focusNode,
+    this.clearable = false,
+    this.clearTooltip,
   });
 
   final TextEditingController controller;
@@ -415,6 +422,8 @@ class GlTextField extends StatelessWidget {
   final int? maxLength;
   final TextInputAction? textInputAction;
   final FocusNode? focusNode;
+  final bool clearable;
+  final String? clearTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -427,6 +436,51 @@ class GlTextField extends StatelessWidget {
       textStyle,
       forceStrutHeight: true,
     );
+    final double clearHit = touch ? context.density.tapTarget : GlSize.action;
+    final Widget? suffix = clearable
+        ? ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (BuildContext context, TextEditingValue value, _) {
+              if (!enabled || value.text.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return Semantics(
+                button: true,
+                label: clearTooltip ?? '',
+                onTap: () {
+                  controller.clear();
+                  onChanged?.call('');
+                },
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: clearTooltip ?? '',
+                  child: Material(
+                    type: MaterialType.transparency,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
+                      customBorder: const CircleBorder(),
+                      onTap: () {
+                        controller.clear();
+                        onChanged?.call('');
+                      },
+                      child: SizedBox(
+                        width: clearHit,
+                        height: clearHit,
+                        child: Icon(
+                          Icons.close,
+                          size: touch ? GlIconSize.lg : GlIconSize.sm,
+                          color: p.ink3,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          )
+        : null;
     final Widget field = TextField(
       controller: controller,
       focusNode: focusNode,
@@ -444,12 +498,16 @@ class GlTextField extends StatelessWidget {
         hintStyle: textStyle.copyWith(color: p.ink3),
         counterText: '',
         isDense: true,
+        suffixIcon: suffix,
+        suffixIconConstraints: clearable
+            ? BoxConstraints(maxHeight: clearHit, maxWidth: clearHit)
+            : null,
         constraints: lockCompactDesktop
             ? const BoxConstraints.tightFor(height: 32)
             : BoxConstraints(minHeight: touch ? 48 : 32),
         contentPadding: EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: lockCompactDesktop ? 0 : (touch ? 12 : 6),
+          horizontal: GlSpace.md,
+          vertical: lockCompactDesktop ? 0 : (touch ? GlSpace.md : GlSpace.sm),
         ),
       ),
     );
@@ -463,8 +521,8 @@ class GlTextField extends StatelessWidget {
 
 /// Shared semantic + Material + InkWell + minSize + padding interactive shell
 /// backing `GlSegmentedControl`, `GlChoiceTile`, `GlChoicePill`, and
-/// `GlColorHexBadge` without duplicating ripple/accessibility boilerplate.
-class _GlTapSurface extends StatelessWidget {
+/// `GlColorHexBadge` without duplicating ripple/focus/accessibility boilerplate.
+class _GlTapSurface extends StatefulWidget {
   const _GlTapSurface({
     required this.label,
     required this.onTap,
@@ -494,45 +552,66 @@ class _GlTapSurface extends StatelessWidget {
   final Widget child;
 
   @override
+  State<_GlTapSurface> createState() => _GlTapSurfaceState();
+}
+
+class _GlTapSurfaceState extends State<_GlTapSurface> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
     final BorderRadius radius = BorderRadius.circular(GlRadius.sm);
-    final bool enabled = onTap != null;
+    final bool enabled = widget.onTap != null;
+    final bool showFocus = enabled && _focused;
     Widget surface = Material(
-      color: color,
+      color: widget.color,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: BorderSide(color: borderColor, width: borderWidth),
+        side: BorderSide(
+          color: showFocus ? p.focus : widget.borderColor,
+          width: showFocus ? 1.5 : widget.borderWidth,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         mouseCursor: enabled
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
-        onTap: onTap,
+        onTap: widget.onTap,
+        onFocusChange: (bool value) {
+          if (_focused != value) setState(() => _focused = value);
+        },
         borderRadius: radius,
         child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: minWidth, minHeight: minHeight),
-          child: Padding(padding: padding, child: child),
+          constraints: BoxConstraints(
+            minWidth: widget.minWidth,
+            minHeight: widget.minHeight,
+          ),
+          child: Padding(padding: widget.padding, child: widget.child),
         ),
       ),
     );
     if (!enabled) {
       surface = Opacity(opacity: 0.45, child: surface);
     }
-    if (shadow != null) {
+    if (widget.shadow != null) {
       surface = DecoratedBox(
-        decoration: BoxDecoration(borderRadius: radius, boxShadow: shadow),
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: widget.shadow,
+        ),
         child: surface,
       );
     }
     return Semantics(
       button: true,
       enabled: enabled,
-      selected: selected,
-      toggled: toggled,
-      onTap: onTap,
+      selected: widget.selected,
+      toggled: widget.toggled,
+      onTap: widget.onTap,
       excludeSemantics: true,
-      label: label,
+      label: widget.label,
       child: surface,
     );
   }
@@ -580,57 +659,58 @@ class GlSegmentedControl<T> extends StatelessWidget {
         : null;
     final Widget row = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-      children: options.map((GlSegmentedOption<T> option) {
-        final bool selected = option.value == value;
-        final Widget child = _GlTapSurface(
-          label: option.label,
-          selected: selected,
-          onTap: () => onChanged(option.value),
-          color: selected ? p.raised : Colors.transparent,
-          borderColor: selected ? p.line : Colors.transparent,
-          shadow: selected ? activeShadow : null,
-          minWidth: expand ? double.infinity : 0,
-          minHeight: minInnerHeight,
-          padding: EdgeInsets.symmetric(
-            horizontal: options.length >= 4
-                ? GlSpace.xxs
-                : (options.length >= 3 ? GlSpace.xs : GlSpace.sm),
-            vertical: 4,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              if (option.icon != null) ...<Widget>[
-                Icon(
-                  option.icon,
-                  size: 14,
-                  color: selected ? p.ink : p.ink3,
-                ),
-                const SizedBox(width: 4),
-              ],
-              Flexible(
-                child: Text(
-                  option.label,
-                  maxLines: textScale > 1.2 ? 2 : 1,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  style: GlType.label.copyWith(
-                    color: selected ? p.ink : p.ink3,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
+      children: <Widget>[
+        for (int i = 0; i < options.length; i++) ...<Widget>[
+          if (!expand && i > 0) const SizedBox(width: GlSpace.xxs),
+          () {
+            final GlSegmentedOption<T> option = options[i];
+            final bool selected = option.value == value;
+            final Widget child = _GlTapSurface(
+              label: option.label,
+              selected: selected,
+              onTap: () => onChanged(option.value),
+              color: selected ? p.raised : Colors.transparent,
+              borderColor: selected ? p.line : Colors.transparent,
+              shadow: selected ? activeShadow : null,
+              minWidth: expand ? double.infinity : 0,
+              minHeight: minInnerHeight,
+              padding: EdgeInsets.symmetric(
+                horizontal: options.length >= 4
+                    ? GlSpace.xxs
+                    : (options.length >= 3 ? GlSpace.xs : GlSpace.sm),
+                vertical: GlSpace.xs,
               ),
-            ],
-          ),
-        );
-        return expand
-            ? Expanded(child: child)
-            : Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: child,
-              );
-      }).toList(growable: false),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  if (option.icon != null) ...<Widget>[
+                    Icon(
+                      option.icon,
+                      size: GlIconSize.sm,
+                      color: selected ? p.ink : p.ink3,
+                    ),
+                    const SizedBox(width: GlSpace.xs),
+                  ],
+                  Flexible(
+                    child: Text(
+                      option.label,
+                      maxLines: textScale > 1.2 ? 2 : 1,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: GlType.label.copyWith(
+                        color: selected ? p.ink : p.ink3,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+            return expand ? Expanded(child: child) : child;
+          }(),
+        ],
+      ],
     );
     return Container(
       constraints: BoxConstraints(minHeight: minOuterHeight),
@@ -688,7 +768,7 @@ class GlSwitchRow extends StatelessWidget {
         onTap: interactive ? () => onChanged!(!value) : null,
         borderRadius: BorderRadius.circular(GlRadius.sm),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: touch ? 48 : 30),
+          constraints: BoxConstraints(minHeight: touch ? 48 : GlSize.action),
           child: Row(
             children: <Widget>[
               Expanded(
@@ -710,7 +790,7 @@ class GlSwitchRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: GlSpace.sm),
               if (touch)
                 switchControl
               else
@@ -882,11 +962,10 @@ class GlColorSwatches extends StatelessWidget {
     required this.colors,
     required this.value,
     required this.onChanged,
-    this.size = 22,
+    this.size = 24,
     this.autoSelected = false,
     this.autoTooltip,
     this.onAutoSelected,
-    this.trailing,
   });
 
   final List<Color> colors;
@@ -896,68 +975,24 @@ class GlColorSwatches extends StatelessWidget {
   final bool autoSelected;
   final String? autoTooltip;
   final VoidCallback? onAutoSelected;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final GlPalette p = context.gl;
     final bool touch = context.density.touch;
+    final double outerSize = size + GlSpace.sm;
     final double hitSize = touch
-        ? math.max(size, context.density.tapTarget)
-        : size;
-    Widget buildDot({
-      required String tooltip,
-      required bool selected,
-      required VoidCallback onTap,
-      Color? color,
-      Gradient? gradient,
-    }) => Semantics(
-      button: true,
-      selected: selected,
-      onTap: onTap,
-      excludeSemantics: true,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: InkResponse(
-          mouseCursor: SystemMouseCursors.click,
-          onTap: onTap,
-          radius: math.max(size, hitSize * 0.52),
-          child: SizedBox(
-            width: hitSize,
-            height: hitSize,
-            child: Center(
-              child: Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: color,
-                  gradient: gradient,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selected ? p.accent : p.lineStrong,
-                    width: selected ? 2 : 1,
-                  ),
-                  boxShadow: selected
-                      ? <BoxShadow>[
-                          BoxShadow(color: p.surface, spreadRadius: 2),
-                          BoxShadow(color: p.accent, spreadRadius: 3),
-                        ]
-                      : null,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+        ? math.max(outerSize, context.density.tapTarget)
+        : outerSize;
 
     final List<Widget> children = <Widget>[
       if (onAutoSelected != null && autoTooltip != null)
-        buildDot(
+        _ColorSwatchDot(
           tooltip: autoTooltip!,
           selected: autoSelected,
           onTap: onAutoSelected!,
+          size: size,
+          outerSize: outerSize,
+          hitSize: hitSize,
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -970,26 +1005,112 @@ class GlColorSwatches extends StatelessWidget {
             !autoSelected &&
             value != null &&
             color.toARGB32() == value!.toARGB32();
-        return buildDot(
+        return _ColorSwatchDot(
           tooltip: GlColorFormat.hex(color),
           selected: selected,
           onTap: () => onChanged(color),
+          size: size,
+          outerSize: outerSize,
+          hitSize: hitSize,
           color: color,
         );
       }),
-      ?trailing,
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.all(GlSpace.xs),
+      padding: const EdgeInsets.all(GlSpace.xxs),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           for (int i = 0; i < children.length; i++) ...<Widget>[
-            if (i > 0) SizedBox(width: touch ? GlSpace.xxs : GlSpace.sm),
+            if (i > 0) SizedBox(width: touch ? GlSpace.xxs : GlSpace.xs),
             children[i],
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _ColorSwatchDot extends StatefulWidget {
+  const _ColorSwatchDot({
+    required this.tooltip,
+    required this.selected,
+    required this.onTap,
+    required this.size,
+    required this.outerSize,
+    required this.hitSize,
+    this.color,
+    this.gradient,
+  });
+
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+  final double size;
+  final double outerSize;
+  final double hitSize;
+  final Color? color;
+  final Gradient? gradient;
+
+  @override
+  State<_ColorSwatchDot> createState() => _ColorSwatchDotState();
+}
+
+class _ColorSwatchDotState extends State<_ColorSwatchDot> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    final bool ringed = widget.selected || _focused;
+    final Color ringColor = _focused ? p.focus : p.accent;
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      onTap: widget.onTap,
+      excludeSemantics: true,
+      label: widget.tooltip,
+      child: Tooltip(
+        message: widget.tooltip,
+        child: InkResponse(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: widget.onTap,
+          onFocusChange: (bool value) {
+            if (_focused != value) setState(() => _focused = value);
+          },
+          radius: math.max(widget.size, widget.hitSize * 0.52),
+          child: SizedBox(
+            width: widget.hitSize,
+            height: widget.hitSize,
+            child: Center(
+              child: Container(
+                width: widget.outerSize,
+                height: widget.outerSize,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: ringed ? ringColor : Colors.transparent,
+                    width: 1.5,
+                  ),
+                ),
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: widget.size,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: widget.color,
+                        gradient: widget.gradient,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: p.lineStrong, width: 1),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1033,28 +1154,35 @@ class GlCameraFinishBadge extends StatelessWidget {
     if (compact) {
       return Tooltip(
         message: label,
-        child: Container(width: 8, height: 8, decoration: dotDecoration),
+        child: Container(
+          width: GlSpace.sm,
+          height: GlSpace.sm,
+          decoration: dotDecoration,
+        ),
       );
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      padding: const EdgeInsets.symmetric(
+        horizontal: GlSpace.xs,
+        vertical: GlSpace.xxs,
+      ),
       decoration: BoxDecoration(
         color: p.raised.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(GlRadius.pill),
-        border: Border.all(color: p.line, width: 0.8),
+        borderRadius: BorderRadius.circular(GlRadius.xs),
+        border: Border.all(color: p.line, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Container(width: 7, height: 7, decoration: dotDecoration),
-          const SizedBox(width: 3),
+          Container(
+            width: GlSpace.sm,
+            height: GlSpace.sm,
+            decoration: dotDecoration,
+          ),
+          const SizedBox(width: GlSpace.xs),
           Text(
             label,
-            style: GlType.micro.copyWith(
-              height: 1.0,
-              letterSpacing: 0,
-              color: p.ink3,
-            ),
+            style: GlType.micro.copyWith(height: 1.0, color: p.ink3),
           ),
         ],
       ),
@@ -1066,8 +1194,7 @@ class GlCameraCard extends StatefulWidget {
   const GlCameraCard({
     super.key,
     this.image,
-    this.assetPath,
-    this.customFilePath,
+    this.loading = false,
     required this.brand,
     required this.model,
     required this.selected,
@@ -1082,8 +1209,7 @@ class GlCameraCard extends StatefulWidget {
   });
 
   final ui.Image? image;
-  final String? assetPath;
-  final String? customFilePath;
+  final bool loading;
   final String brand;
   final String model;
   final bool selected;
@@ -1103,6 +1229,17 @@ class GlCameraCard extends StatefulWidget {
 class _GlCameraCardState extends State<GlCameraCard> {
   bool _hover = false;
   bool _focused = false;
+  bool _fadeInImage = false;
+
+  @override
+  void didUpdateWidget(covariant GlCameraCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image == null && widget.image != null) {
+      _fadeInImage = true;
+    } else if (widget.image == null) {
+      _fadeInImage = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1110,15 +1247,16 @@ class _GlCameraCardState extends State<GlCameraCard> {
     final bool active = widget.selected || _hover || _focused;
     final Color stageColor = widget.selected
         ? Colors.transparent
-        : (p.isLight
-              ? Color.lerp(p.raised, p.sunken, 0.52)!
-              : p.surface);
+        : p.cameraStage;
     final Color dividerColor = widget.selected
         ? p.accent.withValues(alpha: 0.22)
         : p.lineSoft;
 
     final Widget nameplate = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: GlSpace.sm,
+        vertical: GlSpace.xs,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1126,17 +1264,16 @@ class _GlCameraCardState extends State<GlCameraCard> {
         children: <Widget>[
           if (widget.showBrand) ...<Widget>[
             Text(
-              widget.brand.toUpperCase(),
+              widget.brand,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: GlType.micro.copyWith(
                 color: widget.selected ? p.accentText : p.ink3,
-                letterSpacing: 0.6,
                 height: 1.2,
               ),
             ),
-            const SizedBox(height: 1),
+            const SizedBox(height: GlSpace.xxs),
           ],
           Text(
             widget.model,
@@ -1146,7 +1283,7 @@ class _GlCameraCardState extends State<GlCameraCard> {
             textAlign: TextAlign.center,
             style: GlType.caption.copyWith(
               color: active ? p.ink : p.ink2,
-              fontWeight: FontWeight.w600,
+              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
               height: 1.18,
             ),
           ),
@@ -1159,7 +1296,6 @@ class _GlCameraCardState extends State<GlCameraCard> {
       child: Tooltip(
         message: '${widget.brand} ${widget.model}',
         excludeFromSemantics: true,
-        waitDuration: const Duration(milliseconds: 500),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hover = true),
@@ -1182,7 +1318,9 @@ class _GlCameraCardState extends State<GlCameraCard> {
               mouseCursor: SystemMouseCursors.click,
               onTap: widget.onTap,
               onLongPress: widget.onLongPress,
-              onFocusChange: (bool value) => setState(() => _focused = value),
+              onFocusChange: (bool value) {
+                if (_focused != value) setState(() => _focused = value);
+              },
               borderRadius: BorderRadius.circular(GlRadius.md),
               child: SizedBox(
                 width: widget.width,
@@ -1207,59 +1345,69 @@ class _GlCameraCardState extends State<GlCameraCard> {
                               ),
                               child: Center(
                                 child: widget.image != null
-                                    ? RawImage(
-                                        image: widget.image,
-                                        fit: BoxFit.contain,
-                                        filterQuality: FilterQuality.medium,
-                                      )
-                                    : widget.customFilePath != null
-                                    ? Image.file(
-                                        File(widget.customFilePath!),
-                                        cacheWidth: 180,
-                                        fit: BoxFit.contain,
-                                        filterQuality: FilterQuality.medium,
-                                        gaplessPlayback: true,
-                                        errorBuilder:
-                                            (
-                                              BuildContext context,
-                                              Object _,
-                                              StackTrace? _,
-                                            ) => Icon(
+                                    ? (_fadeInImage
+                                          ? TweenAnimationBuilder<double>(
+                                              key: ValueKey<ui.Image>(
+                                                widget.image!,
+                                              ),
+                                              tween: Tween<double>(
+                                                begin: 0,
+                                                end: 1,
+                                              ),
+                                              duration: context.glDuration(
+                                                GlDuration.fast,
+                                              ),
+                                              curve: GlCurve.standard,
+                                              builder: (
+                                                BuildContext context,
+                                                double opacity,
+                                                _,
+                                              ) => RawImage(
+                                                image: widget.image,
+                                                opacity:
+                                                    AlwaysStoppedAnimation<
+                                                      double
+                                                    >(opacity),
+                                                fit: BoxFit.contain,
+                                                filterQuality:
+                                                    FilterQuality.medium,
+                                              ),
+                                            )
+                                          : RawImage(
+                                              image: widget.image,
+                                              fit: BoxFit.contain,
+                                              filterQuality:
+                                                  FilterQuality.medium,
+                                            ))
+                                    : (widget.loading
+                                          ? FractionallySizedBox(
+                                              widthFactor: 0.56,
+                                              heightFactor: 0.58,
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color: p.lineSoft.withValues(
+                                                    alpha: p.isLight
+                                                        ? 0.7
+                                                        : 0.45,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        GlRadius.xs,
+                                                      ),
+                                                ),
+                                              ),
+                                            )
+                                          : Icon(
                                               Icons.photo_camera_outlined,
-                                              size: 22,
+                                              size: GlIconSize.touch,
                                               color: p.ink3,
-                                            ),
-                                      )
-                                    : widget.assetPath != null &&
-                                          widget.assetPath!.isNotEmpty
-                                    ? Image.asset(
-                                        widget.assetPath!,
-                                        cacheWidth: 180,
-                                        fit: BoxFit.contain,
-                                        filterQuality: FilterQuality.medium,
-                                        gaplessPlayback: true,
-                                        errorBuilder:
-                                            (
-                                              BuildContext context,
-                                              Object _,
-                                              StackTrace? _,
-                                            ) => Icon(
-                                              Icons.photo_camera_outlined,
-                                              size: 22,
-                                              color: p.ink3,
-                                            ),
-                                      )
-                                    : Icon(
-                                        Icons.photo_camera_outlined,
-                                        size: 22,
-                                        color: p.ink3,
-                                      ),
+                                            )),
                               ),
                             ),
                             if (widget.finishBadge != null)
                               Positioned(
-                                left: 6,
-                                bottom: 5,
+                                left: GlSpace.xs,
+                                bottom: GlSpace.xs,
                                 child: widget.finishBadge!,
                               ),
                             if (widget.leadingOverlay != null)
@@ -1295,7 +1443,7 @@ class _GlCameraCardState extends State<GlCameraCard> {
   }
 }
 
-class GlCardOverlayButton extends StatelessWidget {
+class GlCardOverlayButton extends StatefulWidget {
   const GlCardOverlayButton({
     super.key,
     required this.icon,
@@ -1305,7 +1453,6 @@ class GlCardOverlayButton extends StatelessWidget {
     this.selected = false,
     this.active = false,
     this.opacity = 1.0,
-    this.iconSize,
     this.onFocusChange,
   });
 
@@ -1316,43 +1463,52 @@ class GlCardOverlayButton extends StatelessWidget {
   final bool selected;
   final bool active;
   final double opacity;
-  final double? iconSize;
   final ValueChanged<bool>? onFocusChange;
+
+  @override
+  State<GlCardOverlayButton> createState() => _GlCardOverlayButtonState();
+}
+
+class _GlCardOverlayButtonState extends State<GlCardOverlayButton> {
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     final bool touch = context.density.touch;
-    final double hitSize = touch ? context.density.tapTarget : 28;
+    final double hitSize = touch ? context.density.tapTarget : GlSize.dragHandle;
     final double badgeSize = touch ? 24 : 20;
-    final double alpha = opacity.clamp(0.0, 1.0);
+    final double alpha = _focused ? 1.0 : widget.opacity.clamp(0.0, 1.0);
     final Color bg = p.raised.withValues(alpha: 0.94 * alpha);
-    final Color border = (active ? p.accent : p.lineStrong).withValues(
-      alpha: alpha,
-    );
-    final Color iconColor = (active ? p.accent : p.ink).withValues(
+    final Color border = _focused
+        ? p.focus
+        : (widget.active ? p.accent : p.lineStrong).withValues(alpha: alpha);
+    final Color iconColor = (widget.active ? p.accent : p.ink2).withValues(
       alpha: alpha,
     );
 
     return Semantics(
       button: true,
-      selected: selected,
+      selected: widget.selected,
       excludeSemantics: true,
-      onTap: onTap,
-      label: tooltip,
+      onTap: widget.onTap,
+      label: widget.tooltip,
       child: Tooltip(
-        message: tooltip,
+        message: widget.tooltip,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             customBorder: const CircleBorder(),
-            onFocusChange: onFocusChange,
-            onTap: onTap,
+            onFocusChange: (bool value) {
+              if (_focused != value) setState(() => _focused = value);
+              widget.onFocusChange?.call(value);
+            },
+            onTap: widget.onTap,
             child: SizedBox(
               width: hitSize,
               height: hitSize,
               child: Align(
-                alignment: alignment,
+                alignment: widget.alignment,
                 child: Padding(
                   padding: const EdgeInsets.all(GlSpace.xs),
                   child: Ink(
@@ -1361,12 +1517,15 @@ class GlCardOverlayButton extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: bg,
                       shape: BoxShape.circle,
-                      border: Border.all(color: border),
+                      border: Border.all(
+                        color: border,
+                        width: _focused ? 1.5 : 1,
+                      ),
                     ),
                     child: Center(
                       child: Icon(
-                        icon,
-                        size: iconSize ?? (touch ? 14 : 12),
+                        widget.icon,
+                        size: GlIconSize.sm,
                         color: iconColor,
                       ),
                     ),
@@ -1438,16 +1597,16 @@ class _GlPhotoRowState extends State<GlPhotoRow> {
               decoration: BoxDecoration(
                 border: Border(
                   left: BorderSide(
-                    color: widget.selected
-                        ? p.accent
-                        : (_focused ? p.focus : Colors.transparent),
-                    width: 2.5,
+                    color: _focused
+                        ? p.focus
+                        : (widget.selected ? p.accent : Colors.transparent),
+                    width: 2,
                   ),
                   bottom: BorderSide(color: p.lineSoft),
                 ),
               ),
               padding: EdgeInsets.fromLTRB(
-                d.panePadding - 2.5,
+                d.panePadding - 2,
                 GlSpace.sm,
                 GlSpace.sm,
                 GlSpace.sm,
@@ -1469,7 +1628,7 @@ class _GlPhotoRowState extends State<GlPhotoRow> {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(GlRadius.sm),
                     child: SizedBox(
-                      width: 42,
+                      width: 44,
                       height: 36,
                       child: Stack(
                         fit: StackFit.expand,
@@ -1477,8 +1636,8 @@ class _GlPhotoRowState extends State<GlPhotoRow> {
                           widget.thumbnail,
                           if (widget.isMotionPhoto)
                             Positioned(
-                              right: 2,
-                              top: 2,
+                              right: GlSpace.xxs,
+                              top: GlSpace.xxs,
                               child: GlMotionBadge(
                                 semanticLabel: widget.motionBadgeLabel,
                               ),
@@ -1497,14 +1656,22 @@ class _GlPhotoRowState extends State<GlPhotoRow> {
                           widget.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GlType.bodyStrong.copyWith(color: p.ink),
+                          style: GlType.body.copyWith(
+                            color: p.ink,
+                            fontWeight: widget.selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: GlSpace.xxs),
                         Text(
                           widget.meta,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GlType.caption.copyWith(color: p.ink3),
+                          style: GlType.caption.copyWith(
+                            color: p.ink3,
+                            fontFeatures: const <FontFeature>[GlType.tabular],
+                          ),
                         ),
                       ],
                     ),
@@ -1513,11 +1680,11 @@ class _GlPhotoRowState extends State<GlPhotoRow> {
                     GlIconButton(
                       icon: Icons.close,
                       tooltip: widget.removeTooltip,
-                      size: 16,
+                      size: GlIconSize.md,
                       onPressed: widget.onRemove,
                     )
                   else
-                    const SizedBox(width: 36),
+                    SizedBox(width: d.iconButtonSize),
                 ],
               ),
             ),
@@ -1528,7 +1695,7 @@ class _GlPhotoRowState extends State<GlPhotoRow> {
   }
 }
 
-class GlPhotoStripCard extends StatelessWidget {
+class GlPhotoStripCard extends StatefulWidget {
   const GlPhotoStripCard({
     super.key,
     required this.index,
@@ -1536,6 +1703,7 @@ class GlPhotoStripCard extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.label,
+    this.showIndexBadge = true,
     this.isMotionPhoto = false,
     this.motionBadgeLabel,
   });
@@ -1545,40 +1713,54 @@ class GlPhotoStripCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final String label;
+  final bool showIndexBadge;
   final bool isMotionPhoto;
   final String? motionBadgeLabel;
 
   @override
+  State<GlPhotoStripCard> createState() => _GlPhotoStripCardState();
+}
+
+class _GlPhotoStripCardState extends State<GlPhotoStripCard> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
+    final bool ringed = widget.selected || _focused;
     return Semantics(
       button: true,
-      selected: selected,
-      onTap: onTap,
+      selected: widget.selected,
+      onTap: widget.onTap,
       excludeSemantics: true,
-      label: label,
+      label: widget.label,
       child: Container(
-        width: 78,
-        height: 58,
+        width: 80,
+        height: 56,
         decoration: BoxDecoration(
           border: Border.all(
-            color: selected ? p.accent : p.line,
-            width: selected ? 2 : 1,
+            color: _focused
+                ? p.focus
+                : (widget.selected ? p.accent : p.line),
+            width: ringed ? 2 : 1,
           ),
-          borderRadius: BorderRadius.circular(GlRadius.xs),
+          borderRadius: BorderRadius.circular(GlRadius.sm),
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(GlRadius.xs - 1),
+          borderRadius: BorderRadius.circular(GlRadius.xs),
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              thumbnail,
+              widget.thumbnail,
               Positioned.fill(
                 child: Material(
                   type: MaterialType.transparency,
                   child: InkWell(
                     mouseCursor: SystemMouseCursors.click,
-                    onTap: onTap,
+                    onTap: widget.onTap,
+                    onFocusChange: (bool value) {
+                      if (_focused != value) setState(() => _focused = value);
+                    },
                   ),
                 ),
               ),
@@ -1586,29 +1768,38 @@ class GlPhotoStripCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: <Widget>[
-                    Positioned(
-                      left: GlSpace.xs,
-                      top: GlSpace.xs,
-                      child: Container(
-                        color: p.canvas.withValues(alpha: 0.82),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: GlSpace.xs,
-                          vertical: GlSpace.xxs,
-                        ),
-                        child: Text(
-                          (index + 1).toString().padLeft(2, '0'),
-                          style: GlType.micro.copyWith(
-                            color: p.ink2,
-                            fontFeatures: const <FontFeature>[GlType.tabular],
+                    if (widget.showIndexBadge)
+                      Positioned(
+                        left: GlSpace.xs,
+                        top: GlSpace.xs,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: GlPalette.dark.surface.withValues(
+                              alpha: 0.78,
+                            ),
+                            borderRadius: BorderRadius.circular(GlRadius.xs),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: GlSpace.xs,
+                            vertical: GlSpace.xxs,
+                          ),
+                          child: Text(
+                            (widget.index + 1).toString().padLeft(2, '0'),
+                            style: GlType.micro.copyWith(
+                              color: GlPalette.dark.ink,
+                              height: 1.1,
+                              fontFeatures: const <FontFeature>[GlType.tabular],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    if (isMotionPhoto)
+                    if (widget.isMotionPhoto)
                       Positioned(
                         right: GlSpace.xs,
                         top: GlSpace.xs,
-                        child: GlMotionBadge(semanticLabel: motionBadgeLabel),
+                        child: GlMotionBadge(
+                          semanticLabel: widget.motionBadgeLabel,
+                        ),
                       ),
                   ],
                 ),
@@ -1624,7 +1815,7 @@ class GlPhotoStripCard extends StatelessWidget {
 /// Compact high-contrast Live Photo indicator icon shared across library rows,
 /// mobile filmstrips, and collage reorder cards.
 class GlMotionBadge extends StatelessWidget {
-  const GlMotionBadge({super.key, this.size = 13, this.semanticLabel});
+  const GlMotionBadge({super.key, this.size = GlIconSize.sm, this.semanticLabel});
 
   final double size;
   final String? semanticLabel;
@@ -1634,13 +1825,13 @@ class GlMotionBadge extends StatelessWidget {
     return Semantics(
       label: semanticLabel,
       child: Container(
-        padding: const EdgeInsets.all(2),
+        padding: const EdgeInsets.all(GlSpace.xxs),
         decoration: BoxDecoration(
           color: GlPalette.dark.surface.withValues(alpha: 0.78),
           borderRadius: BorderRadius.circular(GlRadius.pill),
         ),
         child: Icon(
-          Icons.motion_photos_on_rounded,
+          Icons.motion_photos_on_outlined,
           size: size,
           color: GlPalette.dark.ink,
         ),
@@ -1656,45 +1847,54 @@ class GlEmptyState extends StatelessWidget {
     required this.title,
     required this.message,
     this.action,
+    this.compact = false,
   });
 
   final IconData icon;
   final String title;
   final String message;
   final Widget? action;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(GlSpace.md),
+        padding: const EdgeInsets.all(GlSpace.lg),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 280),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  border: Border.all(color: p.lineStrong),
-                  borderRadius: BorderRadius.circular(GlRadius.md),
+              if (!compact) ...<Widget>[
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: p.surface.withValues(alpha: 0.72),
+                    border: Border.all(color: p.line),
+                    borderRadius: BorderRadius.circular(GlRadius.md),
+                  ),
+                  child: Icon(icon, size: GlIconSize.touch, color: p.ink3),
                 ),
-                child: Icon(icon, size: 20, color: p.ink3),
-              ),
-              const SizedBox(height: GlSpace.md),
+                const SizedBox(height: GlSpace.md),
+              ],
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: GlType.bodyStrong.copyWith(color: p.ink),
+                style: compact
+                    ? GlType.label.copyWith(color: p.ink2)
+                    : GlType.bodyStrong.copyWith(color: p.ink),
               ),
               if (message.isNotEmpty) ...<Widget>[
                 const SizedBox(height: GlSpace.xs),
                 Text(
                   message,
                   textAlign: TextAlign.center,
-                  style: GlType.caption.copyWith(color: p.ink2),
+                  style: GlType.caption.copyWith(
+                    color: compact ? p.ink3 : p.ink2,
+                  ),
                 ),
               ],
               if (action != null) ...<Widget>[
@@ -1813,7 +2013,7 @@ class GlDialogFrame extends StatelessWidget {
                                 style: GlType.heading.copyWith(color: p.ink),
                               ),
                               if (description != null) ...<Widget>[
-                                const SizedBox(height: 2),
+                                const SizedBox(height: GlSpace.xxs),
                                 Text(
                                   description!,
                                   style: GlType.caption.copyWith(color: p.ink3),
@@ -1875,8 +2075,8 @@ class GlDialogFrame extends StatelessWidget {
     return SafeArea(
       child: Dialog(
         insetPadding: EdgeInsets.symmetric(
-          horizontal: compact ? GlSpace.md : 40,
-          vertical: 24,
+          horizontal: compact ? GlSpace.md : GlSpace.xl + GlSpace.lg,
+          vertical: GlSpace.xl,
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: 760),
@@ -1888,7 +2088,7 @@ class GlDialogFrame extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(
                 GlSpace.xl,
                 GlSpace.lg,
-                GlSpace.md,
+                GlSpace.lg,
                 GlSpace.md,
               ),
               child: Row(
@@ -1902,7 +2102,7 @@ class GlDialogFrame extends StatelessWidget {
                           style: GlType.heading.copyWith(color: p.ink),
                         ),
                         if (description != null) ...<Widget>[
-                          const SizedBox(height: 3),
+                          const SizedBox(height: GlSpace.xxs),
                           Text(
                             description!,
                             style: GlType.caption.copyWith(color: p.ink3),
@@ -1937,7 +2137,10 @@ class GlDialogFrame extends StatelessWidget {
             if (actions.isNotEmpty) ...<Widget>[
               Divider(height: 1, color: p.line),
               Padding(
-                padding: const EdgeInsets.all(GlSpace.lg),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: GlSpace.xl,
+                  vertical: GlSpace.lg,
+                ),
                 child: Wrap(
                   alignment: WrapAlignment.end,
                   spacing: GlSpace.sm,
@@ -1979,11 +2182,14 @@ class _CropMarksPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final double availW = size.width - inset * 2;
+    final double availH = size.height - inset * 2;
+    if (availW <= 4 || availH <= 4) return;
     final Paint paint = Paint()
       ..color = color
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
-    const double length = 10;
+    final double length = math.min(10.0, math.min(availW, availH) * 0.45);
     final double l = inset;
     final double r = size.width - inset;
     final double t = inset;
@@ -2051,15 +2257,14 @@ class GlChoiceTile extends StatelessWidget {
         horizontal: GlSpace.md,
         vertical: GlSpace.sm,
       ),
-      // Reinforce the selected outline with a zero-blur spread shadow so
-      // border width stays constant (1.0) without shifting text metrics.
-      shadow: selected
-          ? <BoxShadow>[BoxShadow(color: p.accent, spreadRadius: 0.5)]
-          : null,
       child: Row(
         children: <Widget>[
           if (icon != null) ...<Widget>[
-            Icon(icon, size: 16, color: selected ? p.accentText : p.ink3),
+            Icon(
+              icon,
+              size: GlIconSize.md,
+              color: selected ? p.accentText : p.ink3,
+            ),
             const SizedBox(width: GlSpace.sm),
           ],
           Expanded(
@@ -2104,10 +2309,14 @@ class GlChoiceTile extends StatelessWidget {
           ),
           if (value == null)
             SizedBox(
-              width: 15,
-              height: 15,
+              width: GlIconSize.md,
+              height: GlIconSize.md,
               child: selected
-                  ? Icon(Icons.check, size: 15, color: p.accentText)
+                  ? Icon(
+                      Icons.check,
+                      size: GlIconSize.md,
+                      color: p.accentText,
+                    )
                   : null,
             ),
         ],
@@ -2161,7 +2370,7 @@ class GlChoicePill extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
           if (icon != null) ...<Widget>[
-            Icon(icon, size: 15, color: selected ? fg : p.ink3),
+            Icon(icon, size: GlIconSize.sm, color: selected ? fg : p.ink3),
             const SizedBox(width: GlSpace.xs),
           ],
           Flexible(
@@ -2173,6 +2382,7 @@ class GlChoicePill extends StatelessWidget {
                 fontFamily: fontFamily,
                 color: fg,
                 fontWeight: FontWeight.w500,
+                fontFeatures: const <FontFeature>[GlType.tabular],
               ),
             ),
           ),
@@ -2228,7 +2438,7 @@ class GlColorHexBadge extends StatelessWidget {
 /// Shared compact stadium pill with an invisible 48dp touch cushion on touch
 /// density. Reused by Android sheet headers, stage live-preview toggle, and
 /// camera panel filter chips.
-class GlCompactPill extends StatelessWidget {
+class GlCompactPill extends StatefulWidget {
   const GlCompactPill({
     super.key,
     required this.label,
@@ -2239,7 +2449,8 @@ class GlCompactPill extends StatelessWidget {
     this.solidAccent = false,
     this.neutralActive = false,
     this.icon,
-    this.iconSize = 14,
+    this.iconSize = GlIconSize.sm,
+    this.tooltip,
   });
 
   final String label;
@@ -2251,34 +2462,44 @@ class GlCompactPill extends StatelessWidget {
   final bool neutralActive;
   final IconData? icon;
   final double iconSize;
+  final String? tooltip;
+
+  @override
+  State<GlCompactPill> createState() => _GlCompactPillState();
+}
+
+class _GlCompactPillState extends State<GlCompactPill> {
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     final GlDensity d = context.density;
     final bool touch = d.touch;
-    final Color bg = selected
-        ? (neutralActive
+    final Color bg = widget.selected
+        ? (widget.neutralActive
               ? p.ink
-              : (solidAccent ? p.accent : p.accentSoft))
-        : (outlined ? p.raised : p.sunken);
-    final Color fg = selected
-        ? (neutralActive
+              : (widget.solidAccent ? p.accent : p.accentSoft))
+        : (widget.outlined ? p.raised : p.sunken);
+    final Color fg = widget.selected
+        ? (widget.neutralActive
               ? p.surface
-              : (solidAccent ? p.onAccent : p.accentText))
-        : (outlined ? p.ink : p.ink2);
-    final BorderSide side = selected
-        ? (neutralActive
-              ? BorderSide.none
-              : BorderSide(
-                  color: solidAccent
-                      ? p.accent
-                      : p.accent.withValues(alpha: 0.55),
-                ))
-        : (outlined ? BorderSide(color: p.line) : BorderSide.none);
+              : (widget.solidAccent ? p.onAccent : p.accentText))
+        : (widget.outlined ? p.ink : p.ink2);
+    final BorderSide side = _focused
+        ? BorderSide(color: p.focus, width: 1.5)
+        : (widget.selected
+              ? (widget.neutralActive
+                    ? BorderSide.none
+                    : BorderSide(
+                        color: widget.solidAccent
+                            ? p.accent
+                            : p.accent.withValues(alpha: 0.55),
+                      ))
+              : (widget.outlined ? BorderSide(color: p.line) : BorderSide.none));
 
     final Widget pillContent = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: touch ? 30 : d.controlHeight),
+      constraints: BoxConstraints(minHeight: touch ? GlSize.action : d.controlHeight),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: GlSpace.md,
@@ -2287,18 +2508,19 @@ class GlCompactPill extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            if (icon != null) ...<Widget>[
-              Icon(icon, size: iconSize, color: fg),
+            if (widget.icon != null) ...<Widget>[
+              Icon(widget.icon, size: widget.iconSize, color: fg),
               const SizedBox(width: GlSpace.xs),
             ],
             Flexible(
               child: Text(
-                label,
+                widget.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GlType.caption.copyWith(
                   color: fg,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
+                  fontFeatures: const <FontFeature>[GlType.tabular],
                 ),
               ),
             ),
@@ -2308,14 +2530,19 @@ class GlCompactPill extends StatelessWidget {
     );
 
     final Color rippleBase =
-        selected && (neutralActive || solidAccent) ? fg : p.ink;
+        widget.selected && (widget.neutralActive || widget.solidAccent)
+            ? fg
+            : p.ink;
     final Widget interactive = touch
         ? Material(
             type: MaterialType.transparency,
             borderRadius: BorderRadius.circular(GlRadius.pill),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: onTap,
+              onTap: widget.onTap,
+              onFocusChange: (bool value) {
+                if (_focused != value) setState(() => _focused = value);
+              },
               hoverColor: rippleBase.withValues(alpha: 0.10),
               splashColor: rippleBase.withValues(alpha: 0.16),
               highlightColor: rippleBase.withValues(alpha: 0.10),
@@ -2348,19 +2575,28 @@ class GlCompactPill extends StatelessWidget {
               splashColor: rippleBase.withValues(alpha: 0.16),
               highlightColor: rippleBase.withValues(alpha: 0.10),
               customBorder: const StadiumBorder(),
-              onTap: onTap,
+              onFocusChange: (bool value) {
+                if (_focused != value) setState(() => _focused = value);
+              },
+              onTap: widget.onTap,
               child: pillContent,
             ),
           );
 
-    return Semantics(
+    final Widget result = Semantics(
       button: true,
-      selected: toggled ? null : selected,
-      toggled: toggled ? selected : null,
-      label: label,
-      onTap: onTap,
+      selected: widget.toggled ? null : widget.selected,
+      toggled: widget.toggled ? widget.selected : null,
+      label: widget.label,
+      onTap: widget.onTap,
       excludeSemantics: true,
       child: interactive,
+    );
+    if (widget.tooltip == null || widget.tooltip!.isEmpty) return result;
+    return Tooltip(
+      message: widget.tooltip!,
+      excludeFromSemantics: true,
+      child: result,
     );
   }
 }
@@ -2405,6 +2641,99 @@ class GlSheetHandle extends StatelessWidget {
           borderRadius: BorderRadius.circular(GlRadius.pill),
         ),
       ),
+    );
+  }
+}
+
+/// Unified header for touch modal bottom sheets (camera picker, film stock
+/// picker, font picker, gallery album sheet) so title scale, horizontal rhythm,
+/// quiet mono counts, and close actions stay identical across sheets.
+class GlSheetHeader extends StatelessWidget {
+  const GlSheetHeader({
+    super.key,
+    required this.title,
+    this.meta,
+    this.actions = const <Widget>[],
+    this.onClose,
+    this.showBottomBorder = false,
+    this.horizontalPadding = GlSpace.lg,
+  });
+
+  final String title;
+  final String? meta;
+  final List<Widget> actions;
+  final VoidCallback? onClose;
+  final bool showBottomBorder;
+  final double horizontalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const GlSheetHandle(bottomMargin: 0),
+        Container(
+          constraints: BoxConstraints(minHeight: context.density.tapTarget),
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            GlSpace.xs,
+            onClose != null ? GlSpace.xs : horizontalPadding,
+            GlSpace.xs,
+          ),
+          decoration: showBottomBorder
+              ? BoxDecoration(
+                  border: Border(bottom: BorderSide(color: p.lineSoft)),
+                )
+              : null,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Flexible(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.paneTitle.copyWith(color: p.ink),
+                        ),
+                      ),
+                    ),
+                    if (meta != null) ...<Widget>[
+                      const SizedBox(width: GlSpace.sm),
+                      Flexible(
+                        child: Text(
+                          meta!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.numeric.copyWith(color: p.ink3),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              for (final Widget action in actions) ...<Widget>[
+                const SizedBox(width: GlSpace.xs),
+                action,
+              ],
+              if (onClose != null) ...<Widget>[
+                const SizedBox(width: GlSpace.xs),
+                GlIconButton(
+                  icon: Icons.close,
+                  tooltip: MaterialLocalizations.of(context).closeButtonLabel,
+                  onPressed: onClose,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -2526,7 +2855,7 @@ class GlGroupedCard extends StatelessWidget {
 
 /// Compact square neutral-active icon toggle (e.g. Bold / Italic) paired
 /// inline with pickers without competing with primary accent buttons.
-class GlIconToggle extends StatelessWidget {
+class GlIconToggle extends StatefulWidget {
   const GlIconToggle({
     super.key,
     required this.icon,
@@ -2541,30 +2870,43 @@ class GlIconToggle extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<GlIconToggle> createState() => _GlIconToggleState();
+}
+
+class _GlIconToggleState extends State<GlIconToggle> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final GlPalette p = context.gl;
     final bool touch = context.density.touch;
     final double boxSize = touch ? context.density.tapTarget : GlSize.iconToggle;
     final BorderRadius radius = BorderRadius.circular(GlRadius.md);
-    final Color rippleBase = selected ? p.surface : p.ink;
+    final Color rippleBase = widget.selected ? p.surface : p.ink;
     return Semantics(
       button: true,
-      toggled: selected,
-      onTap: onTap,
+      toggled: widget.selected,
+      onTap: widget.onTap,
       excludeSemantics: true,
-      label: tooltip,
+      label: widget.tooltip,
       child: Tooltip(
-        message: tooltip,
+        message: widget.tooltip,
         child: Material(
-          color: selected ? p.ink : p.raised,
+          color: widget.selected ? p.ink : p.raised,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
-            side: BorderSide(color: selected ? p.ink : p.line),
+            side: BorderSide(
+              color: _focused ? p.focus : (widget.selected ? p.ink : p.line),
+              width: _focused ? 1.5 : 1,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             mouseCursor: SystemMouseCursors.click,
-            onTap: onTap,
+            onTap: widget.onTap,
+            onFocusChange: (bool value) {
+              if (_focused != value) setState(() => _focused = value);
+            },
             splashColor: rippleBase.withValues(alpha: 0.14),
             highlightColor: rippleBase.withValues(alpha: 0.08),
             borderRadius: radius,
@@ -2572,9 +2914,9 @@ class GlIconToggle extends StatelessWidget {
               width: boxSize,
               height: boxSize,
               child: Icon(
-                icon,
-                size: 18,
-                color: selected ? p.surface : p.ink2,
+                widget.icon,
+                size: GlIconSize.lg,
+                color: widget.selected ? p.surface : p.ink2,
               ),
             ),
           ),
@@ -2728,7 +3070,7 @@ class GlQuickEditRow extends StatelessWidget {
                   const SizedBox(width: GlSpace.sm),
                   Icon(
                     Icons.edit_outlined,
-                    size: 16,
+                    size: GlIconSize.md,
                     color: enabled
                         ? p.ink3
                         : p.ink3.withValues(alpha: 0.55),

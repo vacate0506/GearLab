@@ -4,7 +4,7 @@ part of 'editor_page.dart';
 // Android Scheme 2: Full-bleed preview + collapsible tool sheet + bottom dock
 // ---------------------------------------------------------------------------
 
-enum _AndroidMenuAction { preferences, toggleSync, reset }
+enum _AndroidMenuAction { undo, redo, preferences, toggleSync, reset }
 
 class _AndroidScheme2Shell extends StatefulWidget {
   const _AndroidScheme2Shell({
@@ -23,6 +23,10 @@ class _AndroidScheme2Shell extends StatefulWidget {
     required this.onClear,
     required this.onRemovePhoto,
     required this.onPreferences,
+    required this.canUndo,
+    required this.canRedo,
+    required this.onUndo,
+    required this.onRedo,
   });
 
   final GearLabController controller;
@@ -40,6 +44,10 @@ class _AndroidScheme2Shell extends StatefulWidget {
   final VoidCallback onClear;
   final ValueChanged<int> onRemovePhoto;
   final VoidCallback onPreferences;
+  final bool canUndo;
+  final bool canRedo;
+  final VoidCallback onUndo;
+  final VoidCallback onRedo;
 
   @override
   State<_AndroidScheme2Shell> createState() => _AndroidScheme2ShellState();
@@ -125,6 +133,8 @@ class _AndroidScheme2ShellState extends State<_AndroidScheme2Shell> {
                 onRemovePhoto: widget.onRemovePhoto,
                 onToggleSyncAll: widget.onToggleSyncAll,
                 onReset: widget.onReset,
+                canUndo: widget.canUndo,
+                onUndo: widget.onUndo,
                 onExpandToggle: () => _handleSheetDrag(!_sheetExpanded),
                 onDragUp: () => _handleSheetDrag(true),
                 onDragDown: () => _handleSheetDrag(false),
@@ -142,6 +152,10 @@ class _AndroidScheme2ShellState extends State<_AndroidScheme2Shell> {
               onToggleSyncAll: widget.onToggleSyncAll,
               onReset: widget.onReset,
               onPreferences: widget.onPreferences,
+              canUndo: widget.canUndo,
+              canRedo: widget.canRedo,
+              onUndo: widget.onUndo,
+              onRedo: widget.onRedo,
             ),
             if (!hideStageForSheet)
               Expanded(
@@ -183,6 +197,10 @@ class _AndroidTopBar extends StatelessWidget {
     required this.onToggleSyncAll,
     required this.onReset,
     required this.onPreferences,
+    required this.canUndo,
+    required this.canRedo,
+    required this.onUndo,
+    required this.onRedo,
   });
 
   final GearLabController controller;
@@ -190,6 +208,10 @@ class _AndroidTopBar extends StatelessWidget {
   final VoidCallback onToggleSyncAll;
   final VoidCallback onReset;
   final VoidCallback onPreferences;
+  final bool canUndo;
+  final bool canRedo;
+  final VoidCallback onUndo;
+  final VoidCallback onRedo;
 
   @override
   Widget build(BuildContext context) {
@@ -242,6 +264,10 @@ class _AndroidTopBar extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   onSelected: (_AndroidMenuAction action) {
                     switch (action) {
+                      case _AndroidMenuAction.undo:
+                        onUndo();
+                      case _AndroidMenuAction.redo:
+                        onRedo();
                       case _AndroidMenuAction.preferences:
                         onPreferences();
                       case _AndroidMenuAction.toggleSync:
@@ -252,6 +278,37 @@ class _AndroidTopBar extends StatelessWidget {
                   },
                   itemBuilder: (BuildContext context) =>
                       <PopupMenuEntry<_AndroidMenuAction>>[
+                        PopupMenuItem<_AndroidMenuAction>(
+                          value: _AndroidMenuAction.undo,
+                          enabled: canUndo,
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.undo,
+                                size: GlIconSize.md,
+                                color: canUndo ? p.ink2 : p.ink3,
+                              ),
+                              const SizedBox(width: GlSpace.sm),
+                              Text(l10n.undo),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem<_AndroidMenuAction>(
+                          value: _AndroidMenuAction.redo,
+                          enabled: canRedo,
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.redo,
+                                size: GlIconSize.md,
+                                color: canRedo ? p.ink2 : p.ink3,
+                              ),
+                              const SizedBox(width: GlSpace.sm),
+                              Text(l10n.redo),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuDivider(),
                         if (controller.currentStyle.mode != ComposeMode.collage)
                           CheckedPopupMenuItem<_AndroidMenuAction>(
                             value: _AndroidMenuAction.toggleSync,
@@ -271,9 +328,40 @@ class _AndroidTopBar extends StatelessWidget {
                   child: MouseRegion(
                     cursor: SystemMouseCursors.click,
                     child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Icon(Icons.more_vert, size: 20, color: p.ink2),
+                      width: context.density.tapTarget,
+                      height: context.density.tapTarget,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: <Widget>[
+                          Icon(
+                            Icons.more_vert,
+                            size: GlIconSize.touch,
+                            color: p.ink2,
+                          ),
+                          if (controller.syncAll &&
+                              controller.currentStyle.mode !=
+                                  ComposeMode.collage &&
+                              controller.photos.length > 1)
+                            Positioned(
+                              top: GlSpace.sm,
+                              right: GlSpace.sm,
+                              child: ExcludeSemantics(
+                                child: Container(
+                                  width: GlSpace.sm,
+                                  height: GlSpace.sm,
+                                  decoration: BoxDecoration(
+                                    color: p.accent,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: p.surface,
+                                      width: 1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -295,12 +383,18 @@ class _AndroidTopBar extends StatelessWidget {
                       ),
                     ),
                     child: iconOnlyExport
-                        ? Icon(_exportActionIcon(controller), size: 20)
+                        ? Icon(
+                            _exportActionIcon(controller),
+                            size: GlIconSize.touch,
+                          )
                         : (exportLabel.length <= 6
                               ? Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: <Widget>[
-                                    Icon(_exportActionIcon(controller), size: 16),
+                                    Icon(
+                                      _exportActionIcon(controller),
+                                      size: GlIconSize.md,
+                                    ),
                                     const SizedBox(width: GlSpace.xs),
                                     Text(exportLabel, style: GlType.button),
                                   ],
@@ -331,6 +425,8 @@ class _AndroidBottomSheet extends StatelessWidget {
     required this.onRemovePhoto,
     required this.onToggleSyncAll,
     required this.onReset,
+    required this.canUndo,
+    required this.onUndo,
     required this.onExpandToggle,
     required this.onDragUp,
     required this.onDragDown,
@@ -349,6 +445,8 @@ class _AndroidBottomSheet extends StatelessWidget {
   final ValueChanged<int> onRemovePhoto;
   final VoidCallback onToggleSyncAll;
   final VoidCallback onReset;
+  final bool canUndo;
+  final VoidCallback onUndo;
   final VoidCallback onExpandToggle;
   final VoidCallback onDragUp;
   final VoidCallback onDragDown;
@@ -361,7 +459,9 @@ class _AndroidBottomSheet extends StatelessWidget {
         return switch (sheetIndex) {
           0 => l10n.sectionCamera,
           1 => l10n.sectionText,
-          2 => l10n.sectionLayout,
+          2 => controller.template.hasScreen
+              ? l10n.sectionLayoutAndScreen
+              : l10n.sectionLayout,
           3 => l10n.sectionBackground,
           _ => l10n.sectionScreen,
         };
@@ -404,7 +504,7 @@ class _AndroidBottomSheet extends StatelessWidget {
         ),
         side: BorderSide(color: p.line),
       ),
-      elevation: 8,
+      elevation: p.isLight ? 8 : 2,
       shadowColor: p.shadow,
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -437,15 +537,12 @@ class _AndroidBottomSheet extends StatelessWidget {
                                 _sheetTitle(l10n, mode),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: GlType.section.copyWith(color: p.ink),
+                                style: GlType.paneTitle.copyWith(color: p.ink),
                               ),
                             ),
                             const SizedBox(width: GlSpace.sm),
                             Text(
-                              controller.photos.length.toString().padLeft(
-                                2,
-                                '0',
-                              ),
+                              controller.photos.length.toString(),
                               style: GlType.numeric.copyWith(color: p.ink3),
                             ),
                           ],
@@ -454,7 +551,7 @@ class _AndroidBottomSheet extends StatelessWidget {
                           _sheetTitle(l10n, mode),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GlType.section.copyWith(color: p.ink),
+                          style: GlType.paneTitle.copyWith(color: p.ink),
                         ),
                   actions: <Widget>[
                     if (sheetIndex < 0) ...<Widget>[
@@ -473,16 +570,30 @@ class _AndroidBottomSheet extends StatelessWidget {
                         outlined: true,
                         onTap: onImport,
                       ),
-                    ] else if (mode != ComposeMode.collage) ...<Widget>[
-                      const SizedBox(width: GlSpace.sm),
-                      GlCompactPill(
-                        label: l10n.syncAll,
-                        icon: Icons.link,
-                        selected: controller.syncAll,
-                        toggled: true,
-                        neutralActive: true,
-                        onTap: onToggleSyncAll,
-                      ),
+                    ] else ...<Widget>[
+                      if (canUndo &&
+                          !context.isLargeTextScale &&
+                          MediaQuery.sizeOf(context).width - safe.horizontal >=
+                              GlBreakpoint.mobileExportIconOnly) ...<Widget>[
+                        const SizedBox(width: GlSpace.xs),
+                        GlIconButton(
+                          icon: Icons.undo,
+                          tooltip: l10n.undo,
+                          onPressed: onUndo,
+                        ),
+                      ],
+                      if (mode != ComposeMode.collage) ...<Widget>[
+                        const SizedBox(width: GlSpace.xs),
+                        GlCompactPill(
+                          label: l10n.syncAll,
+                          tooltip: l10n.syncAllTooltip,
+                          icon: Icons.link,
+                          selected: controller.syncAll,
+                          toggled: true,
+                          neutralActive: true,
+                          onTap: onToggleSyncAll,
+                        ),
+                      ],
                       const SizedBox(width: GlSpace.xs),
                       GlIconButton(
                         icon: Icons.restart_alt,
@@ -597,8 +708,8 @@ class _SheetHeaderChrome extends StatelessWidget {
                           button: true,
                           onTap: onTapHandle,
                           hint: expanded ? l10n.dockCollapse : l10n.sheetExpand,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(GlRadius.sm),
                             onTap: onTapHandle,
                             child: ConstrainedBox(
                               constraints: BoxConstraints(
@@ -617,7 +728,7 @@ class _SheetHeaderChrome extends StatelessWidget {
                 GlIconButton(
                   icon: Icons.keyboard_arrow_down,
                   tooltip: l10n.dockCollapse,
-                  size: 20,
+                  size: GlIconSize.lg,
                   onPressed: onCollapse,
                 ),
               ],
@@ -742,7 +853,7 @@ class _AndroidCollageContactSheetState
             activeCollage.length,
             controller.collageMaxSlots!,
           )
-        : '${activeCollage.length.toString().padLeft(2, '0')}/${photos.length.toString().padLeft(2, '0')}';
+        : '${activeCollage.length} / ${photos.length}';
 
     return Column(
       children: <Widget>[
@@ -759,7 +870,7 @@ class _AndroidCollageContactSheetState
                   l10n.library,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: GlType.section.copyWith(color: p.ink),
+                  style: GlType.paneTitle.copyWith(color: p.ink),
                 ),
               ),
               const SizedBox(width: GlSpace.sm),
@@ -897,7 +1008,7 @@ class _AndroidCollageContactSheetState
                 ),
                 const SizedBox(width: GlSpace.sm),
                 Text(
-                  photos.length.toString().padLeft(2, '0'),
+                  photos.length.toString(),
                   style: GlType.numericSmall.copyWith(color: p.ink3),
                 ),
               ],
@@ -976,8 +1087,8 @@ class _ContactSheetTile extends StatelessWidget {
                       child: active
                           ? Container(
                               constraints: const BoxConstraints(
-                                minWidth: 22,
-                                minHeight: 18,
+                                minWidth: 24,
+                                minHeight: 20,
                               ),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: GlSpace.xs,
@@ -1003,8 +1114,8 @@ class _ContactSheetTile extends StatelessWidget {
                               ),
                             )
                           : Container(
-                              width: 18,
-                              height: 18,
+                              width: 20,
+                              height: 20,
                               decoration: BoxDecoration(
                                 color: GlPalette.dark.surface.withValues(
                                   alpha: 0.42,
@@ -1025,7 +1136,7 @@ class _ContactSheetTile extends StatelessWidget {
                         left: GlSpace.xs,
                         bottom: GlSpace.xs,
                         child: GlMotionBadge(
-                          size: 13,
+                          size: GlIconSize.sm,
                           semanticLabel: l10n.motionLiveBadge,
                         ),
                       ),
@@ -1060,11 +1171,11 @@ class _ContactSheetTile extends StatelessWidget {
                                   shape: BoxShape.circle,
                                 ),
                                 child: SizedBox(
-                                  width: 22,
-                                  height: 22,
+                                  width: 24,
+                                  height: 24,
                                   child: Icon(
                                     Icons.close,
-                                    size: 14,
+                                    size: GlIconSize.sm,
                                     color: p.dangerInk,
                                   ),
                                 ),
@@ -1113,7 +1224,7 @@ class _ContactSheetTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(GlRadius.md),
               child: SizedBox(
                 width: 104,
-                height: 78,
+                height: 76,
                 child: buildTileSurface(dragHovered: true),
               ),
             ),
@@ -1159,13 +1270,13 @@ class _AndroidDock extends StatelessWidget {
             ComposeMode.camera => <({int index, IconData icon, String label, String? badge})>[
               (index: 0, icon: Icons.photo_camera_outlined, label: l10n.tabCamera, badge: null),
               (index: 1, icon: Icons.title, label: l10n.tabText, badge: null),
-              (index: 2, icon: Icons.aspect_ratio, label: l10n.tabLayout, badge: null),
+              (index: 2, icon: Icons.aspect_ratio_outlined, label: l10n.tabLayout, badge: null),
               (index: 3, icon: Icons.palette_outlined, label: l10n.tabBackground, badge: null),
             ],
             ComposeMode.watermark => <({int index, IconData icon, String label, String? badge})>[
               (index: 0, icon: Icons.text_fields, label: l10n.watermarkTabText, badge: null),
-              (index: 1, icon: Icons.blur_on, label: l10n.watermarkTabBackdrop, badge: null),
-              (index: 2, icon: Icons.crop_free, label: l10n.watermarkTabFrame, badge: null),
+              (index: 1, icon: Icons.blur_on_outlined, label: l10n.watermarkTabBackdrop, badge: null),
+              (index: 2, icon: Icons.crop_free_outlined, label: l10n.watermarkTabFrame, badge: null),
             ],
             ComposeMode.film => <({int index, IconData icon, String label, String? badge})>[
               (index: 0, icon: Icons.camera_roll_outlined, label: l10n.filmTabEdge, badge: null),
@@ -1240,13 +1351,13 @@ class _AndroidDock extends StatelessWidget {
                                   children: <Widget>[
                                     Icon(
                                       item.icon,
-                                      size: 20,
+                                      size: GlIconSize.touch,
                                       color: selected ? p.accent : p.ink2,
                                     ),
                                     if (item.badge != null)
                                       Positioned(
-                                        right: -10,
-                                        top: -5,
+                                        right: -12,
+                                        top: -4,
                                         child: Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: GlSpace.xs,

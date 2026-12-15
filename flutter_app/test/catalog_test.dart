@@ -28,12 +28,16 @@ void main() {
         'nikon-d700',
         'nikon-d7100',
         'nikon-d800',
+        'nikon-d850',
         'sony-a1-ii',
         'sony-a7r-iii',
+        'sony-a7r-iv',
+        'sony-a7r-vi',
         'sony-zv-e10-w',
         'lumix-gh7',
         'leica-d-lux-8-s',
         'leica-t',
+        'olympus-em1x',
         'om-system-om1',
         'om-system-tg-7-r',
         'sigma-fp',
@@ -107,18 +111,36 @@ void main() {
       }
     }
 
+    // Ensure zero orphan .webp files linger in assets/cameras/.
+    final Set<String> diskWebps = Directory('assets/cameras')
+        .listSync()
+        .whereType<File>()
+        .map((File f) => f.path.replaceAll('\\', '/'))
+        .where((String p) => p.endsWith('.webp'))
+        .toSet();
+    expect(
+      diskWebps.difference(checkedAssets),
+      isEmpty,
+      reason: 'Orphan .webp files found in assets/cameras/',
+    );
+
     // Decode every encountered WebP chunk format plus key digital/film/recent bodies.
     final Set<String> decodeIds = <String>{
       ...chunkSamples.values,
       'ricoh-gr4',
       'canon-eos-m6',
+      'canon-eos-rp',
       'nikon-zf-b',
+      'nikon-d850',
       'sony-a7r-iii',
+      'sony-a7r-iv',
       'sony-a7r-v',
+      'sony-a7r-vi',
       'sony-a1-ii',
       'sony-a6700',
       'lumix-gh7',
       'leica-t',
+      'olympus-em1x',
       'om-system-tg-7-r',
       'sigma-fp',
       'sigma-fp-ii',
@@ -214,6 +236,109 @@ void main() {
     }
   });
 
+  test('CameraCatalog.loadThumb serializes decodes, skips released cards, and bounds LRU', () async {
+    final int previousLimit = CameraCatalog.maxCachedThumbs;
+    CameraCatalog.clearCacheForTesting();
+    CameraCatalog.maxCachedThumbs = 2;
+    try {
+      // Unretained thumbnail skips decode immediately.
+      expect(await CameraCatalog.loadThumb('sony-a7r-iv'), isNull);
+      expect(CameraCatalog.thumbs.containsKey('sony-a7r-iv'), isFalse);
+
+      CameraCatalog.retainThumb('nikon-d850');
+      CameraCatalog.retainThumb('sony-a7r-iv');
+      CameraCatalog.retainThumb('olympus-em1x');
+      final Future<ui.Image?> d850 = CameraCatalog.loadThumb('nikon-d850');
+      final Future<ui.Image?> a7r4 = CameraCatalog.loadThumb('sony-a7r-iv');
+      final Future<ui.Image?> em1x = CameraCatalog.loadThumb('olympus-em1x');
+      // Release middle card before its serialized turn runs so it skips cleanly.
+      CameraCatalog.releaseThumb('sony-a7r-iv');
+
+      expect(await d850, isNotNull);
+      expect(await a7r4, isNull);
+      expect(await em1x, isNotNull);
+      expect(CameraCatalog.thumbs.containsKey('nikon-d850'), isTrue);
+      expect(CameraCatalog.thumbs.containsKey('sony-a7r-iv'), isFalse);
+      expect(CameraCatalog.thumbs.containsKey('olympus-em1x'), isTrue);
+
+      // Retained cards are protected from eviction; releasing triggers trim.
+      CameraCatalog.retainThumb('sony-a7r-vi');
+      expect(await CameraCatalog.loadThumb('sony-a7r-vi'), isNotNull);
+      expect(CameraCatalog.thumbs.length, 3);
+      CameraCatalog.releaseThumb('nikon-d850');
+      expect(CameraCatalog.thumbs.length, 2);
+      expect(CameraCatalog.thumbs.containsKey('nikon-d850'), isFalse);
+
+      // Releasing a deleted/unknown custom camera ID must never decrement ricoh-gr4.
+      CameraCatalog.retainThumb('ricoh-gr4');
+      expect(await CameraCatalog.loadThumb('ricoh-gr4'), isNotNull);
+      CameraCatalog.retainThumb('custom-deleted-id');
+      expect(await CameraCatalog.loadThumb('custom-deleted-id'), isNull);
+      CameraCatalog.releaseThumb('custom-deleted-id');
+      CameraCatalog.releaseThumb('olympus-em1x');
+      CameraCatalog.releaseThumb('sony-a7r-vi');
+      expect(CameraCatalog.thumbs.containsKey('ricoh-gr4'), isTrue);
+    } finally {
+      CameraCatalog.maxCachedThumbs = previousLimit;
+      CameraCatalog.clearCacheForTesting();
+    }
+  });
+
+  test('CameraCatalog.setCustomTemplates evicts thumbnails for modified or removed custom bodies', () async {
+    CameraCatalog.clearCacheForTesting();
+    final Directory tmp = Directory.systemTemp.createTempSync('gearlab_custom_thumb_');
+    try {
+      final File imgA = File('${tmp.path}/cam_a.webp');
+      final File imgB = File('${tmp.path}/cam_b.webp');
+      File('assets/cameras/ricoh-gr4.webp').copySync(imgA.path);
+      File('assets/cameras/canon-eos-rp.webp').copySync(imgB.path);
+
+      CameraCatalog.setCustomTemplates(<CameraTemplate>[
+        CameraTemplate(
+          id: 'custom-test-1',
+          brand: 'CUSTOM',
+          model: 'Test Cam',
+          displayName: 'CUSTOM Test Cam',
+          asset: '',
+          customFilePath: imgA.path,
+          aspect: 1.5,
+          screen: const ui.Rect.fromLTWH(0.1, 0.2, 0.5, 0.5),
+          category: CameraCategory.custom,
+        ),
+      ]);
+      CameraCatalog.retainThumb('custom-test-1');
+      expect(await CameraCatalog.loadThumb('custom-test-1'), isNotNull);
+      expect(CameraCatalog.thumbs.containsKey('custom-test-1'), isTrue);
+
+      // Replacing the file path invalidates the cached thumbnail immediately.
+      CameraCatalog.setCustomTemplates(<CameraTemplate>[
+        CameraTemplate(
+          id: 'custom-test-1',
+          brand: 'CUSTOM',
+          model: 'Test Cam',
+          displayName: 'CUSTOM Test Cam',
+          asset: '',
+          customFilePath: imgB.path,
+          aspect: 1.5,
+          screen: const ui.Rect.fromLTWH(0.1, 0.2, 0.5, 0.5),
+          category: CameraCategory.custom,
+        ),
+      ]);
+      expect(CameraCatalog.thumbs.containsKey('custom-test-1'), isFalse);
+      expect(await CameraCatalog.loadThumb('custom-test-1'), isNotNull);
+      expect(CameraCatalog.thumbs.containsKey('custom-test-1'), isTrue);
+
+      // Removing the custom template evicts its cached thumbnail cleanly.
+      CameraCatalog.setCustomTemplates(const <CameraTemplate>[]);
+      expect(CameraCatalog.thumbs.containsKey('custom-test-1'), isFalse);
+      CameraCatalog.releaseThumb('custom-test-1');
+    } finally {
+      CameraCatalog.setCustomTemplates(const <CameraTemplate>[]);
+      CameraCatalog.clearCacheForTesting();
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    }
+  });
+
   test('CameraCatalog.matchExif matches exact bodies without substring collisions', () {
     expect(
       CameraCatalog.matchExif(
@@ -223,9 +348,27 @@ void main() {
     );
     expect(
       CameraCatalog.matchExif(
+        const PhotoExif(make: 'SONY', model: 'ILCE-7RM4'),
+      )?.id,
+      'sony-a7r-iv',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'SONY', model: 'ILCE-7RM4A'),
+      )?.id,
+      'sony-a7r-iv',
+    );
+    expect(
+      CameraCatalog.matchExif(
         const PhotoExif(make: 'SONY', model: 'ILCE-7RM5'),
       )?.id,
       'sony-a7r-v',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'SONY', model: 'ILCE-7RM6'),
+      )?.id,
+      'sony-a7r-vi',
     );
     expect(
       CameraCatalog.matchExif(
@@ -265,6 +408,12 @@ void main() {
     );
     expect(
       CameraCatalog.matchExif(
+        const PhotoExif(make: 'NIKON CORPORATION', model: 'NIKON D850'),
+      )?.id,
+      'nikon-d850',
+    );
+    expect(
+      CameraCatalog.matchExif(
         const PhotoExif(make: 'Canon', model: 'Canon EOS 5D Mark III'),
       )?.id,
       'canon-eos-5d-mark-iii',
@@ -274,6 +423,12 @@ void main() {
         const PhotoExif(make: 'Canon', model: 'Canon EOS R6m2'),
       )?.id,
       'canon-eos-r6-mark-ii',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'Canon', model: 'Canon EOS RP'),
+      )?.id,
+      'canon-eos-rp',
     );
     expect(
       CameraCatalog.matchExif(
@@ -298,6 +453,12 @@ void main() {
         const PhotoExif(make: 'OLYMPUS CORPORATION', model: 'E-M1MarkIII'),
       )?.id,
       'olympus-em1-iii',
+    );
+    expect(
+      CameraCatalog.matchExif(
+        const PhotoExif(make: 'OLYMPUS CORPORATION', model: 'E-M1X'),
+      )?.id,
+      'olympus-em1x',
     );
     expect(
       CameraCatalog.matchExif(

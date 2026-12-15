@@ -12,7 +12,7 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows**、
 
 ## 四大创作模式一览
 
-- **机身排版（数码 + 胶片 + 自定义）**：内置 **159 款高清透明底机身模板**（143 款数码机身 + 16 款经典胶片正面机身），并支持**上传自定义相机/无人机模板**（含规格提示、可选自动去白底与可视化 8 手柄屏幕框选）及「图文拼排」/「仅显示相机」（自动沿用当前图文拼排的横/竖机身方向）；横图与竖图各支持 **4 档预设版面**，标题/拍摄参数/镜头/拍摄时间/地点支持拖拽排序与加粗/斜体排版，支持纯色/吸管取色、毛玻璃模糊与自定义背景图，成片完整不裁切、不拉伸。
+- **机身排版（数码 + 胶片 + 自定义）**：内置 **164 款高清透明底机身模板**（148 款数码机身 + 16 款经典胶片正面机身），并支持**上传自定义相机/无人机模板**（含规格提示、可选自动去白底与可视化 8 手柄屏幕框选）及「图文拼排」/「仅显示相机」（自动沿用当前图文拼排的横/竖机身方向）；横图与竖图各支持 **4 档预设版面**，标题/拍摄参数/镜头/拍摄时间/地点支持拖拽排序与加粗/斜体排版，支持纯色/吸管取色、毛玻璃模糊与自定义背景图，成片完整不裁切、不拉伸。
 - **印框水印（居中 / 左右分栏）**：自动解析照片 EXIF 并支持**逐项在线编辑、拖拽排序与一键还原**，提供毛玻璃模糊与纯色画廊印框、精选复古字体与本地 TTF/OTF 字体导入。
 - **胶卷片边 & 日期后背**：独立顶级模式，遵循 ISO 1007/732 比例与双轨 DX 条码，内置 **25 款经典正片/负片/黑白胶卷**、4 种画幅（135 / 半格 / XPan / 120）、片窗内拖拽取景、暗房灰雾/漏光调节，以及**石英日期后背**（LCD / LED 点阵 + 独立拍摄数据片间印字）。
 - **多图拼图 & 社交切图**：内置 **9 套多图拼图模板**（九宫格、编号九宫格、四宫格、六宫格、电影三联、竖拼/横拼长图、左右/上下对比，支持自定义 Before/After 标识）与 **3 套单图社交切图模板**（九宫格切图 3×3、三联横切 1×3、四宫格切图 2×2，无缝导出多张独立 JPG），支持**画布内单格构图拖拽微调与双击复位**、切换模板智能保留自定义样式与一键恢复默认；**Android 端原生支持实况图（Motion Photo / Live Photo）拼图与动态社交切图**。
@@ -98,8 +98,8 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows**、
 
 ## 核心功能详解
 
-### 机身排版模式（159 款模板 + 自定义上传）
-- **143 款数码机身**：覆盖 Ricoh（GR IV / GR IIIx / GX100）、Fujifilm（X100VI / X-M5 / X-T3 / X-T4 黑/银 / X-T5 黑/银 / X-T6 黑/银 / X-T50 / X-E1 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III 黑/银 / GFX100 II / GFX100RF）、Nikon（Z5 / Z5II / Z5IIC / Z6 / Z6II / Z6III / Z7II / Z8 / Z9 / ZR / Z30 / Z50 / Z50II / Z70 / Zf 银/黑 / Zfc / D3 / D80 / D90 / D610 / D700 / D7000 / D7100 / D7200 / D750 / D800 / D810）、Sony（α1 II / α7 / α7 II / α7C / α7C II 黑/银 / ZV-E10 黑/白 / ZV-E10 II / α7 IV / α7 V / α7R / α7R II / α7R III / α7R V / α6000 / α6400 / α6700 / NEX-7 / FX30 / DSC-RX100M7）、Lumix（S9 黑/银/绿 / S5 / S5M2 / S5M2X / S1RM2 / S1M2 / S1H / G9II / GH5 / GH5S / GH5II / GH6 / GH7 / GM1 黑/银/橙）、Canon（EOS-1D X Mark III / 5D Mark II / 5D Mark III / 5D Mark IV / 6D / 7D / 60D / 90D / M6 / R5 / R5 Mark II / R5 C / R6 / R6 Mark II / R6 Mark III / R6 V / R7 / R8 / R8 Mark II / R10 / R50 V 黑/白 / R100 / PowerShot V1 / PowerShot SX220 HS）、Leica（CL / D-Lux 8 黑/银 / D-Lux Typ 109 / M Typ 240 黑/银 / M11 / Q3 / T / TL）、Hasselblad（907X / X1D II 50C / X2D 100C / X2D II 100C）、Olympus（OM-D E-M1 Mark II / E-M1 Mark III / E-M5 Mark II 银/黑）、OM System（OM-1 / OM-3 / OM-5 / Tough TG-7 黑/红）、Sigma（fp / fp II）、DJI（Osmo Pocket 3 / Osmo Pocket 4 / Osmo Pocket 4 Pro）。
+### 机身排版模式（164 款模板 + 自定义上传）
+- **148 款数码机身**：覆盖 Ricoh（GR IV / GR IIIx / GX100）、Fujifilm（X100VI / X-M5 / X-T3 / X-T4 黑/银 / X-T5 黑/银 / X-T6 黑/银 / X-T50 / X-E1 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III 黑/银 / GFX100 II / GFX100RF）、Nikon（Z5 / Z5II / Z5IIC / Z6 / Z6II / Z6III / Z7II / Z8 / Z9 / ZR / Z30 / Z50 / Z50II / Z70 / Zf 银/黑 / Zfc / D3 / D80 / D90 / D610 / D700 / D7000 / D7100 / D7200 / D750 / D800 / D810 / D850）、Sony（α1 II / α7 / α7 II / α7C / α7C II 黑/银 / ZV-E10 黑/白 / ZV-E10 II / α7 IV / α7 V / α7R / α7R II / α7R III / α7R IV / α7R V / α7R VI / α6000 / α6400 / α6700 / NEX-7 / FX30 / DSC-RX100M7）、Lumix（S9 黑/银/绿 / S5 / S5M2 / S5M2X / S1RM2 / S1M2 / S1H / G9II / GH5 / GH5S / GH5II / GH6 / GH7 / GM1 黑/银/橙）、Canon（EOS-1D X Mark III / 5D Mark II / 5D Mark III / 5D Mark IV / 6D / 7D / 60D / 90D / M6 / R5 / R5 Mark II / R5 C / R6 / R6 Mark II / R6 Mark III / R6 V / R7 / R8 / R8 Mark II / R10 / R50 V 黑/白 / R100 / RP / PowerShot V1 / PowerShot SX220 HS）、Leica（CL / D-Lux 8 黑/银 / D-Lux Typ 109 / M Typ 240 黑/银 / M11 / Q3 / T / TL）、Hasselblad（907X / X1D II 50C / X2D 100C / X2D II 100C）、Olympus（OM-D E-M1 Mark II / E-M1 Mark III / E-M1X / E-M5 Mark II 银/黑）、OM System（OM-1 / OM-3 / OM-5 / Tough TG-7 黑/红）、Sigma（fp / fp II）、DJI（Osmo Pocket 3 / Osmo Pocket 4 / Osmo Pocket 4 Pro）。
 - **16 款经典胶片正面机身**：Canon AE-1、Canon EOS 3、Contax G1、Contax T2、Nikon F3 HP、Leica M6、Nikon FM2、Olympus OM-1、Olympus 35 RC、Olympus μ[mju:]-II、Nikon FE、Nikon F80、Pentax 17、Rollei 35AF、Hasselblad 500C/M、Minolta X-700。
 - **自定义模板与横/竖版零裁切构图**：支持在「自定义」分类中上传个人相机/无人机模板图片（附规格提示、可选自动去除纯白背景、可视化 8 手柄屏幕框选与 `2×` 放大微调、无屏模式切换）；横图与竖图各提供 4 档零裁切版面预设，切入「仅显示相机」时自动保持与当前图文拼排一致的横/竖屏机身方向，竖长机身（如 Osmo Pocket）竖图分栏自动保持直立；相机背景支持纯色（含**画布吸管实时取色**）、可调强度**毛玻璃模糊**以及**自定义背景图片**。
 - **高效选机体验**：支持数码 / 胶片 / 自定义（后续有无人机入库时自动显示无人机分类）短标签筛选、品牌分组、中英文及型号别名模糊搜索、多配色徽标（黑/银/白/绿/橙/红）、收藏与最近使用；Android 端采用「左品牌竖栏 + 右侧 2 列大图网格」底部抽屉。
@@ -171,7 +171,7 @@ flutter build apk --release
 
 ```text
 GearLab/
-  flutter_app/          Flutter 多端源码（Windows / macOS / Android）、159 款相机模板（143 数码 + 16 胶片，共 157 个透明 WebP）+ 自定义模板、印框/胶卷/拼图与测试
+  flutter_app/          Flutter 多端源码（Windows / macOS / Android）、164 款相机模板（148 数码 + 16 胶片，共 162 个透明 WebP）+ 自定义模板、印框/胶卷/拼图与测试
   scripts/              一键打包脚本 (package.ps1)
   docs/examples/        双端界面截图、示例作品图与机身阵容图
   dist/                 构建产物（Windows ZIP、Android APK、SHA256SUMS.txt）

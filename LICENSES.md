@@ -15,7 +15,7 @@ GearLab 器材研究所 v1.1.9 — © 2026 GearLab Studio。
 
 ## 相机模板素材
 
-- 当前共收录 **159 款相机模板**（143 款数码机身 + 16 款胶片机正视图），覆盖 16 个品牌：Ricoh、Fujifilm、Nikon、Sony、Lumix、Canon、Leica、Olympus、OM System、Contax、Pentax、Rollei、Hasselblad、Minolta、Sigma、DJI；同时支持用户本地导入自定义相机/无人机模板。
+- 当前共收录 **164 款相机模板**（148 款数码机身 + 16 款胶片机正视图），覆盖 16 个品牌：Ricoh、Fujifilm、Nikon、Sony、Lumix、Canon、Leica、Olympus、OM System、Contax、Pentax、Rollei、Hasselblad、Minolta、Sigma、DJI；同时支持用户本地导入自定义相机/无人机模板。
 - 处理方式：取自品牌官方产品图及公开器材图库，经透明抠图、高画质透明 WebP（`q95` + 无损 Alpha，`≤960px`）编码与逐款标定屏幕合成区域；仅用于本项目的界面合成与本地导出，不包含第三方商业图库素材。
 
 Ricoh、GR、Fujifilm、X100VI、Nikon、Sony、Lumix、Canon、Leica、Olympus、OM System、Contax、Pentax、Rollei、Hasselblad、Minolta、Sigma、DJI、Osmo Pocket 等名称与商标属于其各自权利人。GearLab 是独立工具，与上述厂商无关联，也未获得其背书。

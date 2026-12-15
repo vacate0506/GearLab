@@ -60,6 +60,12 @@ abstract final class GlTheme {
         ? GlPalette.dark
         : GlPalette.light;
     final GlDensity density = GlDensity(touch: touch);
+    final TargetPlatform effectivePlatform =
+        platform ?? (touch ? TargetPlatform.android : TargetPlatform.windows);
+    final String? platformFont = GlType.platformFontFamily(effectivePlatform);
+    final List<String>? platformFallback = GlType.platformFontFallback(
+      effectivePlatform,
+    );
     final ColorScheme scheme = ColorScheme(
       brightness: brightness,
       primary: p.accent,
@@ -91,22 +97,27 @@ abstract final class GlTheme {
       inversePrimary: p.onInverseAccent,
     );
 
+    TextStyle withFallback(TextStyle base, Color color) => base.copyWith(
+      color: color,
+      fontFamily: base.fontFamily ?? platformFont,
+      fontFamilyFallback: base.fontFamilyFallback ?? platformFallback,
+    );
     final TextTheme textTheme = TextTheme(
-      displayLarge: GlType.display.copyWith(color: p.ink),
-      displayMedium: GlType.title.copyWith(color: p.ink),
-      displaySmall: GlType.heading.copyWith(color: p.ink),
-      headlineLarge: GlType.title.copyWith(color: p.ink),
-      headlineMedium: GlType.heading.copyWith(color: p.ink),
-      headlineSmall: GlType.section.copyWith(color: p.ink),
-      titleLarge: GlType.heading.copyWith(color: p.ink),
-      titleMedium: GlType.section.copyWith(color: p.ink),
-      titleSmall: GlType.bodyStrong.copyWith(color: p.ink),
-      bodyLarge: GlType.body.copyWith(color: p.ink),
-      bodyMedium: GlType.body.copyWith(color: p.ink2),
-      bodySmall: GlType.caption.copyWith(color: p.ink3),
-      labelLarge: GlType.button.copyWith(color: p.ink),
-      labelMedium: GlType.label.copyWith(color: p.ink2),
-      labelSmall: GlType.micro.copyWith(color: p.ink3),
+      displayLarge: withFallback(GlType.display, p.ink),
+      displayMedium: withFallback(GlType.title, p.ink),
+      displaySmall: withFallback(GlType.heading, p.ink),
+      headlineLarge: withFallback(GlType.title, p.ink),
+      headlineMedium: withFallback(GlType.heading, p.ink),
+      headlineSmall: withFallback(GlType.section, p.ink),
+      titleLarge: withFallback(GlType.heading, p.ink),
+      titleMedium: withFallback(GlType.section, p.ink),
+      titleSmall: withFallback(GlType.bodyStrong, p.ink),
+      bodyLarge: withFallback(GlType.body, p.ink),
+      bodyMedium: withFallback(GlType.body, p.ink2),
+      bodySmall: withFallback(GlType.caption, p.ink3),
+      labelLarge: withFallback(GlType.button, p.ink),
+      labelMedium: withFallback(GlType.label, p.ink2),
+      labelSmall: withFallback(GlType.micro, p.ink3),
     );
 
     final WidgetStateProperty<MouseCursor?> clickableCursor =
@@ -139,6 +150,14 @@ abstract final class GlTheme {
       overlayColor: WidgetStatePropertyAll<Color>(
         p.onAccent.withValues(alpha: 0.08),
       ),
+      side: WidgetStateProperty.resolveWith<BorderSide?>((
+        Set<WidgetState> states,
+      ) {
+        if (states.contains(WidgetState.focused)) {
+          return BorderSide(color: p.ink, width: 2);
+        }
+        return BorderSide.none;
+      }),
       minimumSize: WidgetStatePropertyAll<Size>(
         Size(0, density.controlHeight),
       ),
@@ -173,14 +192,15 @@ abstract final class GlTheme {
       side: WidgetStateProperty.resolveWith<BorderSide?>((
         Set<WidgetState> states,
       ) {
+        final bool focused = states.contains(WidgetState.focused);
         final Color color = states.contains(WidgetState.disabled)
             ? p.lineSoft
-            : (states.contains(WidgetState.focused)
+            : (focused
                   ? p.focus
                   : (states.contains(WidgetState.hovered)
                         ? p.lineStrong
                         : p.line));
-        return BorderSide(color: color, width: 1);
+        return BorderSide(color: color, width: focused ? 1.5 : 1);
       }),
       minimumSize: WidgetStatePropertyAll<Size>(
         Size(0, density.controlHeight),
@@ -209,11 +229,19 @@ abstract final class GlTheme {
       overlayColor: WidgetStatePropertyAll<Color>(
         p.ink.withValues(alpha: 0.06),
       ),
+      side: WidgetStateProperty.resolveWith<BorderSide?>((
+        Set<WidgetState> states,
+      ) {
+        if (states.contains(WidgetState.focused)) {
+          return BorderSide(color: p.focus, width: 1.5);
+        }
+        return BorderSide.none;
+      }),
       minimumSize: WidgetStatePropertyAll<Size>(
         Size(0, density.controlHeight),
       ),
       padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
-        EdgeInsets.symmetric(horizontal: 10),
+        EdgeInsets.symmetric(horizontal: GlSpace.md),
       ),
       textStyle: WidgetStatePropertyAll<TextStyle>(GlType.button),
       shape: WidgetStatePropertyAll<OutlinedBorder>(
@@ -242,6 +270,14 @@ abstract final class GlTheme {
         if (states.contains(WidgetState.pressed)) return p.sunken;
         return Colors.transparent;
       }),
+      side: WidgetStateProperty.resolveWith<BorderSide?>((
+        Set<WidgetState> states,
+      ) {
+        if (states.contains(WidgetState.focused)) {
+          return BorderSide(color: p.focus, width: 1.5);
+        }
+        return BorderSide.none;
+      }),
       minimumSize: WidgetStatePropertyAll<Size>(
         Size(density.iconButtonSize, density.iconButtonSize),
       ),
@@ -265,6 +301,8 @@ abstract final class GlTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: platformFont,
+      fontFamilyFallback: platformFallback,
       colorScheme: scheme,
       scaffoldBackgroundColor: p.canvas,
       canvasColor: p.surface,
@@ -281,6 +319,7 @@ abstract final class GlTheme {
           : MaterialTapTargetSize.shrinkWrap,
       textTheme: textTheme,
       primaryTextTheme: textTheme,
+      iconTheme: IconThemeData(size: GlIconSize.md, color: p.ink2),
       extensions: <ThemeExtension<dynamic>>[p, density],
       filledButtonTheme: FilledButtonThemeData(style: filledButton),
       outlinedButtonTheme: OutlinedButtonThemeData(style: outlinedButton),
@@ -290,10 +329,13 @@ abstract final class GlTheme {
         filled: true,
         fillColor: p.raised,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        hintStyle: GlType.body.copyWith(color: p.ink3),
-        helperStyle: GlType.caption.copyWith(color: p.ink3),
-        errorStyle: GlType.caption.copyWith(color: p.danger),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: GlSpace.md,
+          vertical: GlSpace.sm,
+        ),
+        hintStyle: withFallback(GlType.body, p.ink3),
+        helperStyle: withFallback(GlType.caption, p.ink3),
+        errorStyle: withFallback(GlType.caption, p.danger),
         border: border(p.line),
         enabledBorder: border(p.line),
         focusedBorder: border(p.accent, width: 1.25),
@@ -360,24 +402,24 @@ abstract final class GlTheme {
         mouseCursor: clickableCursor,
         color: p.raised,
         surfaceTintColor: Colors.transparent,
-        textStyle: GlType.body.copyWith(color: p.ink),
+        textStyle: withFallback(GlType.body, p.ink),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(GlRadius.lg),
+          borderRadius: BorderRadius.circular(GlRadius.md),
           side: BorderSide(color: p.line),
         ),
-        elevation: 8,
+        elevation: p.isLight ? 6 : 3,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: p.raised,
         surfaceTintColor: Colors.transparent,
-        elevation: 18,
+        elevation: p.isLight ? 16 : 4,
         shadowColor: p.shadow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(GlRadius.lg),
-          side: BorderSide(color: p.lineSoft),
+          side: BorderSide(color: p.line),
         ),
-        titleTextStyle: GlType.heading.copyWith(color: p.ink),
-        contentTextStyle: GlType.body.copyWith(color: p.ink2),
+        titleTextStyle: withFallback(GlType.heading, p.ink),
+        contentTextStyle: withFallback(GlType.body, p.ink2),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: p.raised,
@@ -391,10 +433,10 @@ abstract final class GlTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: p.ink,
-        contentTextStyle: GlType.body.copyWith(color: p.surface),
+        contentTextStyle: withFallback(GlType.body, p.surface),
         actionTextColor: p.onInverseAccent,
         behavior: SnackBarBehavior.floating,
-        elevation: 6,
+        elevation: p.isLight ? 6 : 2,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(GlRadius.lg),
         ),
@@ -404,7 +446,7 @@ abstract final class GlTheme {
         ),
       ),
       tooltipTheme: TooltipThemeData(
-        textStyle: GlType.caption.copyWith(color: p.surface),
+        textStyle: withFallback(GlType.caption, p.surface),
         decoration: BoxDecoration(
           color: p.ink,
           borderRadius: BorderRadius.circular(GlRadius.sm),
@@ -438,7 +480,7 @@ abstract final class GlTheme {
           TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
         },
       ),
-      platform: platform ?? (touch ? TargetPlatform.android : TargetPlatform.windows),
+      platform: effectivePlatform,
     );
   }
 }

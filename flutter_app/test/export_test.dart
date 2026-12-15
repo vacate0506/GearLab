@@ -250,7 +250,10 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.runAsync(() async {
+        // Rapid double-tap on Start Export must be guarded against re-entrancy
+        // (never flashing a false "export already in progress" result dialog).
         await tester.tap(find.text('开始导出'));
+        await tester.tap(find.text('开始导出'), warnIfMissed: false);
         for (int i = 0; i < 100; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 50));
           await tester.pump();
@@ -259,6 +262,7 @@ void main() {
       });
 
       expect(find.text('导出完成'), findsOneWidget);
+      expect(find.text('已有导出任务正在进行'), findsNothing);
       expect(find.text('打开文件夹'), findsOneWidget);
     });
 
@@ -393,6 +397,44 @@ void main() {
       expect(find.byIcon(Icons.share_outlined), findsOneWidget);
       expect(find.byIcon(Icons.ios_share), findsNothing);
       expect(find.text('DSC_01.jpg: 保存到系统相册失败'), findsOneWidget);
+      expect(find.text('部分导出失败'), findsOneWidget);
+
+      // All-failed export uses failure title (never "导出完成"), localizes raw
+      // exceptions, summarizes overflow beyond 4 errors, hides Open Folder,
+      // and wires the Retry button.
+      int retryTaps = 0;
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: false,
+          Scaffold(
+            body: ExportResultDialog(
+              controller: winCtrl,
+              onRetry: () => retryTaps++,
+              result: ExportResult(
+                files: const <String>[],
+                folder: r'D:\Custom\Output',
+                errors: const <String>[
+                  'IMG_01.jpg: Bad state: synthetic render error',
+                  'IMG_02.jpg: TimeoutException after 30s',
+                  'IMG_03.jpg: FileSystemException disk full',
+                  'IMG_04.jpg: StateError boom',
+                  'IMG_05.jpg: StateError fifth',
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('导出失败'), findsOneWidget);
+      expect(find.text('导出完成'), findsNothing);
+      expect(find.text('打开文件夹'), findsNothing);
+      expect(find.textContaining('Bad state'), findsNothing);
+      expect(find.text('另有 1 条错误'), findsOneWidget);
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+      expect(retryTaps, 1);
     });
   });
 }

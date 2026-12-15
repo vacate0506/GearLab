@@ -92,14 +92,14 @@ class _LibraryPane extends StatelessWidget {
           GlIconButton(
             icon: Icons.delete_sweep_outlined,
             tooltip: l10n.clearPhotos,
-            size: 16,
+            size: GlIconSize.md,
             onPressed: controller.photos.isEmpty ? null : onClear,
           ),
           if (context.isLargeTextScale)
             GlIconButton(
               icon: Icons.add,
               tooltip: l10n.importPhotos,
-              size: 16,
+              size: GlIconSize.md,
               onPressed: onImport,
             )
           else
@@ -137,11 +137,7 @@ class _LibraryPane extends StatelessWidget {
                     icon: Icons.photo_library_outlined,
                     title: l10n.emptyLibraryTitle,
                     message: l10n.emptyLibraryBody,
-                    action: GlButton(
-                      label: l10n.importPhotos,
-                      icon: Icons.add_photo_alternate_outlined,
-                      onPressed: onImport,
-                    ),
+                    compact: true,
                   )
                 : isMultiCollage
                 ? ReorderableListView.builder(
@@ -238,7 +234,11 @@ class _LibraryPane extends StatelessWidget {
               ),
               child: Row(
                 children: <Widget>[
-                  Icon(Icons.file_download_outlined, size: 14, color: p.ink3),
+                  Icon(
+                    Icons.file_download_outlined,
+                    size: GlIconSize.sm,
+                    color: p.ink3,
+                  ),
                   const SizedBox(width: GlSpace.xs),
                   Expanded(
                     child: Text(
@@ -329,63 +329,21 @@ class _CollagePhotoRow extends StatelessWidget {
         border: Border(
           left: BorderSide(
             color: active ? p.accent : Colors.transparent,
-            width: 2.5,
+            width: 2,
           ),
           bottom: BorderSide(color: p.lineSoft),
         ),
       ),
       child: Row(
         children: <Widget>[
-          Semantics(
-            label: l10n.collageDragHint,
-            customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
-              CustomSemanticsAction(label: l10n.watermarkMoveUp): ?onMoveUp,
-              CustomSemanticsAction(label: l10n.watermarkMoveDown): ?onMoveDown,
-            },
-            child: Focus(
-              onKeyEvent: (FocusNode node, KeyEvent event) {
-                if (event is! KeyDownEvent) return KeyEventResult.ignored;
-                if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
-                    onMoveUp != null) {
-                  onMoveUp!();
-                  return KeyEventResult.handled;
-                }
-                if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
-                    onMoveDown != null) {
-                  onMoveDown!();
-                  return KeyEventResult.handled;
-                }
-                return KeyEventResult.ignored;
-              },
-              child: MouseRegion(
-                cursor: SystemMouseCursors.grab,
-                child: ReorderableDragStartListener(
-                  index: index,
-                  child: Tooltip(
-                    message: l10n.collageDragHint,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: touchMin,
-                        minHeight: touchMin,
-                      ),
-                      child: Container(
-                        color: Colors.transparent,
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: GlSpace.xxs,
-                          vertical: GlSpace.sm,
-                        ),
-                        child: Icon(
-                          Icons.drag_indicator,
-                          size: 16,
-                          color: p.lineStrong,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          _CollageDragHandle(
+            index: index,
+            touchMin: touchMin,
+            tooltip: l10n.collageDragHint,
+            moveUpLabel: l10n.watermarkMoveUp,
+            moveDownLabel: l10n.watermarkMoveDown,
+            onMoveUp: onMoveUp,
+            onMoveDown: onMoveDown,
           ),
           const SizedBox(width: GlSpace.xxs),
           Semantics(
@@ -411,8 +369,8 @@ class _CollagePhotoRow extends StatelessWidget {
                       padding: const EdgeInsets.all(GlSpace.xs),
                       child: Container(
                         constraints: const BoxConstraints(
-                          minWidth: 22,
-                          minHeight: 22,
+                          minWidth: 24,
+                          minHeight: 24,
                         ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: GlSpace.xs,
@@ -482,10 +440,10 @@ class _CollagePhotoRow extends StatelessWidget {
                             ),
                             if (photo.isMotionPhoto)
                               Positioned(
-                                right: 2,
-                                top: 2,
+                                right: GlSpace.xxs,
+                                top: GlSpace.xxs,
                                 child: GlMotionBadge(
-                                  size: 11,
+                                  size: GlIconSize.sm,
                                   semanticLabel: l10n.motionLiveBadge,
                                 ),
                               ),
@@ -538,10 +496,107 @@ class _CollagePhotoRow extends StatelessWidget {
           GlIconButton(
             icon: Icons.close,
             tooltip: l10n.deletePhoto,
-            size: 16,
+            size: GlIconSize.md,
             onPressed: onRemove,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CollageDragHandle extends StatefulWidget {
+  const _CollageDragHandle({
+    required this.index,
+    required this.touchMin,
+    required this.tooltip,
+    required this.moveUpLabel,
+    required this.moveDownLabel,
+    this.onMoveUp,
+    this.onMoveDown,
+  });
+
+  final int index;
+  final double touchMin;
+  final String tooltip;
+  final String moveUpLabel;
+  final String moveDownLabel;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
+
+  @override
+  State<_CollageDragHandle> createState() => _CollageDragHandleState();
+}
+
+class _CollageDragHandleState extends State<_CollageDragHandle> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final GlPalette p = context.gl;
+    return Semantics(
+      label: widget.tooltip,
+      customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+        CustomSemanticsAction(label: widget.moveUpLabel): ?widget.onMoveUp,
+        CustomSemanticsAction(label: widget.moveDownLabel): ?widget.onMoveDown,
+      },
+      child: Focus(
+        onFocusChange: (bool focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        onKeyEvent: (FocusNode node, KeyEvent event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.arrowUp &&
+              widget.onMoveUp != null) {
+            widget.onMoveUp!();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.arrowDown &&
+              widget.onMoveDown != null) {
+            widget.onMoveDown!();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: ReorderableDragStartListener(
+            index: widget.index,
+            child: Tooltip(
+              message: widget.tooltip,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: widget.touchMin,
+                  minHeight: widget.touchMin,
+                ),
+                child: Container(
+                  color: Colors.transparent,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlSpace.xxs,
+                    vertical: GlSpace.sm,
+                  ),
+                  child: DecoratedBox(
+                    decoration: _focused
+                        ? BoxDecoration(
+                            borderRadius: BorderRadius.circular(GlRadius.xs),
+                            border: Border.all(color: p.focus, width: 1.5),
+                          )
+                        : const BoxDecoration(),
+                    child: Padding(
+                      padding: const EdgeInsets.all(GlSpace.xxs),
+                      child: Icon(
+                        Icons.drag_indicator,
+                        size: GlIconSize.md,
+                        color: _focused ? p.accent : p.lineStrong,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -573,31 +628,21 @@ class _PhotoStripHeader extends StatelessWidget {
     final bool touch = context.density.touch;
     return Material(
       color: p.surface,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: touch ? 48 : 38),
-        child: Padding(
-          padding: const EdgeInsets.only(left: GlSpace.lg, right: GlSpace.sm),
-          child: Row(
-        children: <Widget>[
-          Text(
-            l10n.library,
-            style: GlType.section.copyWith(color: p.ink),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            windowMode
-                ? l10n.collageWindowCount(
-                    controller.collagePhotos.length,
-                    controller.collageMaxSlots!,
-                  )
-                : controller.photos.length.toString().padLeft(2, '0'),
-            style: GlType.numeric.copyWith(color: p.ink3),
-          ),
-          const Spacer(),
-          if (isMultiCollage && controller.photos.isNotEmpty) ...<Widget>[
+      child: GlPaneHeader(
+        title: l10n.library,
+        meta: windowMode
+            ? l10n.collageWindowCount(
+                controller.collagePhotos.length,
+                controller.collageMaxSlots!,
+              )
+            : (controller.photos.length == 1
+                  ? l10n.allPhotosOne
+                  : l10n.allPhotos(controller.photos.length)),
+        actions: <Widget>[
+          if (isMultiCollage && controller.photos.isNotEmpty)
             GlCompactPill(
               label: l10n.collageSelectReorder,
-              icon: Icons.tune,
+              icon: Icons.tune_outlined,
               outlined: true,
               onTap: () => _showMediumCollageManager(
                 context,
@@ -605,11 +650,9 @@ class _PhotoStripHeader extends StatelessWidget {
                 onRemovePhoto: onRemovePhoto,
               ),
             ),
-            const SizedBox(width: GlSpace.xs),
-          ],
           if (controller.photos.isNotEmpty)
             PopupMenuButton<_LibraryAction>(
-              tooltip: l10n.deletePhoto,
+              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
               padding: EdgeInsets.zero,
               onSelected: (_LibraryAction action) {
                 switch (action) {
@@ -642,11 +685,11 @@ class _PhotoStripHeader extends StatelessWidget {
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: SizedBox(
-                  width: touch ? 48 : 32,
-                  height: touch ? 48 : 32,
+                  width: touch ? context.density.tapTarget : GlSize.action,
+                  height: touch ? context.density.tapTarget : GlSize.action,
                   child: Icon(
                     Icons.delete_outline,
-                    size: touch ? 18 : 16,
+                    size: touch ? GlIconSize.lg : GlIconSize.md,
                     color: p.ink2,
                   ),
                 ),
@@ -655,12 +698,10 @@ class _PhotoStripHeader extends StatelessWidget {
           GlIconButton(
             icon: Icons.add,
             tooltip: l10n.importPhotos,
-            size: 16,
+            size: GlIconSize.md,
             onPressed: onImport,
           ),
         ],
-          ),
-        ),
       ),
     );
   }
@@ -676,7 +717,7 @@ class _PhotoStrip extends StatelessWidget {
     final GlPalette p = context.gl;
     if (controller.photos.isEmpty) {
       return Container(
-        constraints: const BoxConstraints(minHeight: 70),
+        constraints: const BoxConstraints(minHeight: 72),
         color: p.surface,
         padding: const EdgeInsets.symmetric(
           horizontal: GlSpace.lg,
@@ -696,10 +737,13 @@ class _PhotoStrip extends StatelessWidget {
         ? controller.collagePhotos
         : const <PhotoItem>[];
     return Container(
-      height: 70,
+      height: 72,
       color: p.surface,
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: GlSpace.lg, vertical: 6),
+        padding: const EdgeInsets.symmetric(
+          horizontal: GlSpace.lg,
+          vertical: GlSpace.sm,
+        ),
         scrollDirection: Axis.horizontal,
         itemCount: controller.photos.length,
         separatorBuilder: (BuildContext context, int index) =>
@@ -713,6 +757,7 @@ class _PhotoStrip extends StatelessWidget {
               isMultiCollage && controller.collageStartPhotoIndex == index;
           return GlPhotoStripCard(
             index: index,
+            showIndexBadge: !isMultiCollage,
             thumbnail: Stack(
               fit: StackFit.expand,
               children: <Widget>[
@@ -725,12 +770,12 @@ class _PhotoStrip extends StatelessWidget {
                 ),
                 if (isMultiCollage && orderPos >= 0)
                   Positioned(
-                    top: 3,
-                    left: 3,
+                    top: GlSpace.xs,
+                    left: GlSpace.xs,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 1,
+                        horizontal: GlSpace.xs,
+                        vertical: GlSpace.xxs,
                       ),
                       decoration: BoxDecoration(
                         color: GlPalette.dark.surface.withValues(alpha: 0.78),
@@ -749,8 +794,8 @@ class _PhotoStrip extends StatelessWidget {
                   ),
                 if (isStart)
                   const Positioned(
-                    right: 3,
-                    bottom: 3,
+                    right: GlSpace.xs,
+                    bottom: GlSpace.xs,
                     child: _CollageStartBadge(),
                   ),
               ],

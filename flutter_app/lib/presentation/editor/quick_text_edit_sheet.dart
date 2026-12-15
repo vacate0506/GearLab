@@ -116,19 +116,10 @@ class _GlQuickTextEditSheetState extends State<_GlQuickTextEditSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const GlSheetHandle(),
-          const SizedBox(height: GlSpace.xs),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GlType.section.copyWith(color: p.ink),
-                ),
-              ),
-              const SizedBox(width: GlSpace.sm),
+          GlSheetHeader(
+            title: widget.title,
+            horizontalPadding: 0,
+            actions: <Widget>[
               GlButton(
                 label: l10n.done,
                 variant: GlButtonVariant.primary,
@@ -136,7 +127,7 @@ class _GlQuickTextEditSheetState extends State<_GlQuickTextEditSheet> {
               ),
             ],
           ),
-          const SizedBox(height: GlSpace.md),
+          const SizedBox(height: GlSpace.sm),
           for (int i = 0; i < widget.fields.length; i++) ...<Widget>[
             if (i > 0) const SizedBox(height: GlSpace.md),
             if (multiField) ...<Widget>[
@@ -176,7 +167,7 @@ class _GlQuickTextEditSheetState extends State<_GlQuickTextEditSheet> {
                   GlIconButton(
                     icon: Icons.close,
                     tooltip: l10n.watermarkClearText,
-                    size: 18,
+                    size: GlIconSize.lg,
                     onPressed: () {
                       _controllers[i].clear();
                       widget.fields[i].onChanged('');

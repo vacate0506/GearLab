@@ -685,7 +685,7 @@ void main() {
         final SemanticsHandle sem = tester.ensureSemantics();
         try {
           expect(
-            tester.getSemantics(find.bySemanticsLabel('精选字体: 无衬线')),
+            tester.getSemantics(find.bySemanticsLabel('字体: 无衬线')),
             matchesSemantics(isButton: true, hasTapAction: true),
           );
           expect(

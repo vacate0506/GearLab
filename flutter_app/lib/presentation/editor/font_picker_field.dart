@@ -175,6 +175,7 @@ class _FontPickerFieldState extends State<FontPickerField>
     with WidgetsBindingObserver {
   final GlobalKey _triggerKey = GlobalKey();
   final FocusNode _triggerFocusNode = FocusNode();
+  bool _triggerFocused = false;
   OverlayEntry? _popoverEntry;
   ScrollPosition? _scrollPosition;
   WatermarkFont? _savedFont;
@@ -317,6 +318,7 @@ class _FontPickerFieldState extends State<FontPickerField>
                   controller: widget.controller,
                   committedFont: committedFont,
                   committedCustomFamily: committedCustom,
+                  openBelow: openBelow,
                   onPreview: (_FontOption option) {
                     widget.controller.previewFontTransient(
                       mode: widget.applyMode,
@@ -435,7 +437,7 @@ class _FontPickerFieldState extends State<FontPickerField>
           final String? activeFamily = activeCustom != null
               ? activeCustom.family
               : resolveWatermarkFontFamily(widget.selectedFont);
-          final double badgeSize = touch ? GlSize.action : 30.0;
+          final double badgeSize = GlSize.action;
 
           return Semantics(
             button: true,
@@ -448,14 +450,23 @@ class _FontPickerFieldState extends State<FontPickerField>
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(GlRadius.md),
                 side: BorderSide(
-                  color: _isPopoverOpen ? p.accent : p.line,
-                  width: _isPopoverOpen ? 1.25 : 1.0,
+                  color: _triggerFocused
+                      ? p.focus
+                      : (_isPopoverOpen ? p.accent : p.line),
+                  width: _triggerFocused
+                      ? 1.5
+                      : (_isPopoverOpen ? 1.25 : 1.0),
                 ),
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 focusNode: _triggerFocusNode,
                 mouseCursor: SystemMouseCursors.click,
+                onFocusChange: (bool focused) {
+                  if (_triggerFocused != focused) {
+                    setState(() => _triggerFocused = focused);
+                  }
+                },
                 onTap: () => _openPicker(context),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
@@ -471,11 +482,11 @@ class _FontPickerFieldState extends State<FontPickerField>
                         Container(
                           width: badgeSize,
                           height: badgeSize,
-                          padding: const EdgeInsets.all(2),
+                          padding: const EdgeInsets.all(GlSpace.xxs),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: p.sunken,
-                            borderRadius: BorderRadius.circular(GlRadius.sm),
+                            borderRadius: BorderRadius.circular(GlRadius.xs),
                             border: Border.all(color: p.lineSoft),
                           ),
                           child: FittedBox(
@@ -522,7 +533,7 @@ class _FontPickerFieldState extends State<FontPickerField>
                               : (_isPopoverOpen
                                     ? Icons.keyboard_arrow_up
                                     : Icons.keyboard_arrow_down),
-                          size: 18,
+                          size: GlIconSize.lg,
                           color: _isPopoverOpen ? p.accent : p.ink3,
                         ),
                       ],
@@ -545,6 +556,7 @@ class _DesktopFontPopover extends StatefulWidget {
     required this.controller,
     required this.committedFont,
     required this.committedCustomFamily,
+    required this.openBelow,
     required this.onPreview,
     required this.onRestorePreview,
     required this.onCommit,
@@ -556,6 +568,7 @@ class _DesktopFontPopover extends StatefulWidget {
   final GearLabController controller;
   final WatermarkFont committedFont;
   final String committedCustomFamily;
+  final bool openBelow;
   final ValueChanged<_FontOption> onPreview;
   final VoidCallback onRestorePreview;
   final void Function(_FontOption option, {bool fromKeyboard}) onCommit;
@@ -763,127 +776,146 @@ class _DesktopFontPopoverState extends State<_DesktopFontPopover> {
           );
         }
 
-        return FocusScope(
-          autofocus: true,
-          child: Focus(
-            focusNode: _focusNode,
+        return TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0.0, end: 1.0),
+          duration: context.glDuration(GlDuration.fast),
+          curve: GlCurve.standard,
+          builder: (BuildContext context, double t, Widget? child) {
+            final double dy =
+                (1.0 - t) * (widget.openBelow ? -GlSpace.xs : GlSpace.xs);
+            return Opacity(
+              opacity: t,
+              alwaysIncludeSemantics: true,
+              child: Transform.translate(offset: Offset(0, dy), child: child),
+            );
+          },
+          child: FocusScope(
             autofocus: true,
-            onKeyEvent: (FocusNode node, KeyEvent event) =>
-                _handleKey(options, event),
-            child: Material(
-              color: p.raised,
-              elevation: 10,
-              shadowColor: p.shadow,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(GlRadius.md),
-                side: BorderSide(color: p.line),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Flexible(
-                    child: MouseRegion(
-                      onExit: (_) {
-                        if (_hoveredIndex != null) {
-                          setState(() => _hoveredIndex = null);
-                          if (_keyboardIndex == null) {
-                            widget.onRestorePreview();
+            child: Focus(
+              focusNode: _focusNode,
+              autofocus: true,
+              onKeyEvent: (FocusNode node, KeyEvent event) =>
+                  _handleKey(options, event),
+              child: Material(
+                color: p.raised,
+                elevation: p.isLight ? 8 : 3,
+                shadowColor: p.shadow,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(GlRadius.md),
+                  side: BorderSide(color: p.line),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Flexible(
+                      child: MouseRegion(
+                        onExit: (_) {
+                          if (_hoveredIndex != null) {
+                            setState(() => _hoveredIndex = null);
+                            if (_keyboardIndex == null) {
+                              widget.onRestorePreview();
+                            }
                           }
-                        }
-                      },
-                      child: SingleChildScrollView(
+                        },
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(
+                            GlSpace.sm,
+                            GlSpace.sm,
+                            GlSpace.sm,
+                            GlSpace.xs,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _buildGroupedFontSections(
+                              l10n: l10n,
+                              palette: p,
+                              optionCount: options.length,
+                              hasCustomFonts: customFonts.isNotEmpty,
+                              sectionGap: GlSpace.sm,
+                              headerGap: GlSpace.xs,
+                              buildRow: buildRow,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_pendingDeleteFont != null &&
+                        customById.containsKey(_pendingDeleteFont!.id))
+                      _FontDeleteConfirmBar(
+                        fontName: _pendingDeleteFont!.name,
+                        onCancel: () =>
+                            setState(() => _pendingDeleteFont = null),
+                        onConfirm: () {
+                          final CustomFontEntry target = _pendingDeleteFont!;
+                          setState(() {
+                            _pendingDeleteFont = null;
+                            if (_hoveredIndex != null &&
+                                _hoveredIndex! >= options.length - 1) {
+                              _hoveredIndex = null;
+                            }
+                            if (_keyboardIndex != null &&
+                                _keyboardIndex! >= options.length - 1) {
+                              _keyboardIndex = null;
+                            }
+                          });
+                          widget.onRemoveCustomFont(target);
+                        },
+                      )
+                    else ...<Widget>[
+                      Padding(
                         padding: const EdgeInsets.fromLTRB(
-                          GlSpace.sm,
-                          GlSpace.sm,
-                          GlSpace.sm,
+                          GlSpace.md,
                           GlSpace.xs,
+                          GlSpace.md,
+                          GlSpace.sm,
                         ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: _buildGroupedFontSections(
-                            l10n: l10n,
-                            palette: p,
-                            optionCount: options.length,
-                            hasCustomFonts: customFonts.isNotEmpty,
-                            sectionGap: GlSpace.sm,
-                            headerGap: GlSpace.xs,
-                            buildRow: buildRow,
+                        child: Text(
+                          l10n.fontPreviewHint,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.micro.copyWith(color: p.ink3),
+                        ),
+                      ),
+                      Divider(height: 1, thickness: 1, color: p.line),
+                      InkWell(
+                        mouseCursor: SystemMouseCursors.click,
+                        onTap: widget.onImportFont,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: context.density.tapTarget,
                           ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_pendingDeleteFont != null &&
-                      customById.containsKey(_pendingDeleteFont!.id))
-                    _FontDeleteConfirmBar(
-                      fontName: _pendingDeleteFont!.name,
-                      onCancel: () => setState(() => _pendingDeleteFont = null),
-                      onConfirm: () {
-                        final CustomFontEntry target = _pendingDeleteFont!;
-                        setState(() {
-                          _pendingDeleteFont = null;
-                          if (_hoveredIndex != null &&
-                              _hoveredIndex! >= options.length - 1) {
-                            _hoveredIndex = null;
-                          }
-                          if (_keyboardIndex != null &&
-                              _keyboardIndex! >= options.length - 1) {
-                            _keyboardIndex = null;
-                          }
-                        });
-                        widget.onRemoveCustomFont(target);
-                      },
-                    )
-                  else ...<Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        GlSpace.md,
-                        GlSpace.xs,
-                        GlSpace.md,
-                        GlSpace.sm,
-                      ),
-                      child: Text(
-                        l10n.fontPreviewHint,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GlType.micro.copyWith(color: p.ink3),
-                      ),
-                    ),
-                    Divider(height: 1, thickness: 1, color: p.line),
-                    InkWell(
-                      mouseCursor: SystemMouseCursors.click,
-                      onTap: widget.onImportFont,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: context.density.tapTarget,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: GlSpace.md,
-                            vertical: GlSpace.sm,
-                          ),
-                          child: Row(
-                            children: <Widget>[
-                              Icon(Icons.add, size: 15, color: p.ink2),
-                              const SizedBox(width: GlSpace.sm),
-                              Expanded(
-                                child: Text(
-                                  l10n.fontImportLocal,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GlType.label.copyWith(color: p.ink),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: GlSpace.md,
+                              vertical: GlSpace.sm,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.add,
+                                  size: GlIconSize.md,
+                                  color: p.ink2,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: GlSpace.sm),
+                                Expanded(
+                                  child: Text(
+                                    l10n.fontImportLocal,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GlType.label.copyWith(color: p.ink),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -997,30 +1029,11 @@ class _MobileFontSheetBodyState extends State<_MobileFontSheetBody> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const GlSheetHandle(bottomMargin: 0),
               Padding(
-                padding: EdgeInsets.fromLTRB(
-                  GlSpace.lg + pad.left,
-                  GlSpace.sm,
-                  GlSpace.sm + pad.right,
-                  GlSpace.sm,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        l10n.fontPickerTitle,
-                        style: GlType.heading.copyWith(color: p.ink),
-                      ),
-                    ),
-                    GlIconButton(
-                      icon: Icons.close,
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonLabel,
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
+                padding: EdgeInsets.only(left: pad.left, right: pad.right),
+                child: GlSheetHeader(
+                  title: l10n.fontPickerTitle,
+                  onClose: () => Navigator.of(context).pop(),
                 ),
               ),
               Divider(height: 1, thickness: 1, color: p.line),
@@ -1205,10 +1218,10 @@ class _FontSpecimenRow extends StatelessWidget {
         : (compactDesktop ? GlSize.action : 36.0);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
+      padding: const EdgeInsets.symmetric(vertical: GlSpace.xxs),
       child: Material(
         color: bgColor,
-        borderRadius: BorderRadius.circular(GlRadius.sm),
+        borderRadius: BorderRadius.circular(GlRadius.xs),
         clipBehavior: Clip.antiAlias,
         child: Row(
           children: <Widget>[
@@ -1264,7 +1277,11 @@ class _FontSpecimenRow extends StatelessWidget {
                           ),
                           if (selected) ...<Widget>[
                             const SizedBox(width: GlSpace.xs),
-                            Icon(Icons.check, size: 15, color: p.accent),
+                            Icon(
+                              Icons.check,
+                              size: GlIconSize.md,
+                              color: p.accent,
+                            ),
                           ],
                         ],
                       ),
@@ -1277,7 +1294,7 @@ class _FontSpecimenRow extends StatelessWidget {
               GlIconButton(
                 icon: Icons.close,
                 tooltip: removeTooltip ?? '',
-                size: 14,
+                size: GlIconSize.sm,
                 onPressed: onRemove,
               ),
               const SizedBox(width: GlSpace.xs),

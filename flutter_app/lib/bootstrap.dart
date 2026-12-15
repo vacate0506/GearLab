@@ -43,41 +43,65 @@ class _SafeModeErrorCard extends StatelessWidget {
       textDirection: TextDirection.ltr,
       child: ColoredBox(
         color: p.canvas,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Container(
-              margin: const EdgeInsets.all(GlSpace.lg),
-              padding: const EdgeInsets.all(GlSpace.lg),
-              decoration: BoxDecoration(
-                color: p.raised,
-                borderRadius: BorderRadius.circular(GlRadius.lg),
-                border: Border.all(color: p.lineStrong),
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            if (constraints.maxHeight < 120 || constraints.maxWidth < 160) {
+              return ClipRect(
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Padding(
+                      padding: const EdgeInsets.all(GlSpace.xs),
+                      child: Text(
+                        '!',
+                        style: GlType.heading.copyWith(color: p.danger),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(GlSpace.lg),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: GlBreakpoint.narrowModal,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(GlSpace.lg),
+                    decoration: BoxDecoration(
+                      color: p.raised,
+                      borderRadius: BorderRadius.circular(GlRadius.lg),
+                      border: Border.all(color: p.lineStrong),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'GearLab $kAppVersion — Safe Mode',
+                          style: GlType.heading.copyWith(color: p.ink),
+                        ),
+                        const SizedBox(height: GlSpace.sm),
+                        Text(
+                          'An unexpected UI error occurred. Restart GearLab or install the latest release from $kGitHubReleasesUrl.',
+                          style: GlType.body.copyWith(color: p.ink2),
+                        ),
+                        const SizedBox(height: GlSpace.sm),
+                        Text(
+                          summary,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: GlType.caption.copyWith(color: p.danger),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    'GearLab $kAppVersion — Safe Mode',
-                    style: GlType.heading.copyWith(color: p.ink),
-                  ),
-                  const SizedBox(height: GlSpace.sm),
-                  Text(
-                    'An unexpected UI error occurred. Restart GearLab or install the latest release from $kGitHubReleasesUrl.',
-                    style: GlType.body.copyWith(color: p.ink2),
-                  ),
-                  const SizedBox(height: GlSpace.sm),
-                  Text(
-                    summary,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: GlType.caption.copyWith(color: p.danger),
-                  ),
-                ],
-              ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );

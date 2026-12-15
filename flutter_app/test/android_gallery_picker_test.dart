@@ -82,7 +82,7 @@ void main() {
       expect(find.text('导入 (0)'), findsNothing);
 
       // Sort popover switches from Date Added to Date Taken.
-      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.tap(find.byIcon(Icons.tune_outlined));
       await tester.pumpAndSettle();
       expect(find.text('添加日期'), findsOneWidget);
       expect(find.text('拍摄日期'), findsOneWidget);
@@ -99,7 +99,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('导入 (1)'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
 
       // Returning keeps selection mode; tapping tray removes the selected photo.
@@ -109,7 +109,7 @@ void main() {
       expect(find.text('导入 (0)'), findsOneWidget);
 
       // Motion-only filter hides static photos and lets user pick the motion photo.
-      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.tap(find.byIcon(Icons.tune_outlined));
       await tester.pumpAndSettle();
       await tester.tap(find.text('仅看实况'));
       await tester.pumpAndSettle();
@@ -337,6 +337,48 @@ void main() {
       expect(controller.lastImportCancelled, isFalse);
       expect(controller.importing, isFalse);
       expect(controller.importProgress.value, isNull);
+    },
+  );
+
+  testWidgets(
+    'AndroidGalleryPicker fullscreen browse bar survives narrow 360dp viewport at 1.5x English text scale',
+    (WidgetTester tester) async {
+      setViewport(tester, const Size(360, 720));
+      final FakeAppPlatform fake = FakeAppPlatform.android(inAppGalleryEnabled: true)
+        ..galleryAlbums = const <GalleryAlbum>[
+          GalleryAlbum(id: 'cam', name: 'Camera', count: 1),
+        ]
+        ..galleryAssets = const <GalleryAsset>[
+          GalleryAsset(
+            id: '401',
+            name: 'DSC_401.jpg',
+            width: 3000,
+            height: 2000,
+            size: 2000000,
+            dateModified: 1796640000,
+            isMotionPhoto: false,
+          ),
+        ]
+        ..galleryThumbnails = <String, Uint8List>{'401': tinyPngBytes};
+
+      await tester.pumpWidget(
+        wrapTestApp(
+          touch: true,
+          locale: const Locale('en'),
+          textScaleFactor: 1.5,
+          AndroidGalleryPicker(
+            platform: fake,
+            initialPermission: GalleryPermissionState.granted,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.bySemanticsLabel('DSC_401.jpg Preview photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add to selection'), findsOneWidget);
+      expect(find.text('Import photo'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

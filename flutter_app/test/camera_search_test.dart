@@ -42,9 +42,14 @@ void main() {
     expect(idsFor('α6700'), contains('sony-a6700'));
     expect(idsFor('索尼6700'), contains('sony-a6700'));
     expect(idsFor('佳能r62'), contains('canon-eos-r6-mark-ii'));
+    expect(idsFor('佳能rp'), contains('canon-eos-rp'));
     expect(idsFor('佳能m6'), contains('canon-eos-m6'));
     expect(idsFor('a7r3'), contains('sony-a7r-iii'));
+    expect(idsFor('a7r4'), contains('sony-a7r-iv'));
+    expect(idsFor('a7r6'), contains('sony-a7r-vi'));
     expect(idsFor('索尼r3'), contains('sony-a7r-iii'));
+    expect(idsFor('尼康d850'), contains('nikon-d850'));
+    expect(idsFor('奥巴em1x'), contains('olympus-em1x'));
     expect(idsFor('a1 2'), contains('sony-a1-ii'));
     expect(idsFor('适马fp'), containsAll(<String>['sigma-fp', 'sigma-fp-ii']));
     expect(idsFor('大疆pocket3'), contains('dji-osmo-pocket-3'));

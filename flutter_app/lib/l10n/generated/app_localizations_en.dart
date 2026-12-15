@@ -43,14 +43,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emptyLibraryBody =>
-      'Imported photos line up here like a contact sheet.';
+      'Imported photos line up here like a contact sheet';
 
   @override
   String get emptyStageTitle => 'Put your photos inside a camera';
 
   @override
   String get emptyStageBody =>
-      'Import a photo, choose a camera body, and export a 1:1 composition.';
+      'Import a photo, frame it inside a camera body, and export at full quality';
 
   @override
   String get sectionCamera => 'Camera';
@@ -62,7 +62,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sectionLayout => 'Layout';
 
   @override
-  String get sectionBackground => 'Camera band';
+  String get sectionBackground => 'Backdrop';
 
   @override
   String get sectionScreen => 'Screen';
@@ -77,7 +77,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabLayout => 'Layout';
 
   @override
-  String get tabBackground => 'Background';
+  String get tabBackground => 'Backdrop';
 
   @override
   String browseAllCameras(Object count) {
@@ -85,7 +85,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get cameraPanelNote => 'Pick a body to apply it to the current photo.';
+  String get cameraPanelNote => 'Pick a body to apply it to the current photo';
 
   @override
   String get cameraSearchHint => 'Search brand or model';
@@ -193,7 +193,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraFieldLocation => 'Location';
 
   @override
-  String get cameraLocationHint => 'Add location (syncs with all)';
+  String get cameraLocationHint => 'Add location';
 
   @override
   String get cameraLocationSyncNote => 'Location syncs across all photos';
@@ -209,10 +209,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get layoutNote =>
-      'Photos are never cropped; hiding text keeps the selected layout split.';
+      'Photos are never cropped; hiding text keeps the selected layout split';
 
   @override
-  String get backgroundLabel => 'Camera band color';
+  String get backgroundLabel => 'Backdrop color';
+
+  @override
+  String get backdropColorLabel => 'Backdrop color';
 
   @override
   String get fill => 'Fill';
@@ -224,14 +227,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get glare => 'Glare';
 
   @override
-  String get screenNote => 'Fill covers the screen; Fit keeps the black bezel.';
+  String get screenNote => 'Fill covers the screen; Fit keeps the black bezel';
 
   @override
   String get exportTitle => 'Export';
 
   @override
   String get exportSubtitle =>
-      'Each photo uses its own layout and exports locally.';
+      'Each photo uses its own layout and exports locally';
 
   @override
   String get scope => 'Scope';
@@ -263,7 +266,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quality => 'JPG quality';
 
   @override
-  String get qualityHint => 'Default 90: balanced crisp quality and file size.';
+  String get qualityHint => 'Default 90: balanced crisp quality and file size';
 
   @override
   String get saveTo => 'Save to';
@@ -278,7 +281,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get galleryFolder => 'Gallery · GearLab';
 
   @override
-  String get galleryNote => 'Saved to the GearLab album in your gallery.';
+  String get galleryNote => 'Saved to the GearLab album in your gallery';
 
   @override
   String get cancel => 'Cancel';
@@ -307,11 +310,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String exportDoneBody(Object count) {
-    return '$count works exported.';
+    return '$count works exported';
   }
 
   @override
-  String get exportDoneBodyOne => '1 work exported.';
+  String get exportDoneBodyOne => '1 work exported';
 
   @override
   String get exportOpenFolder => 'Open folder';
@@ -326,12 +329,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportClose => 'Done';
 
   @override
-  String exportFailed(Object count) {
-    return 'Exported with $count failures:';
+  String get exportFailedTitle => 'Export failed';
+
+  @override
+  String get exportPartialTitle => 'Export finished with errors';
+
+  @override
+  String exportPartialBody(int ok, int failed) {
+    return '$ok exported, $failed failed';
   }
 
   @override
-  String get exportGallerySaved => 'Saved to the GearLab album.';
+  String exportAllFailedBody(int count) {
+    return '$count exports failed';
+  }
+
+  @override
+  String exportMoreErrors(int count) {
+    return 'and $count more errors';
+  }
+
+  @override
+  String get exportErrorUnknown =>
+      'Export failed. Retry or try a smaller output size';
+
+  @override
+  String get exportGallerySaved => 'Saved to the GearLab album';
 
   @override
   String get clearPhotos => 'Clear';
@@ -340,8 +363,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clearConfirmTitle => 'Clear the library?';
 
   @override
-  String get clearConfirmBody =>
-      'Files stay on disk; they are only removed from the editor.';
+  String clearConfirmBody(int count) {
+    return 'Removes all $count photos, their layout edits, and undo history. This cannot be undone (original files on disk stay untouched).';
+  }
 
   @override
   String get deletePhoto => 'Remove photo';
@@ -394,7 +418,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String stageFooterWidth(Object width) {
-    return '$width PX';
+    return '$width px';
   }
 
   @override
@@ -418,11 +442,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get preferencesNote =>
-      'Preferences are saved on this device and restored next launch.';
+      'Preferences are saved on this device and restored next launch';
 
   @override
   String get aboutLocal =>
-      'All photo processing stays on this device; photos are never uploaded.';
+      'All photo processing stays on this device; photos are never uploaded';
 
   @override
   String get watermarkSectionText => 'Text & EXIF';
@@ -440,7 +464,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watermarkTabBackdrop => 'Backdrop';
 
   @override
-  String get watermarkTabFrame => 'Frame';
+  String get watermarkTabFrame => 'Style';
 
   @override
   String get watermarkUse35mm => '35mm equiv. focal';
@@ -455,7 +479,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watermarkItalic => 'Italic';
 
   @override
-  String get watermarkBgBlur => 'Blur glass';
+  String get watermarkBgBlur => 'Frosted blur';
 
   @override
   String get watermarkBgSolid => 'Solid border';
@@ -491,7 +515,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watermarkFieldLens => 'Lens';
 
   @override
-  String get watermarkFieldDate => 'Date';
+  String get watermarkFieldDate => 'Date & time';
 
   @override
   String get watermarkFieldCustom => 'Custom text';
@@ -518,7 +542,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watermarkTextColorAuto => 'Auto';
 
   @override
-  String get stageFooterWatermark => 'Watermark';
+  String get stageFooterWatermark => 'Frame';
 
   @override
   String get modeCameraShort => 'Camera';
@@ -563,16 +587,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collageTabStyle => 'Style';
 
   @override
-  String get collageTplGrid9 => '3×3 Grid';
+  String get collageTplGrid9 => '3×3 grid';
 
   @override
   String get collageTplGrid9Numbered => 'Numbered 9';
 
   @override
-  String get collageTplGrid4 => '2×2 Grid';
+  String get collageTplGrid4 => '2×2 grid';
 
   @override
-  String get collageTplGrid6 => '2×3 Grid';
+  String get collageTplGrid6 => '2×3 grid';
 
   @override
   String get collageTplTriptych => 'Triptych';
@@ -587,7 +611,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collageTplBeforeAfterH => 'Side by side';
 
   @override
-  String get collageTplBeforeAfterV => 'Top / Bottom';
+  String get collageTplBeforeAfterV => 'Top / bottom';
 
   @override
   String get collageAspectAuto => 'Auto';
@@ -605,7 +629,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collageShowHeader => 'Header title';
 
   @override
-  String get collageHeaderHint => 'e.g. Some moments...';
+  String get collageHeaderHint => 'e.g. Autumn walk';
 
   @override
   String get collageShowNumbers => 'Show numbers';
@@ -628,7 +652,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dockPhotos => 'Photos';
 
   @override
-  String get dockCollapse => 'Done';
+  String get dockCollapse => 'Collapse';
 
   @override
   String get sheetExpand => 'Expand panel';
@@ -644,21 +668,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String exportCancelledBody(Object count) {
-    return 'Export stopped after $count images.';
+    return 'Export stopped after $count images';
   }
 
   @override
-  String get exportCancelledNone => 'Export stopped before any file was saved.';
+  String get exportCancelledNone => 'Export stopped before any file was saved';
 
   @override
   String get collageDragHint => 'Drag to reorder';
 
   @override
-  String get aboutSection => 'About & Updates';
+  String get aboutSection => 'About & updates';
 
   @override
   String currentVersion(Object version) {
-    return 'Version v$version';
+    return 'Version $version';
   }
 
   @override
@@ -669,7 +693,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String updateAvailable(Object version) {
-    return 'New version v$version available';
+    return 'New version $version available';
   }
 
   @override
@@ -698,7 +722,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watermarkModelHint => 'e.g. Nikon Z5II / Leica M6';
 
   @override
-  String get watermarkParamsHint => 'e.g. 35mm  f/2.0  1/500s  ISO 100';
+  String get watermarkParamsHint => 'e.g. 35mm f/2.0 1/500s ISO 100';
 
   @override
   String get watermarkLensHint => 'e.g. NIKKOR Z 35mm f/1.8 S';
@@ -752,13 +776,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collageSectionSlice => 'Social slice';
 
   @override
-  String get collageTplSlice9 => '3×3 Slice';
+  String get collageTplSlice9 => '3×3 slice';
 
   @override
-  String get collageTplSlice3 => '1×3 Strip';
+  String get collageTplSlice3 => '1×3 strip';
 
   @override
-  String get collageTplSlice4 => '2×2 Slice';
+  String get collageTplSlice4 => '2×2 slice';
 
   @override
   String collageSliceCount(Object count) {
@@ -772,7 +796,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String collageSliceNote(Object count) {
-    return 'Slices the active photo seamlessly into $count separate files';
+    return 'Slices the active photo into $count separate files';
   }
 
   @override
@@ -879,11 +903,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String collageStageLiveCount(Object count) {
-    return '$count Live';
+    return '$count live';
   }
 
   @override
-  String get galleryPickerAllPhotos => 'All Photos';
+  String get galleryPickerAllPhotos => 'All photos';
 
   @override
   String get galleryPickerMotionOnly => 'Live only';
@@ -905,7 +929,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get galleryPickerEmpty => 'No photos in this album';
 
   @override
-  String get galleryPickerEmptyMotion => 'No motion photos in this album';
+  String get galleryPickerEmptyMotion => 'No live photos in this album';
 
   @override
   String get galleryPickerSelectAlbum => 'Select album';
@@ -1200,10 +1224,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraLandscapeLayoutCompact => 'Compact split';
 
   @override
-  String get cameraLandscapeLayoutSquare => '1:1 Square';
+  String get cameraLandscapeLayoutSquare => '1:1 square';
 
   @override
-  String get cameraLandscapeLayoutPortrait45 => '4:5 Portrait';
+  String get cameraLandscapeLayoutPortrait45 => '4:5 portrait';
 
   @override
   String get splitStackCompactValue => '38:62 top/bottom';
@@ -1218,10 +1242,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraPortraitLayoutCompact => 'Compact split';
 
   @override
-  String get cameraPortraitLayoutSquare => '1:1 Square';
+  String get cameraPortraitLayoutSquare => '1:1 square';
 
   @override
-  String get cameraPortraitLayoutWide169 => '16:9 Wide';
+  String get cameraPortraitLayoutWide169 => '16:9 wide';
 
   @override
   String get cameraPortraitOrder => 'Side order';
@@ -1263,11 +1287,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cameraSoloLayoutNote =>
-      'Photo stays inside the camera screen on your chosen backdrop.';
+      'Photo stays inside the camera screen on your chosen backdrop';
 
   @override
   String get cameraSoloFilmLayoutNote =>
-      'Screenless bodies display front view on your chosen backdrop.';
+      'Screenless bodies display front view on your chosen backdrop';
 
   @override
   String get releaseNotesTag => 'Release notes';
@@ -1288,7 +1312,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get releaseHighlight3 =>
-      'Added 20-step Style & EXIF Undo/Redo (Ctrl/Cmd+Z / Shift+Z), scoped mode reset, and undoable Sync All';
+      'Added 20-step Style & EXIF Undo/Redo, scoped mode reset, and undoable Sync All';
 
   @override
   String get releaseHighlight4 =>
@@ -1306,12 +1330,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String updateDialogTitle(String version) {
-    return 'Version v$version available';
+    return 'Version $version available';
   }
 
   @override
   String get updateDialogBody =>
-      'A newer build is available on GitHub Releases.';
+      'A newer build is available on GitHub Releases';
 
   @override
   String get updateIgnoreVersion => 'Skip version';
@@ -1383,21 +1407,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emptyStageWatermarkBody =>
-      'Auto-reads camera, lens, and exposure into a frosted blur or solid gallery frame.';
+      'Auto-reads camera, lens, and exposure into a frosted blur or solid gallery frame';
 
   @override
   String get emptyStageFilmTitle => 'Wrap your photo in classic film rebates';
 
   @override
   String get emptyStageFilmBody =>
-      '25 slide, negative, and B&W film stocks with authentic rebates and quartz date back.';
+      '25 slide, negative, and B&W film stocks with film rebates and quartz date back';
 
   @override
   String get emptyStageCollageTitle => 'Bind your photos into a collage';
 
   @override
   String get emptyStageCollageBody =>
-      'Build grids, long strips, before/after pairs, or social slices with per-cell crop pan.';
+      'Build grids, long strips, before/after pairs, or social slices with per-cell crop pan';
 
   @override
   String get exifPendingImport => 'Auto-read after importing a photo';
@@ -1442,7 +1466,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get galleryPickerLoadFailedHint =>
-      'Check gallery permission and try again.';
+      'Check gallery permission and try again';
 
   @override
   String get retry => 'Retry';
@@ -1568,7 +1592,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customCameraEmptyHint =>
-      'Upload a transparent or white-background camera or drone photo, frame its LCD if any, and reuse it anytime.';
+      'Upload a transparent or white-background camera or drone photo, frame its LCD if any, and reuse it anytime';
 
   @override
   String get customCameraEditTooltip => 'Edit template';
@@ -1640,4 +1664,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customCameraActionMoveDown => 'Move frame down';
+
+  @override
+  String get clearSearch => 'Clear search';
+
+  @override
+  String get sectionLayoutAndScreen => 'Layout & screen';
+
+  @override
+  String get syncAllTooltip => 'Applies subsequent style changes to all photos';
 }
