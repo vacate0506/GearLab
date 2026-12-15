@@ -83,107 +83,156 @@ class _AndroidScheme2ShellState extends State<_AndroidScheme2Shell> {
         !widget.controller.currentStyle.collage.template.isSlice;
     final EdgeInsets padding = MediaQuery.paddingOf(context);
     final bool keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final double availH = constraints.maxHeight;
-        final bool showDock = !keyboardVisible;
-        final double chromeReserve =
-            padding.top +
-            60.0 +
-            (showDock ? padding.bottom + GlSize.dockHeight + 2.0 : 0.0);
-        final double bodyBudget = math.max(0.0, availH - chromeReserve);
-        // Keep a generous photo preview when tall, while yielding cleanly when
-        // the soft keyboard or landscape viewport compresses vertical space.
-        const double kMinSheetHeight = 128.0;
-        final double minStage = keyboardVisible
-            ? math.min(48.0, bodyBudget * 0.16)
-            : math.min(148.0, bodyBudget * 0.36);
-        final double maxSheet = math.max(0.0, bodyBudget - minStage);
-        final bool hideStageForSheet =
-            widget.activeSheet != null &&
-            (keyboardVisible
-                ? maxSheet < kMinSheetHeight
-                : (maxSheet < kMinSheetHeight &&
-                      bodyBudget >= kMinSheetHeight));
-        final double effectiveBudget = hideStageForSheet
-            ? bodyBudget
-            : maxSheet;
-        final double preferredSheet = _sheetExpanded
-            ? (availH * 0.60).clamp(280.0, 520.0)
-            : (multiCollagePhotoSheet
-                  ? (availH * 0.42).clamp(288.0, 376.0)
-                  : (availH * 0.44).clamp(220.0, 396.0));
-        final bool keepSheetOpen =
-            widget.activeSheet != null &&
-            (keyboardVisible || effectiveBudget >= 96.0);
-        final double sheetHeight = keepSheetOpen
-            ? math.min(preferredSheet, effectiveBudget)
-            : 0.0;
-        final Widget? sheetWidget = keepSheetOpen
-            ? _AndroidBottomSheet(
-                controller: widget.controller,
-                sheetIndex: widget.activeSheet!,
-                expanded: _sheetExpanded,
-                wmCustomController: widget.wmCustomController,
-                wmCustomFocus: widget.wmCustomFocus,
-                collageHeaderController: widget.collageHeaderController,
-                collageHeaderFocus: widget.collageHeaderFocus,
-                onImport: widget.onImport,
-                onClear: widget.onClear,
-                onRemovePhoto: widget.onRemovePhoto,
-                onToggleSyncAll: widget.onToggleSyncAll,
-                onReset: widget.onReset,
-                canUndo: widget.canUndo,
-                onUndo: widget.onUndo,
-                onExpandToggle: () => _handleSheetDrag(!_sheetExpanded),
-                onDragUp: () => _handleSheetDrag(true),
-                onDragDown: () => _handleSheetDrag(false),
-                onCollapse: () {
-                  if (_sheetExpanded) setState(() => _sheetExpanded = false);
-                  widget.onCollapseSheet();
-                },
-              )
-            : null;
-        return Column(
-          children: <Widget>[
-            _AndroidTopBar(
-              controller: widget.controller,
-              onExport: widget.onExport,
-              onToggleSyncAll: widget.onToggleSyncAll,
-              onReset: widget.onReset,
-              onPreferences: widget.onPreferences,
-              canUndo: widget.canUndo,
-              canRedo: widget.canRedo,
-              onUndo: widget.onUndo,
-              onRedo: widget.onRedo,
-            ),
-            if (!hideStageForSheet)
-              Expanded(
-                child: _StagePane(
+    final bool touch = context.density.touch;
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.controller.eyedropperActive,
+      builder: (BuildContext context, bool picking, Widget? _) {
+        final bool touchPicking =
+            touch &&
+            picking &&
+            widget.controller.currentStyle.mode == ComposeMode.camera &&
+            !widget.controller.currentStyle.cameraOnly &&
+            widget.controller.currentStyle.cameraBgStyle ==
+                CameraBgStyle.solid &&
+            widget.controller.selectedPhoto != null;
+        return LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double availH = constraints.maxHeight;
+            final bool showDock = !keyboardVisible && !touchPicking;
+            final double textScale = MediaQuery.textScalerOf(context).scale(1.0);
+            final double topBarReserve =
+                60.0 + ((textScale - 1.0).clamp(0.0, 1.0) * 28.0);
+            final double chromeReserve =
+                padding.top +
+                topBarReserve +
+                (showDock ? padding.bottom + GlSize.dockHeight + 2.0 : 0.0);
+            final double bodyBudget = math.max(0.0, availH - chromeReserve);
+            // Keep a generous photo preview when tall, while yielding cleanly when
+            // the soft keyboard or landscape viewport compresses vertical space.
+            const double kMinSheetHeight = 128.0;
+            final double minStage = keyboardVisible
+                ? math.min(48.0, bodyBudget * 0.16)
+                : math.min(148.0, bodyBudget * 0.36);
+            final double maxSheet = math.max(0.0, bodyBudget - minStage);
+            final bool hideStageForSheet =
+                widget.activeSheet != null &&
+                (keyboardVisible
+                    ? maxSheet < kMinSheetHeight
+                    : (maxSheet < kMinSheetHeight &&
+                          bodyBudget >= kMinSheetHeight));
+            final double effectiveBudget = hideStageForSheet
+                ? bodyBudget
+                : maxSheet;
+            final double preferredSheet = _sheetExpanded
+                ? (availH * 0.60).clamp(280.0, 520.0)
+                : (multiCollagePhotoSheet
+                      ? (availH * 0.42).clamp(288.0, 376.0)
+                      : (availH * 0.44).clamp(220.0, 396.0));
+            final bool keepSheetOpen =
+                widget.activeSheet != null &&
+                (keyboardVisible || effectiveBudget >= 96.0);
+            final double sheetHeight = keepSheetOpen
+                ? math.min(preferredSheet, effectiveBudget)
+                : 0.0;
+            final Widget? sheetWidget = keepSheetOpen
+                ? _AndroidBottomSheet(
+                    controller: widget.controller,
+                    sheetIndex: widget.activeSheet!,
+                    expanded: _sheetExpanded,
+                    wmCustomController: widget.wmCustomController,
+                    wmCustomFocus: widget.wmCustomFocus,
+                    collageHeaderController: widget.collageHeaderController,
+                    collageHeaderFocus: widget.collageHeaderFocus,
+                    onImport: widget.onImport,
+                    onClear: widget.onClear,
+                    onRemovePhoto: widget.onRemovePhoto,
+                    onToggleSyncAll: widget.onToggleSyncAll,
+                    onReset: widget.onReset,
+                    canUndo: widget.canUndo,
+                    canRedo: widget.canRedo,
+                    onUndo: widget.onUndo,
+                    onRedo: widget.onRedo,
+                    onExpandToggle: () => _handleSheetDrag(!_sheetExpanded),
+                    onDragUp: () => _handleSheetDrag(true),
+                    onDragDown: () => _handleSheetDrag(false),
+                    onCollapse: () {
+                      if (_sheetExpanded) setState(() => _sheetExpanded = false);
+                      widget.onCollapseSheet();
+                    },
+                  )
+                : null;
+            final bool showCollapsedSync =
+                widget.controller.currentStyle.mode != ComposeMode.collage &&
+                widget.controller.photos.length > 1;
+            final bool showCollapsedQuickBar =
+                !keepSheetOpen &&
+                showDock &&
+                widget.controller.photos.isNotEmpty &&
+                availH >= GlBreakpoint.compactHeight &&
+                (widget.canUndo || widget.canRedo || showCollapsedSync);
+            return Column(
+              children: <Widget>[
+                _AndroidTopBar(
                   controller: widget.controller,
-                  onImport: widget.onImport,
-                  minimalChrome: true,
-                  onBackdropTap: keepSheetOpen
-                      ? () {
-                          if (_sheetExpanded) {
-                            setState(() => _sheetExpanded = false);
-                          }
-                          widget.onCollapseSheet();
-                        }
-                      : null,
+                  onExport: widget.onExport,
+                  onToggleSyncAll: widget.onToggleSyncAll,
+                  onReset: widget.onReset,
+                  onPreferences: widget.onPreferences,
+                  canUndo: widget.canUndo,
+                  canRedo: widget.canRedo,
+                  onUndo: widget.onUndo,
+                  onRedo: widget.onRedo,
                 ),
-              ),
-            if (sheetWidget != null)
-              hideStageForSheet
-                  ? Expanded(child: sheetWidget)
-                  : SizedBox(height: sheetHeight, child: sheetWidget),
-            if (showDock)
-              _AndroidDock(
-                controller: widget.controller,
-                activeSheet: widget.activeSheet,
-                onTapItem: widget.onToggleSheet,
-              ),
-          ],
+                if (!hideStageForSheet)
+                  Expanded(
+                    child: Stack(
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: _StagePane(
+                            controller: widget.controller,
+                            onImport: widget.onImport,
+                            minimalChrome: true,
+                            onBackdropTap: keepSheetOpen
+                                ? () {
+                                    if (_sheetExpanded) {
+                                      setState(() => _sheetExpanded = false);
+                                    }
+                                    widget.onCollapseSheet();
+                                  }
+                                : null,
+                          ),
+                        ),
+                        if (showCollapsedQuickBar)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: GlSpace.xs,
+                            child: _AndroidCollapsedQuickBar(
+                              controller: widget.controller,
+                              canUndo: widget.canUndo,
+                              canRedo: widget.canRedo,
+                              showSync: showCollapsedSync,
+                              onUndo: widget.onUndo,
+                              onRedo: widget.onRedo,
+                              onToggleSyncAll: widget.onToggleSyncAll,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (sheetWidget != null)
+                  hideStageForSheet
+                      ? Expanded(child: sheetWidget)
+                      : SizedBox(height: sheetHeight, child: sheetWidget),
+                if (showDock)
+                  _AndroidDock(
+                    controller: widget.controller,
+                    activeSheet: widget.activeSheet,
+                    onTapItem: widget.onToggleSheet,
+                  ),
+              ],
+            );
+          },
         );
       },
     );
@@ -330,37 +379,12 @@ class _AndroidTopBar extends StatelessWidget {
                     child: SizedBox(
                       width: context.density.tapTarget,
                       height: context.density.tapTarget,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: <Widget>[
-                          Icon(
-                            Icons.more_vert,
-                            size: GlIconSize.touch,
-                            color: p.ink2,
-                          ),
-                          if (controller.syncAll &&
-                              controller.currentStyle.mode !=
-                                  ComposeMode.collage &&
-                              controller.photos.length > 1)
-                            Positioned(
-                              top: GlSpace.sm,
-                              right: GlSpace.sm,
-                              child: ExcludeSemantics(
-                                child: Container(
-                                  width: GlSpace.sm,
-                                  height: GlSpace.sm,
-                                  decoration: BoxDecoration(
-                                    color: p.accent,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: p.surface,
-                                      width: 1,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                      child: Center(
+                        child: Icon(
+                          Icons.more_vert,
+                          size: GlIconSize.touch,
+                          color: p.ink2,
+                        ),
                       ),
                     ),
                   ),
@@ -411,6 +435,92 @@ class _AndroidTopBar extends StatelessWidget {
   }
 }
 
+class _AndroidCollapsedQuickBar extends StatelessWidget {
+  const _AndroidCollapsedQuickBar({
+    required this.controller,
+    required this.canUndo,
+    required this.canRedo,
+    required this.showSync,
+    required this.onUndo,
+    required this.onRedo,
+    required this.onToggleSyncAll,
+  });
+
+  final GearLabController controller;
+  final bool canUndo;
+  final bool canRedo;
+  final bool showSync;
+  final VoidCallback onUndo;
+  final VoidCallback onRedo;
+  final VoidCallback onToggleSyncAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
+    return Padding(
+      key: const ValueKey<String>('mobile_collapsed_quick_bar'),
+      padding: EdgeInsets.only(
+        left: GlSpace.md + safe.left,
+        right: GlSpace.md + safe.right,
+      ),
+      child: Center(
+        child: Material(
+          color: p.surface.withValues(alpha: 0.94),
+          elevation: 2,
+          shadowColor: p.shadow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GlRadius.pill),
+            side: BorderSide(color: p.line),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: GlSpace.xs),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                GlIconButton(
+                  icon: Icons.undo,
+                  tooltip: l10n.undo,
+                  size: GlIconSize.touch,
+                  onPressed: canUndo ? onUndo : null,
+                ),
+                GlIconButton(
+                  icon: Icons.redo,
+                  tooltip: l10n.redo,
+                  size: GlIconSize.touch,
+                  onPressed: canRedo ? onRedo : null,
+                ),
+                if (showSync) ...<Widget>[
+                  Container(
+                    width: 1,
+                    height: GlIconSize.touch,
+                    margin: const EdgeInsets.symmetric(horizontal: GlSpace.xs),
+                    color: p.line,
+                  ),
+                  Flexible(
+                    child: GlCompactPill(
+                      label: l10n.syncAll,
+                      tooltip: l10n.syncAllTooltip,
+                      icon: Icons.link,
+                      selected: controller.syncAll,
+                      toggled: true,
+                      neutralActive: true,
+                      onTap: onToggleSyncAll,
+                    ),
+                  ),
+                  const SizedBox(width: GlSpace.xs),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AndroidBottomSheet extends StatelessWidget {
   const _AndroidBottomSheet({
     required this.controller,
@@ -426,7 +536,9 @@ class _AndroidBottomSheet extends StatelessWidget {
     required this.onToggleSyncAll,
     required this.onReset,
     required this.canUndo,
+    required this.canRedo,
     required this.onUndo,
+    required this.onRedo,
     required this.onExpandToggle,
     required this.onDragUp,
     required this.onDragDown,
@@ -446,7 +558,9 @@ class _AndroidBottomSheet extends StatelessWidget {
   final VoidCallback onToggleSyncAll;
   final VoidCallback onReset;
   final bool canUndo;
+  final bool canRedo;
   final VoidCallback onUndo;
+  final VoidCallback onRedo;
   final VoidCallback onExpandToggle;
   final VoidCallback onDragUp;
   final VoidCallback onDragDown;
@@ -571,16 +685,26 @@ class _AndroidBottomSheet extends StatelessWidget {
                         onTap: onImport,
                       ),
                     ] else ...<Widget>[
-                      if (canUndo &&
+                      if ((canUndo || canRedo) &&
                           !context.isLargeTextScale &&
                           MediaQuery.sizeOf(context).width - safe.horizontal >=
                               GlBreakpoint.mobileExportIconOnly) ...<Widget>[
-                        const SizedBox(width: GlSpace.xs),
-                        GlIconButton(
-                          icon: Icons.undo,
-                          tooltip: l10n.undo,
-                          onPressed: onUndo,
-                        ),
+                        if (canUndo) ...<Widget>[
+                          const SizedBox(width: GlSpace.xs),
+                          GlIconButton(
+                            icon: Icons.undo,
+                            tooltip: l10n.undo,
+                            onPressed: onUndo,
+                          ),
+                        ],
+                        if (canRedo) ...<Widget>[
+                          const SizedBox(width: GlSpace.xxs),
+                          GlIconButton(
+                            icon: Icons.redo,
+                            tooltip: l10n.redo,
+                            onPressed: onRedo,
+                          ),
+                        ],
                       ],
                       if (mode != ComposeMode.collage) ...<Widget>[
                         const SizedBox(width: GlSpace.xs),
@@ -887,31 +1011,54 @@ class _AndroidCollageContactSheetState
           actions: <Widget>[
             if (photos.isNotEmpty) ...<Widget>[
               const SizedBox(width: GlSpace.xs),
-              GlCompactPill(
-                label: manageMode ? l10n.done : l10n.collageManage,
-                selected: manageMode,
-                toggled: true,
-                neutralActive: true,
-                onTap: () => setState(() => _manageMode = !manageMode),
-              ),
+              if (MediaQuery.textScalerOf(context).scale(1.0) >= 1.75)
+                GlIconButton(
+                  icon: manageMode ? Icons.check : Icons.tune,
+                  tooltip: manageMode ? l10n.done : l10n.collageManage,
+                  selected: manageMode,
+                  onPressed: () => setState(() => _manageMode = !manageMode),
+                )
+              else
+                GlCompactPill(
+                  label: manageMode ? l10n.done : l10n.collageManage,
+                  selected: manageMode,
+                  toggled: true,
+                  neutralActive: true,
+                  onTap: () => setState(() => _manageMode = !manageMode),
+                ),
             ],
             const SizedBox(width: GlSpace.xs),
             if (manageMode)
-              GlCompactPill(
-                label: l10n.clearPhotos,
-                outlined: true,
-                onTap: () {
-                  setState(() => _manageMode = false);
-                  widget.onClear();
-                },
-              )
+              (MediaQuery.textScalerOf(context).scale(1.0) >= 1.75
+                  ? GlIconButton(
+                      icon: Icons.delete_sweep_outlined,
+                      tooltip: l10n.clearPhotos,
+                      onPressed: () {
+                        setState(() => _manageMode = false);
+                        widget.onClear();
+                      },
+                    )
+                  : GlCompactPill(
+                      label: l10n.clearPhotos,
+                      outlined: true,
+                      onTap: () {
+                        setState(() => _manageMode = false);
+                        widget.onClear();
+                      },
+                    ))
             else
-              GlCompactPill(
-                label: l10n.collageImportShort,
-                icon: Icons.add,
-                outlined: true,
-                onTap: widget.onImport,
-              ),
+              (MediaQuery.textScalerOf(context).scale(1.0) >= 1.75
+                  ? GlIconButton(
+                      icon: Icons.add,
+                      tooltip: l10n.importPhotos,
+                      onPressed: widget.onImport,
+                    )
+                  : GlCompactPill(
+                      label: l10n.collageImportShort,
+                      icon: Icons.add,
+                      outlined: true,
+                      onTap: widget.onImport,
+                    )),
           ],
         ),
         Expanded(

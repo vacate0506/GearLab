@@ -536,6 +536,36 @@ abstract class AppLocalizations {
   /// **'使用每张照片各自的设置，生成本地作品'**
   String get exportSubtitle;
 
+  /// No description provided for @exportSubtitleSingle.
+  ///
+  /// In zh, this message translates to:
+  /// **'按当前排版设置生成本地作品'**
+  String get exportSubtitleSingle;
+
+  /// No description provided for @exportSubtitleCollage.
+  ///
+  /// In zh, this message translates to:
+  /// **'将已选 {count} 张照片合成为本地拼图作品'**
+  String exportSubtitleCollage(int count);
+
+  /// No description provided for @exportSubtitleSlice.
+  ///
+  /// In zh, this message translates to:
+  /// **'按光学切线无损导出 {count} 张独立切片 JPG'**
+  String exportSubtitleSlice(int count);
+
+  /// No description provided for @exportOutputSliceDims.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 张 · 单张 {width} × {height} px'**
+  String exportOutputSliceDims(int count, int width, int height);
+
+  /// No description provided for @exportOutputBatchWidth.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出宽 {width} px · 按各图比例自适应高度'**
+  String exportOutputBatchWidth(int width);
+
   /// No description provided for @scope.
   ///
   /// In zh, this message translates to:
@@ -553,12 +583,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'全部 {count} 张'**
   String scopeAll(Object count);
-
-  /// No description provided for @scopeAllOne.
-  ///
-  /// In zh, this message translates to:
-  /// **'全部 1 张'**
-  String get scopeAllOne;
 
   /// No description provided for @outputSize.
   ///
@@ -1682,6 +1706,30 @@ abstract class AppLocalizations {
   /// **'饱和度与明度'**
   String get colorPickerPlane;
 
+  /// No description provided for @colorHexInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 6 位十六进制色值，如 #FFFFFF'**
+  String get colorHexInvalid;
+
+  /// No description provided for @colorHexInvalidAlpha.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 6 或 8 位十六进制色值，如 #80FFFFFF'**
+  String get colorHexInvalidAlpha;
+
+  /// No description provided for @colorSaturationIncrease.
+  ///
+  /// In zh, this message translates to:
+  /// **'提高饱和度'**
+  String get colorSaturationIncrease;
+
+  /// No description provided for @colorSaturationDecrease.
+  ///
+  /// In zh, this message translates to:
+  /// **'降低饱和度'**
+  String get colorSaturationDecrease;
+
   /// No description provided for @previousCamera.
   ///
   /// In zh, this message translates to:
@@ -2330,6 +2378,12 @@ abstract class AppLocalizations {
   /// **'自动按画幅裁剪填充相机背景区'**
   String get cameraBgImageHint;
 
+  /// No description provided for @cameraBgInvalidImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取所选背景图，请改选 PNG / JPG / WebP 图片'**
+  String get cameraBgInvalidImage;
+
   /// No description provided for @cameraEyedropper.
   ///
   /// In zh, this message translates to:
@@ -2341,6 +2395,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'点击或拖动照片吸取背景色'**
   String get cameraEyedropperHint;
+
+  /// No description provided for @cameraEyedropperTouchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任意处滑动移准星，点方向键微调'**
+  String get cameraEyedropperTouchHint;
+
+  /// No description provided for @cameraEyedropperApply.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用'**
+  String get cameraEyedropperApply;
+
+  /// No description provided for @cameraEyedropperNudgeUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上移取色点'**
+  String get cameraEyedropperNudgeUp;
+
+  /// No description provided for @cameraEyedropperNudgeDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'下移取色点'**
+  String get cameraEyedropperNudgeDown;
+
+  /// No description provided for @cameraEyedropperNudgeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'左移取色点'**
+  String get cameraEyedropperNudgeLeft;
+
+  /// No description provided for @cameraEyedropperNudgeRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'右移取色点'**
+  String get cameraEyedropperNudgeRight;
 
   /// No description provided for @cameraTitleScale.
   ///
@@ -2537,7 +2627,7 @@ abstract class AppLocalizations {
   /// No description provided for @releaseHighlight4.
   ///
   /// In zh, this message translates to:
-  /// **'新增平板/分屏拼图选图排序、跨模式 35mm 等效焦距、macOS 原生体验与每日首次打开更新检测'**
+  /// **'新增触控吸管 7×7 放大镜与方向微调、跨模式 35mm 等效焦距、macOS 原生体验与每日首次打开更新检测'**
   String get releaseHighlight4;
 
   /// No description provided for @releaseStarNote.
@@ -2798,18 +2888,6 @@ abstract class AppLocalizations {
   /// **'重试'**
   String get retry;
 
-  /// No description provided for @exportStarInvite.
-  ///
-  /// In zh, this message translates to:
-  /// **'喜欢 GearLab？去 GitHub 点颗 Star 支持一下'**
-  String get exportStarInvite;
-
-  /// No description provided for @exportStarAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'点 Star'**
-  String get exportStarAction;
-
   /// No description provided for @exportErrorTimeout.
   ///
   /// In zh, this message translates to:
@@ -2969,8 +3047,44 @@ abstract class AppLocalizations {
   /// No description provided for @customCameraScreenDragHint.
   ///
   /// In zh, this message translates to:
-  /// **'拖动框内移动位置，拖动四边或四角调整范围'**
+  /// **'拖动框内移动，拖边角缩放；放大 2× 后可拖动画面微调'**
   String get customCameraScreenDragHint;
+
+  /// No description provided for @customCameraScreenDragHintDesktop.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动框内移位、边角缩放；支持 2× 放大平移与方向键（Shift/Alt）微调'**
+  String get customCameraScreenDragHintDesktop;
+
+  /// No description provided for @customCameraDiscardConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前自定义模板有未保存修改，确定要放弃吗？'**
+  String get customCameraDiscardConfirm;
+
+  /// No description provided for @customCameraKeepEditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续编辑'**
+  String get customCameraKeepEditing;
+
+  /// No description provided for @customCameraDiscard.
+  ///
+  /// In zh, this message translates to:
+  /// **'放弃修改'**
+  String get customCameraDiscard;
+
+  /// No description provided for @customCameraNeedImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先选择一张机身图片'**
+  String get customCameraNeedImage;
+
+  /// No description provided for @customCameraNeedModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写机型名称后保存'**
+  String get customCameraNeedModel;
 
   /// No description provided for @customCameraZoomIn.
   ///
@@ -3025,12 +3139,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'编辑模板'**
   String get customCameraEditTooltip;
-
-  /// No description provided for @exportStarDismiss.
-  ///
-  /// In zh, this message translates to:
-  /// **'不再提示'**
-  String get exportStarDismiss;
 
   /// No description provided for @collageSlotLimitReached.
   ///
@@ -3161,8 +3269,44 @@ abstract class AppLocalizations {
   /// No description provided for @syncAllTooltip.
   ///
   /// In zh, this message translates to:
-  /// **'开启后，后续样式调整将同步应用到全部照片'**
+  /// **'开启后，立即将当前排版应用到全部照片并保持后续同步'**
   String get syncAllTooltip;
+
+  /// No description provided for @releaseNotesWelcomeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'欢迎使用 GearLab v{version}'**
+  String releaseNotesWelcomeTitle(String version);
+
+  /// No description provided for @shortcutsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'快捷键'**
+  String get shortcutsTitle;
+
+  /// No description provided for @shortcutsPrevNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换上一张 / 下一张照片'**
+  String get shortcutsPrevNext;
+
+  /// No description provided for @shortcutsRemoveSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除当前照片'**
+  String get shortcutsRemoveSelected;
+
+  /// No description provided for @shortcutsExitTool.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出吸管或关闭弹窗'**
+  String get shortcutsExitTool;
+
+  /// No description provided for @colorRevertOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复原色'**
+  String get colorRevertOriginal;
 }
 
 class _AppLocalizationsDelegate

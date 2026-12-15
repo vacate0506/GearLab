@@ -73,10 +73,48 @@
   "screenNote": "Fill covers the screen; Fit keeps the black bezel",
   "exportTitle": "Export",
   "exportSubtitle": "Each photo uses its own layout and exports locally",
+  "exportSubtitleSingle": "Exports this photo locally using its current layout",
+  "exportSubtitleCollage": "Composes {count} selected photos into a local collage",
+  "@exportSubtitleCollage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportSubtitleSlice": "Exports {count} seamless individual JPG tiles locally",
+  "@exportSubtitleSlice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportOutputSliceDims": "{count} tiles · {width} × {height} px each",
+  "@exportOutputSliceDims": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "exportOutputBatchWidth": "{width} px wide · height adapts per photo",
+  "@exportOutputBatchWidth": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      }
+    }
+  },
   "scope": "Scope",
   "scopeCurrent": "Current photo",
   "scopeAll": "All {count}",
-  "scopeAllOne": "All 1 photo",
   "outputSize": "Output size",
   "size1440": "2K",
   "size2160": "Ultra",
@@ -295,6 +333,10 @@
   "colorHue": "Hue",
   "colorOpacity": "Opacity",
   "colorPickerPlane": "Saturation and brightness",
+  "colorHexInvalid": "Enter a 6-digit hex color, e.g. #FFFFFF",
+  "colorHexInvalidAlpha": "Enter a 6- or 8-digit hex color, e.g. #80FFFFFF",
+  "colorSaturationIncrease": "Increase saturation",
+  "colorSaturationDecrease": "Decrease saturation",
   "previousCamera": "Previous cameras",
   "nextCamera": "Next cameras",
   "motionLiveBadge": "LIVE",
@@ -403,8 +445,15 @@
   "cameraBgChangeImage": "Change",
   "cameraBgClearImage": "Clear",
   "cameraBgImageHint": "Cropped to fill the camera panel",
+  "cameraBgInvalidImage": "Could not read the selected image. Choose a PNG, JPG, or WebP file.",
   "cameraEyedropper": "Eyedropper",
   "cameraEyedropperHint": "Tap or drag photo to pick",
+  "cameraEyedropperTouchHint": "Drag anywhere to move reticle, or nudge",
+  "cameraEyedropperApply": "Apply",
+  "cameraEyedropperNudgeUp": "Move reticle up",
+  "cameraEyedropperNudgeDown": "Move reticle down",
+  "cameraEyedropperNudgeLeft": "Move reticle left",
+  "cameraEyedropperNudgeRight": "Move reticle right",
   "cameraTitleScale": "Title size",
   "cameraSubtitleScale": "Metadata size",
   "cameraLandscapeLayout": "Landscape layout",
@@ -458,7 +507,7 @@
   },
   "releaseHighlight2": "Promoted Film to a top-level mode; added Solo Camera, bold/italic typography, and drag-to-reorder EXIF",
   "releaseHighlight3": "Added 20-step Style & EXIF Undo/Redo, scoped mode reset, and undoable Sync All",
-  "releaseHighlight4": "Added tablet/split-screen collage manager, cross-mode 35mm focal toggles, native macOS polish, and daily update checks",
+  "releaseHighlight4": "Added touch eyedropper 7×7 loupe & nudge controls, cross-mode 35mm focal toggles, native macOS polish, and daily update checks",
   "releaseStarNote": "GearLab is free and open source. If it helps your photography, consider starring it on GitHub.",
   "releaseGoStar": "Star on GitHub",
   "releaseStartUsing": "Get started",
@@ -561,8 +610,6 @@
   "galleryPickerLoadFailed": "Could not load gallery",
   "galleryPickerLoadFailedHint": "Check gallery permission and try again",
   "retry": "Retry",
-  "exportStarInvite": "Enjoying GearLab? Star it on GitHub",
-  "exportStarAction": "Star",
   "exportErrorTimeout": "Render timed out. Try a smaller export size.",
   "exportErrorStorage": "Could not write file. Check storage space or folder permissions.",
   "menuFile": "File",
@@ -602,7 +649,13 @@
   "customCameraBrandHint": "e.g. DJI, RICOH (defaults to CUSTOM)",
   "customCameraHasScreen": "Includes LCD screen",
   "customCameraHasScreenHint": "Drag the frame below to place the photo inside the screen; turn off for film bodies or drones",
-  "customCameraScreenDragHint": "Drag inside to move; drag edges or corners to resize",
+  "customCameraScreenDragHint": "Drag inside to move, edges to resize; pan the view at 2× zoom",
+  "customCameraScreenDragHintDesktop": "Drag to move or resize; pan at 2× zoom, or nudge with Arrow keys (Shift/Alt)",
+  "customCameraDiscardConfirm": "Discard unsaved changes to this custom template?",
+  "customCameraKeepEditing": "Keep editing",
+  "customCameraDiscard": "Discard",
+  "customCameraNeedImage": "Choose a camera body image first",
+  "customCameraNeedModel": "Enter a model name to save",
   "customCameraZoomIn": "Zoom 2×",
   "customCameraZoomReset": "Reset 1×",
   "customCameraResetScreen": "Center",
@@ -619,7 +672,6 @@
   "customCameraEmptyTitle": "No custom templates yet",
   "customCameraEmptyHint": "Upload a transparent or white-background camera or drone photo, frame its LCD if any, and reuse it anytime",
   "customCameraEditTooltip": "Edit template",
-  "exportStarDismiss": "Dismiss",
   "collageSlotLimitReached": "Up to {max} photos for this layout — unselect one first",
   "@collageSlotLimitReached": {
     "placeholders": {
@@ -670,5 +722,18 @@
   "customCameraActionMoveDown": "Move frame down",
   "clearSearch": "Clear search",
   "sectionLayoutAndScreen": "Layout & screen",
-  "syncAllTooltip": "Applies subsequent style changes to all photos"
+  "syncAllTooltip": "Applies the current layout to all photos immediately and keeps future edits in sync",
+  "releaseNotesWelcomeTitle": "Welcome to GearLab v{version}",
+  "@releaseNotesWelcomeTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shortcutsTitle": "Keyboard shortcuts",
+  "shortcutsPrevNext": "Previous / next photo",
+  "shortcutsRemoveSelected": "Remove active photo",
+  "shortcutsExitTool": "Exit eyedropper or close dialog",
+  "colorRevertOriginal": "Revert to original color"
 }

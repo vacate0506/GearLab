@@ -98,13 +98,22 @@ class _LibraryPane extends StatelessWidget {
           if (context.isLargeTextScale)
             GlIconButton(
               icon: Icons.add,
-              tooltip: l10n.importPhotos,
+              tooltip: controller.platform.isMacOS
+                  ? '${l10n.importPhotos} (⌘O)'
+                  : (controller.platform.isWindows
+                        ? '${l10n.importPhotos} (Ctrl+O)'
+                        : l10n.importPhotos),
               size: GlIconSize.md,
               onPressed: onImport,
             )
           else
             GlCompactPill(
               label: l10n.collageImportShort,
+              tooltip: controller.platform.isMacOS
+                  ? '${l10n.importPhotos} (⌘O)'
+                  : (controller.platform.isWindows
+                        ? '${l10n.importPhotos} (Ctrl+O)'
+                        : l10n.importPhotos),
               icon: Icons.add,
               outlined: true,
               onTap: onImport,

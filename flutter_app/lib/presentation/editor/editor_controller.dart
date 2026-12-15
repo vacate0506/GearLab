@@ -22,6 +22,9 @@ import 'workspace_store.dart';
 /// Phase of an active workspace photo import batch.
 enum ImportPhase { reading, processing }
 
+/// Outcome of picking a custom camera backdrop image.
+enum CameraBgPickResult { picked, cancelled, invalidImage }
+
 /// Immutable progress snapshot emitted during photo import so the UI can
 /// present a single continuous darkroom progress card across MediaStore copy
 /// and EXIF/thumbnail decoding.
@@ -230,8 +233,8 @@ class GearLabController extends ChangeNotifier {
       ValueNotifier<AppUpdateResult?>(null);
 
   String? _lastSeenVersion;
+  bool _releasePromptIsFirstLaunch = false;
   bool _hasClickedGitHubStar = false;
-  bool _dismissedExportStarInvite = false;
   int? _lastUpdateCheckMs;
   String? _dismissedUpdateVersion;
   Timer? _autoUpdateTimer;
@@ -245,11 +248,12 @@ class GearLabController extends ChangeNotifier {
   final List<StyleUndoSnapshot> _styleUndoStack = <StyleUndoSnapshot>[];
   final List<StyleUndoSnapshot> _styleRedoStack = <StyleUndoSnapshot>[];
   StyleUndoSnapshot? _preTransientSnapshot;
+  Color? _transientTopColorOrigin;
   String? _lastUndoCoalesceKey;
   int _lastUndoEpochMs = 0;
 
   bool get hasClickedGitHubStar => _hasClickedGitHubStar;
-  bool get hasDismissedExportStarInvite => _dismissedExportStarInvite;
+  bool get isFirstLaunchReleasePrompt => _releasePromptIsFirstLaunch;
   @visibleForTesting
   String? get lastSeenVersion => _lastSeenVersion;
   @visibleForTesting
@@ -347,8 +351,11 @@ class GearLabController extends ChangeNotifier {
     }
   }
 
-  void _mutateStyle(void Function(StyleSettings s) fn) {
-    _recordStyleUndo();
+  void _mutateStyle(
+    void Function(StyleSettings s) fn, {
+    bool cancelEyedropper = true,
+  }) {
+    _recordStyleUndo(cancelEyedropper: cancelEyedropper);
     fn(currentStyle);
     _commitStyle();
   }
@@ -421,9 +428,15 @@ class GearLabController extends ChangeNotifier {
   }
 
   Map<String, dynamic> _stateToJson() {
-    final StyleSettings persistedStyle = _transientFontOrigin == null
+    StyleSettings persistedStyle = _transientFontOrigin == null
         ? currentStyle
         : _styleWithOriginFont(currentStyle.clone());
+    if (_transientTopColorOrigin != null) {
+      if (identical(persistedStyle, currentStyle)) {
+        persistedStyle = currentStyle.clone();
+      }
+      persistedStyle.topColor = _transientTopColorOrigin!;
+    }
     return <String, dynamic>{
       'version': 2,
       'preferences': preferences.value.toJson(),
@@ -440,7 +453,6 @@ class GearLabController extends ChangeNotifier {
       if (_lastSeenVersion != null && _lastSeenVersion!.isNotEmpty)
         'lastSeenVersion': _lastSeenVersion,
       if (_hasClickedGitHubStar) 'hasClickedGitHubStar': true,
-      if (_dismissedExportStarInvite) 'dismissedExportStarInvite': true,
       if (_lastUpdateCheckMs != null) 'lastUpdateCheckMs': _lastUpdateCheckMs,
       if (_dismissedUpdateVersion != null &&
           _dismissedUpdateVersion!.isNotEmpty)
@@ -464,7 +476,14 @@ class GearLabController extends ChangeNotifier {
                   photo.motionPhoto!,
                 ),
               if (photo.motionChecked) 'motionChecked': true,
-              'style': WorkspaceStore.styleToJson(photo.style),
+              'style': WorkspaceStore.styleToJson(
+                (!syncAll &&
+                        identical(photo, selectedPhoto) &&
+                        _transientTopColorOrigin != null)
+                    ? (photo.style.clone()
+                        ..topColor = _transientTopColorOrigin!)
+                    : photo.style,
+              ),
             },
           )
           .toList(),
@@ -486,18 +505,16 @@ class GearLabController extends ChangeNotifier {
 
   static const Duration kStartupUpdateCheckDelay = Duration(seconds: 2);
 
-  /// Triggers post-upgrade release-notes prompt and schedules the once-per-day
-  /// silent GitHub Releases update check on first app open. On a fresh install,
-  /// records [kAppVersion] silently so the user sees the darkroom craft first.
+  /// Triggers first-launch / post-upgrade release-notes prompt and schedules
+  /// the once-per-day silent GitHub Releases update check on first app open.
   void scheduleStartupPrompts({
     Duration updateDelay = kStartupUpdateCheckDelay,
   }) {
     if (_disposed) return;
     _startupPromptsScheduled = true;
-    if (_lastSeenVersion == null || _lastSeenVersion!.isEmpty) {
-      _lastSeenVersion = kAppVersion;
-      _scheduleSave();
-    } else if (shouldShowReleaseNotesPrompt(lastSeenVersion: _lastSeenVersion)) {
+    if (shouldShowReleaseNotesPrompt(lastSeenVersion: _lastSeenVersion)) {
+      _releasePromptIsFirstLaunch =
+          _lastSeenVersion == null || _lastSeenVersion!.isEmpty;
       pendingReleasePrompt.value = true;
     }
     scheduleDailyUpdateCheck(updateDelay: updateDelay);
@@ -557,13 +574,6 @@ class GearLabController extends ChangeNotifier {
     }
     pendingReleasePrompt.value = false;
     notifyListeners();
-  }
-
-  /// Permanently hides the post-export GitHub Star invitation banner.
-  void dismissExportStarInvite() {
-    if (_disposed || _dismissedExportStarInvite) return;
-    _dismissedExportStarInvite = true;
-    _scheduleSave();
   }
 
   /// Dismisses the background update notification. When [ignoreVersion] is
@@ -672,10 +682,6 @@ class GearLabController extends ChangeNotifier {
       }
       if (state['hasClickedGitHubStar'] is bool) {
         _hasClickedGitHubStar = state['hasClickedGitHubStar'] as bool;
-      }
-      if (state['dismissedExportStarInvite'] is bool) {
-        _dismissedExportStarInvite =
-            state['dismissedExportStarInvite'] as bool;
       }
       if (state['lastUpdateCheckMs'] is num) {
         _lastUpdateCheckMs = (state['lastUpdateCheckMs'] as num).toInt();
@@ -981,6 +987,7 @@ class GearLabController extends ChangeNotifier {
     bool hasMotion = false,
     bool moveIfTemp = false,
   }) async {
+    _deactivateEyedropper(notifyStage: false);
     final List<String> expanded = <String>[];
     for (final String path in paths) {
       if (_importCancelRequested || _disposed) {
@@ -1142,7 +1149,7 @@ class GearLabController extends ChangeNotifier {
       return 0;
     }
     if (added.isEmpty) return 0;
-    if (eyedropperActive.value) eyedropperActive.value = false;
+    _deactivateEyedropper(notifyStage: false);
     final bool wasEmpty = photos.isEmpty;
     if (wasEmpty &&
         !_userPickedCamera &&
@@ -1212,7 +1219,7 @@ class GearLabController extends ChangeNotifier {
     if (index < 0 || index >= photos.length) return;
     _flushTransientStyleIfDirty(notify: false);
     _revertTransientFontPreview(notify: false);
-    if (eyedropperActive.value) eyedropperActive.value = false;
+    _deactivateEyedropper(notifyStage: false);
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     selectedIndex = index;
     if (!syncAll) {
@@ -1241,7 +1248,7 @@ class GearLabController extends ChangeNotifier {
   /// [restoreRemovedPhoto] is invoked.
   RemovedPhotoEntry? removePhotoUndoable(int index) {
     if (index < 0 || index >= photos.length) return null;
-    if (eyedropperActive.value) eyedropperActive.value = false;
+    _deactivateEyedropper(notifyStage: false);
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     final int previousSelected = selectedIndex;
     final int previousCollageStart = _collageStartIndex;
@@ -1311,7 +1318,7 @@ class GearLabController extends ChangeNotifier {
     entry._settled = true;
     _flushTransientStyleIfDirty(notify: false);
     _revertTransientFontPreview(notify: false);
-    if (eyedropperActive.value) eyedropperActive.value = false;
+    _deactivateEyedropper(notifyStage: false);
     final int insertAt = entry.index.clamp(0, photos.length).toInt();
     photos.insert(insertAt, entry.photo);
     if (entry.cropAlign != null) {
@@ -1374,7 +1381,7 @@ class GearLabController extends ChangeNotifier {
     }
     _stageLru.clear();
     _stageLoading.clear();
-    if (eyedropperActive.value) eyedropperActive.value = false;
+    _deactivateEyedropper(notifyStage: false);
     _motionProbing.clear();
     currentStyle.collage.cellCropAlign.clear();
     for (final PhotoItem photo in photos) {
@@ -1417,7 +1424,13 @@ class GearLabController extends ChangeNotifier {
     _styleRedoStack.clear();
   }
 
-  void _recordStyleUndo({String? coalesceKey}) {
+  void _recordStyleUndo({
+    String? coalesceKey,
+    bool cancelEyedropper = true,
+  }) {
+    if (cancelEyedropper) {
+      _deactivateEyedropper(notifyStage: false);
+    }
     if (_restoring || _disposed) return;
     final int nowMs = _clock().millisecondsSinceEpoch;
     final StyleUndoSnapshot? preTransient = _preTransientSnapshot;
@@ -1443,6 +1456,7 @@ class GearLabController extends ChangeNotifier {
   void _applyStyleSnapshot(StyleUndoSnapshot snapshot) {
     _transientStyleDirty = false;
     _preTransientSnapshot = null;
+    _transientTopColorOrigin = null;
     _lastUndoCoalesceKey = null;
     _revertTransientFontPreview(notify: false);
     if (eyedropperActive.value) eyedropperActive.value = false;
@@ -1508,6 +1522,7 @@ class GearLabController extends ChangeNotifier {
     }
     snapshot._restored = true;
     _flushTransientStyleIfDirty(notify: false);
+    _deactivateEyedropper(notifyStage: false);
     _styleUndoStack.removeRange(idx, _styleUndoStack.length);
     _styleRedoStack.add(_captureStyleSnapshot());
     if (_styleRedoStack.length > _kMaxStyleUndoSteps) {
@@ -1522,6 +1537,7 @@ class GearLabController extends ChangeNotifier {
   bool undoStyle() {
     if (_disposed || _styleUndoStack.isEmpty) return false;
     _flushTransientStyleIfDirty(notify: false);
+    _deactivateEyedropper(notifyStage: false);
     final StyleUndoSnapshot current = _captureStyleSnapshot();
     final StyleUndoSnapshot target = _styleUndoStack.removeLast();
     target._restored = true;
@@ -1537,6 +1553,7 @@ class GearLabController extends ChangeNotifier {
   bool redoStyle() {
     if (_disposed || _styleRedoStack.isEmpty) return false;
     _flushTransientStyleIfDirty(notify: false);
+    _deactivateEyedropper(notifyStage: false);
     final StyleUndoSnapshot current = _captureStyleSnapshot();
     final StyleUndoSnapshot target = _styleRedoStack.removeLast();
     _styleUndoStack.add(current);
@@ -1553,6 +1570,7 @@ class GearLabController extends ChangeNotifier {
   StyleUndoSnapshot? setSyncAll(bool value) {
     if (syncAll == value) return null;
     _flushTransientStyleIfDirty(notify: false);
+    _deactivateEyedropper(notifyStage: false);
     final StyleUndoSnapshot before = _captureStyleSnapshot();
     _pushStyleUndoEntry(before);
     _lastUndoCoalesceKey = null;
@@ -1570,6 +1588,7 @@ class GearLabController extends ChangeNotifier {
   }
 
   void setCamera(String id) {
+    _deactivateEyedropper(notifyStage: false);
     final String resolved = CameraCatalog.find(id).id;
     _userPickedCamera = true;
     if (currentStyle.cameraId != resolved) {
@@ -1685,8 +1704,8 @@ class GearLabController extends ChangeNotifier {
   void setCameraItalic(bool v) =>
       _mutateStyle((StyleSettings s) => s.cameraItalic = v);
   void setCameraOnly(bool v) {
-    if (v && eyedropperActive.value) {
-      eyedropperActive.value = false;
+    if (v) {
+      _deactivateEyedropper(notifyStage: false);
     }
     final bool enteringSolo = v && !currentStyle.cameraOnly;
     final PhotoItem? active = selectedPhoto;
@@ -1706,22 +1725,44 @@ class GearLabController extends ChangeNotifier {
   void setSoloCameraOrientation(PortraitCameraOrientation v) =>
       _mutateStyle((StyleSettings s) => s.soloCameraOrientation = v);
 
+  void _deactivateEyedropper({bool notifyStage = true}) {
+    final Color? restore = _transientTopColorOrigin;
+    _transientTopColorOrigin = null;
+    if (restore != null) {
+      _preTransientSnapshot = null;
+      if (currentStyle.topColor != restore) {
+        currentStyle.topColor = restore;
+        if (!syncAll && selectedPhoto != null) {
+          selectedPhoto!.style.topColor = restore;
+        }
+        if (notifyStage) stageRevision.value++;
+      }
+    }
+    if (eyedropperActive.value) {
+      eyedropperActive.value = false;
+    }
+  }
+
   void setEyedropperActive(bool active) {
     final bool next =
         active &&
         currentStyle.mode == ComposeMode.camera &&
         !currentStyle.cameraOnly &&
         selectedPhoto != null;
-    if (eyedropperActive.value == next) return;
-    if (next && currentStyle.cameraBgStyle != CameraBgStyle.solid) {
+    if (!next) {
+      _deactivateEyedropper();
+      return;
+    }
+    if (eyedropperActive.value) return;
+    if (currentStyle.cameraBgStyle != CameraBgStyle.solid) {
       _mutateStyle((StyleSettings s) => s.cameraBgStyle = CameraBgStyle.solid);
     }
-    eyedropperActive.value = next;
+    eyedropperActive.value = true;
   }
 
   void setCameraBgStyle(CameraBgStyle v) {
-    if (v != CameraBgStyle.solid && eyedropperActive.value) {
-      eyedropperActive.value = false;
+    if (v != CameraBgStyle.solid) {
+      _deactivateEyedropper(notifyStage: false);
     }
     _mutateStyle((StyleSettings s) => s.cameraBgStyle = v);
     if (v == CameraBgStyle.image && currentStyle.cameraBgImagePath.isNotEmpty) {
@@ -1900,25 +1941,47 @@ class GearLabController extends ChangeNotifier {
   void setPortraitCameraOrientation(PortraitCameraOrientation v) =>
       _mutateStyle((StyleSettings s) => s.portraitCameraOrientation = v);
 
-  Future<bool> pickCameraBgImage({String? dialogTitle}) async {
+  Future<CameraBgPickResult> pickCameraBgImage({String? dialogTitle}) async {
+    _deactivateEyedropper();
     final List<String> paths = await platform.pickImagePaths(
       dialogTitle: dialogTitle,
     );
-    if (paths.isEmpty || _disposed) return false;
+    if (paths.isEmpty || _disposed) return CameraBgPickResult.cancelled;
+    final String sourcePath = paths.first;
+    final ui.Image decoded;
+    try {
+      decoded = await decodeBoundedImageFile(
+        sourcePath,
+        maxWidth: _stageMaxWidth,
+      );
+    } catch (_) {
+      return CameraBgPickResult.invalidImage;
+    }
+    if (_disposed) {
+      decoded.dispose();
+      return CameraBgPickResult.cancelled;
+    }
     final String previousPath = currentStyle.cameraBgImagePath;
-    final String persistedPath = await _store.importBackgroundImage(paths.first);
-    if (_disposed) return false;
+    final String persistedPath = await _store.importBackgroundImage(sourcePath);
+    if (_disposed) {
+      decoded.dispose();
+      return CameraBgPickResult.cancelled;
+    }
+    _cameraBgLoadSeq++;
+    final ui.Image? previousImage = _cameraBgImage;
+    _cameraBgImage = decoded;
+    _cameraBgLoadedPath = persistedPath;
     _mutateStyle((StyleSettings s) {
       s.cameraBgImagePath = persistedPath;
       s.cameraBgStyle = CameraBgStyle.image;
     });
+    deferDisposeImage(previousImage);
     if (previousPath.isNotEmpty &&
         previousPath != persistedPath &&
         !_isBackgroundPathReferenced(previousPath)) {
       unawaited(_store.deleteManagedBackground(previousPath));
     }
-    await _ensureCameraBgImageLoaded(persistedPath);
-    return true;
+    return CameraBgPickResult.picked;
   }
 
   bool _isBackgroundPathReferenced(String path) =>
@@ -1977,6 +2040,7 @@ class GearLabController extends ChangeNotifier {
   /// `state.json`. Commit once on release via [setTopColor].
   void previewTopColor(Color v) {
     if (currentStyle.topColor == v) return;
+    _transientTopColorOrigin ??= currentStyle.topColor;
     _preTransientSnapshot ??= _captureStyleSnapshot();
     currentStyle.topColor = v;
     if (!syncAll && selectedPhoto != null) {
@@ -1985,19 +2049,45 @@ class GearLabController extends ChangeNotifier {
     stageRevision.value++;
   }
 
-  /// Restores [origin] after a cancelled eyedropper gesture and clears any
-  /// pending transient undo snapshot without pushing an undo entry.
-  void cancelTopColorPreview(Color origin) {
+  /// Restores [origin] (or the recorded pre-preview color) after a cancelled
+  /// eyedropper gesture and clears any pending transient undo snapshot without
+  /// pushing an undo entry.
+  void cancelTopColorPreview([Color? origin]) {
+    final Color? restore = origin ?? _transientTopColorOrigin;
+    _transientTopColorOrigin = null;
     _preTransientSnapshot = null;
-    if (currentStyle.topColor == origin) return;
-    currentStyle.topColor = origin;
+    if (restore == null || currentStyle.topColor == restore) return;
+    currentStyle.topColor = restore;
     if (!syncAll && selectedPhoto != null) {
-      selectedPhoto!.style.topColor = origin;
+      selectedPhoto!.style.topColor = restore;
     }
     stageRevision.value++;
   }
 
-  void setTopColor(Color v) => _mutateStyle((StyleSettings s) => s.topColor = v);
+  void setTopColor(Color v) {
+    final Color? origin = _transientTopColorOrigin;
+    _transientTopColorOrigin = null;
+    if (origin != null && origin == v) {
+      _preTransientSnapshot = null;
+      if (currentStyle.topColor != v) {
+        currentStyle.topColor = v;
+        if (!syncAll && selectedPhoto != null) {
+          selectedPhoto!.style.topColor = v;
+        }
+        stageRevision.value++;
+      }
+      if (eyedropperActive.value) eyedropperActive.value = false;
+      return;
+    }
+    if (origin == null &&
+        _preTransientSnapshot == null &&
+        currentStyle.topColor == v) {
+      if (eyedropperActive.value) eyedropperActive.value = false;
+      return;
+    }
+    _mutateStyle((StyleSettings s) => s.topColor = v, cancelEyedropper: false);
+    if (eyedropperActive.value) eyedropperActive.value = false;
+  }
   void setScreenFit(ScreenFitMode v) => _mutateStyle((StyleSettings s) => s.screenFit = v);
   void setScreenGlare(bool v) => _mutateStyle((StyleSettings s) => s.screenGlare = v);
 
@@ -2005,7 +2095,7 @@ class GearLabController extends ChangeNotifier {
     if (currentStyle.mode == value) return;
     _flushTransientStyleIfDirty(notify: false);
     _revertTransientFontPreview(notify: false);
-    if (eyedropperActive.value) eyedropperActive.value = false;
+    _deactivateEyedropper(notifyStage: false);
     if (isMotionPreviewActive) unawaited(stopMotionPreview());
     currentStyle.mode = value;
     for (final PhotoItem photo in photos) {
@@ -2906,11 +2996,11 @@ class GearLabController extends ChangeNotifier {
   StyleUndoSnapshot resetStyle() {
     _flushTransientStyleIfDirty(notify: false);
     _revertTransientFontPreview(notify: false);
+    _deactivateEyedropper(notifyStage: false);
     final StyleUndoSnapshot snapshot = _captureStyleSnapshot();
     _pushStyleUndoEntry(snapshot);
     _lastUndoCoalesceKey = null;
     final ComposeMode activeMode = currentStyle.mode;
-    if (eyedropperActive.value) eyedropperActive.value = false;
     if (activeMode == ComposeMode.camera) {
       _cameraBgLoadSeq++;
       _cameraBgLoadedPath = '';
@@ -2958,6 +3048,7 @@ class GearLabController extends ChangeNotifier {
   /// drags without cloning styles across every photo or rebuilding the full
   /// editor tree. Commit via the matching `set*` setter on `onChangeEnd`.
   void previewStyleTransient(void Function(StyleSettings style) mutate) {
+    _deactivateEyedropper(notifyStage: false);
     if (!_transientStyleDirty) {
       _preTransientSnapshot ??= _captureStyleSnapshot();
     }
@@ -3087,8 +3178,12 @@ class GearLabController extends ChangeNotifier {
     await platform.stopMotionPreview();
   }
 
-  Future<ExportResult> export(ExportOptions options) async {
+  Future<ExportResult> export(
+    ExportOptions options, {
+    Set<String>? onlyPhotoPaths,
+  }) async {
     _revertTransientFontPreview(notify: false);
+    _deactivateEyedropper(notifyStage: false);
     if (isMotionPreviewPlaying || _startingMotionPreview) {
       await stopMotionPreview();
     }
@@ -3110,18 +3205,29 @@ class GearLabController extends ChangeNotifier {
 
     try {
       final List<ExportJob> jobs = <ExportJob>[];
-      if (options.scope == ExportScope.current) {
-        final PhotoItem? photo = selectedPhoto;
-        if (photo != null) {
-          jobs.add(
-            ExportJob(photo, currentStyle.clone(), frameIndex: selectedIndex),
-          );
-        }
-      } else {
+      if (onlyPhotoPaths != null && onlyPhotoPaths.isNotEmpty) {
         for (int i = 0; i < photos.length; i++) {
-          jobs.add(
-            ExportJob(photos[i], photos[i].style.clone(), frameIndex: i),
-          );
+          if (onlyPhotoPaths.contains(photos[i].path)) {
+            jobs.add(
+              ExportJob(photos[i], photos[i].style.clone(), frameIndex: i),
+            );
+          }
+        }
+      }
+      if (jobs.isEmpty) {
+        if (options.scope == ExportScope.current) {
+          final PhotoItem? photo = selectedPhoto;
+          if (photo != null) {
+            jobs.add(
+              ExportJob(photo, currentStyle.clone(), frameIndex: selectedIndex),
+            );
+          }
+        } else {
+          for (int i = 0; i < photos.length; i++) {
+            jobs.add(
+              ExportJob(photos[i], photos[i].style.clone(), frameIndex: i),
+            );
+          }
         }
       }
 

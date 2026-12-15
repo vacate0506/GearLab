@@ -59,6 +59,7 @@ class _EditorPageState extends State<EditorPage> {
   final FocusNode _wmCustomFocus = FocusNode();
   final FocusNode _collageHeaderFocus = FocusNode();
   int? _mobileSheet;
+  int? _sheetBeforeEyedropper;
   ComposeMode _lastMode = ComposeMode.camera;
   String? _fieldPath;
   bool _startupDialogOpen = false;
@@ -133,8 +134,36 @@ class _EditorPageState extends State<EditorPage> {
 
   void _onEyedropperChanged() {
     if (!mounted) return;
-    if (controller.eyedropperActive.value && _mobileSheet != null) {
-      setState(() => _mobileSheet = null);
+    if (controller.eyedropperActive.value) {
+      if (_mobileSheet != null) {
+        _sheetBeforeEyedropper = _mobileSheet;
+        setState(() => _mobileSheet = null);
+      }
+    } else if (_sheetBeforeEyedropper != null) {
+      final int candidate = _sheetBeforeEyedropper!;
+      _sheetBeforeEyedropper = null;
+      // Defer one microtask so controller mutations that deactivate eyedropper
+      // (mode switch, photo clear/removal, export) finish updating state first.
+      unawaited(
+        Future<void>.microtask(() {
+          if (!mounted ||
+              controller.eyedropperActive.value ||
+              controller.busy ||
+              controller.currentStyle.mode != ComposeMode.camera ||
+              controller.currentStyle.cameraOnly ||
+              controller.selectedPhoto == null ||
+              ModalRoute.of(context)?.isCurrent != true) {
+            return;
+          }
+          if (_mobileSheet == null) {
+            final int restored = candidate.clamp(
+              -1,
+              _maxMobileSheetFor(controller.currentStyle.mode),
+            );
+            setState(() => _mobileSheet = restored);
+          }
+        }),
+      );
     }
   }
 
@@ -166,6 +195,7 @@ class _EditorPageState extends State<EditorPage> {
           builder: (BuildContext dialogContext) {
             return ReleaseNotesDialog(
               hasClickedStar: controller.hasClickedGitHubStar,
+              isFirstLaunch: controller.isFirstLaunchReleasePrompt,
               asBottomSheet: true,
               onDismiss: () => Navigator.of(dialogContext).pop(),
               onStarGitHub: () {
@@ -182,6 +212,7 @@ class _EditorPageState extends State<EditorPage> {
           builder: (BuildContext dialogContext) {
             return ReleaseNotesDialog(
               hasClickedStar: controller.hasClickedGitHubStar,
+              isFirstLaunch: controller.isFirstLaunchReleasePrompt,
               onDismiss: () => Navigator.of(dialogContext).pop(),
               onStarGitHub: () {
                 clickedStar = true;
@@ -193,8 +224,8 @@ class _EditorPageState extends State<EditorPage> {
         );
       }
     } finally {
-      _startupDialogOpen = false;
       controller.markReleasePromptSeen(clickedStar: clickedStar);
+      _startupDialogOpen = false;
       if (mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _onStartupPromptsChanged();
@@ -207,27 +238,52 @@ class _EditorPageState extends State<EditorPage> {
     if (!mounted || _startupDialogOpen) return;
     _startupDialogOpen = true;
     bool ignoreVersion = false;
+    final bool useSheet = context.useTouchSheet;
     try {
-      await showDialog<void>(
-        context: context,
-        builder: (BuildContext dialogContext) {
-          return UpdateAvailableDialog(
-            result: result,
-            onDownload: () {
-              Navigator.of(dialogContext).pop();
-              unawaited(controller.openExternalUrl(result.releaseUrl));
-            },
-            onRemindLater: () => Navigator.of(dialogContext).pop(),
-            onIgnoreVersion: () {
-              ignoreVersion = true;
-              Navigator.of(dialogContext).pop();
-            },
-          );
-        },
-      );
+      if (useSheet) {
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          backgroundColor: Colors.transparent,
+          builder: (BuildContext sheetContext) {
+            return UpdateAvailableDialog(
+              result: result,
+              asBottomSheet: true,
+              onDownload: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(controller.openExternalUrl(result.releaseUrl));
+              },
+              onRemindLater: () => Navigator.of(sheetContext).pop(),
+              onIgnoreVersion: () {
+                ignoreVersion = true;
+                Navigator.of(sheetContext).pop();
+              },
+            );
+          },
+        );
+      } else {
+        await showDialog<void>(
+          context: context,
+          builder: (BuildContext dialogContext) {
+            return UpdateAvailableDialog(
+              result: result,
+              onDownload: () {
+                Navigator.of(dialogContext).pop();
+                unawaited(controller.openExternalUrl(result.releaseUrl));
+              },
+              onRemindLater: () => Navigator.of(dialogContext).pop(),
+              onIgnoreVersion: () {
+                ignoreVersion = true;
+                Navigator.of(dialogContext).pop();
+              },
+            );
+          },
+        );
+      }
     } finally {
-      _startupDialogOpen = false;
       controller.dismissAvailableUpdate(ignoreVersion: ignoreVersion);
+      _startupDialogOpen = false;
     }
   }
 
@@ -330,12 +386,13 @@ class _EditorPageState extends State<EditorPage> {
       _announce(AppLocalizations.of(context).emptyExport);
       return;
     }
+    _sheetBeforeEyedropper = null;
     if (context.useTouchSheet) {
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
-        isDismissible: true,
+        isDismissible: false,
         enableDrag: false,
         backgroundColor: Colors.transparent,
         builder: (BuildContext sheetContext) => ExportDialog(
@@ -497,13 +554,10 @@ class _EditorPageState extends State<EditorPage> {
     final String scopeLabel = affectsAll
         ? l10n.resetScopeAll(controller.photos.length)
         : l10n.resetScopeCurrent;
-    final bool? yes = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => _ConfirmDialog(
-        title: l10n.resetConfirmTitleMode(modeName),
-        message: l10n.resetConfirmBodyScoped(modeName, scopeLabel),
-        confirmLabel: l10n.reset,
-      ),
+    final bool? yes = await _showConfirmModal(
+      title: l10n.resetConfirmTitleMode(modeName),
+      message: l10n.resetConfirmBodyScoped(modeName, scopeLabel),
+      confirmLabel: l10n.reset,
     );
     if (yes == true && mounted) {
       final StyleUndoSnapshot snapshot = controller.resetStyle();
@@ -519,14 +573,11 @@ class _EditorPageState extends State<EditorPage> {
   Future<void> _confirmClear() async {
     if (controller.photos.isEmpty) return;
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final bool? yes = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => _ConfirmDialog(
-        title: l10n.clearConfirmTitle,
-        message: l10n.clearConfirmBody(controller.photos.length),
-        confirmLabel: l10n.clearPhotos,
-        destructive: true,
-      ),
+    final bool? yes = await _showConfirmModal(
+      title: l10n.clearConfirmTitle,
+      message: l10n.clearConfirmBody(controller.photos.length),
+      confirmLabel: l10n.clearPhotos,
+      destructive: true,
     );
     if (yes == true) {
       _setPendingUndo(null);
@@ -535,6 +586,48 @@ class _EditorPageState extends State<EditorPage> {
       }
       controller.clearPhotos();
     }
+    _onStartupPromptsChanged();
+  }
+
+  Future<bool?> _showConfirmModal({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    bool destructive = false,
+  }) {
+    if (context.useTouchSheet) {
+      return showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (BuildContext sheetContext) => _ConfirmDialog(
+          title: title,
+          message: message,
+          confirmLabel: confirmLabel,
+          destructive: destructive,
+          asBottomSheet: true,
+        ),
+      );
+    }
+    return showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => _ConfirmDialog(
+        title: title,
+        message: message,
+        confirmLabel: confirmLabel,
+        destructive: destructive,
+      ),
+    );
+  }
+
+  Future<void> _showShortcutsDialog() async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) =>
+          _ShortcutsDialog(isMacOS: controller.platform.isMacOS),
+    );
     _onStartupPromptsChanged();
   }
 
@@ -563,11 +656,23 @@ class _EditorPageState extends State<EditorPage> {
   EdgeInsets? _compactSnackMargin() {
     if (!context.isCompactLayout) return null;
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
+    final bool quickBarVisible =
+        _mobileSheet == null &&
+        !controller.eyedropperActive.value &&
+        controller.photos.isNotEmpty &&
+        MediaQuery.sizeOf(context).height >= GlBreakpoint.compactHeight &&
+        (_canUndo ||
+            _canRedo ||
+            (controller.currentStyle.mode != ComposeMode.collage &&
+                controller.photos.length > 1));
+    final double extraQuickBar = quickBarVisible
+        ? context.density.tapTarget + GlSpace.sm
+        : 0.0;
     return EdgeInsets.fromLTRB(
       GlSpace.md,
       0,
       GlSpace.md,
-      64 + bottomInset,
+      GlSize.dockHeight + GlSpace.sm + extraQuickBar + bottomInset,
     );
   }
 
@@ -678,15 +783,29 @@ class _EditorPageState extends State<EditorPage> {
       return KeyEventResult.ignored;
     }
 
-    if (key == LogicalKeyboardKey.escape &&
-        controller.eyedropperActive.value) {
-      controller.setEyedropperActive(false);
-      return KeyEventResult.handled;
+    if (controller.eyedropperActive.value) {
+      if (key == LogicalKeyboardKey.escape) {
+        controller.setEyedropperActive(false);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowLeft ||
+          key == LogicalKeyboardKey.arrowRight ||
+          key == LogicalKeyboardKey.delete ||
+          key == LogicalKeyboardKey.backspace) {
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
     }
 
     // Never intercept Backspace, Delete, or Arrow keys while any TextField is
     // focused; returning ignored lets EditableText handle them normally.
     if (_isEditingText) return KeyEventResult.ignored;
+
+    if (key == LogicalKeyboardKey.question ||
+        (key == LogicalKeyboardKey.slash && hw.isShiftPressed)) {
+      unawaited(_showShortcutsDialog());
+      return KeyEventResult.handled;
+    }
 
     if (key == LogicalKeyboardKey.arrowLeft) {
       _selectRelative(-1);
@@ -766,6 +885,7 @@ class _EditorPageState extends State<EditorPage> {
                               child: _TopBar(
                                 controller: controller,
                                 onPreferences: _showPreferences,
+                                onShowShortcuts: _showShortcutsDialog,
                                 canUndo: _canUndo,
                                 canRedo: _canRedo,
                                 onUndo: () => _performUndo(fromButton: true),
@@ -1058,12 +1178,14 @@ class _ConfirmDialog extends StatelessWidget {
     required this.message,
     required this.confirmLabel,
     this.destructive = false,
+    this.asBottomSheet = false,
   });
 
   final String title;
   final String message;
   final String confirmLabel;
   final bool destructive;
+  final bool asBottomSheet;
 
   @override
   Widget build(BuildContext context) {
@@ -1071,7 +1193,8 @@ class _ConfirmDialog extends StatelessWidget {
     return GlDialogFrame(
       title: title,
       description: message,
-      maxWidth: 420,
+      maxWidth: GlBreakpoint.narrowModal,
+      asBottomSheet: asBottomSheet,
       onClose: () => Navigator.pop(context, false),
       actions: <Widget>[
         GlButton(
@@ -1084,6 +1207,78 @@ class _ConfirmDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context, true),
         ),
       ],
+    );
+  }
+}
+
+class _ShortcutsDialog extends StatelessWidget {
+  const _ShortcutsDialog({required this.isMacOS});
+
+  final bool isMacOS;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final GlPalette p = context.gl;
+    final String mod = isMacOS ? '⌘' : 'Ctrl+';
+    final List<(String, String)> items = <(String, String)>[
+      (l10n.importPhotos, '${mod}O'),
+      (l10n.exportWork, '${mod}E'),
+      (l10n.menuSaveWorkspace, '${mod}S'),
+      (l10n.undo, '${mod}Z'),
+      (l10n.redo, isMacOS ? '⇧⌘Z' : 'Ctrl+Y'),
+      (l10n.shortcutsPrevNext, '← / →'),
+      (l10n.shortcutsRemoveSelected, isMacOS ? '⌫' : 'Del'),
+      (l10n.shortcutsExitTool, 'Esc'),
+    ];
+    return GlDialogFrame(
+      title: l10n.shortcutsTitle,
+      maxWidth: GlBreakpoint.narrowModal,
+      onClose: () => Navigator.pop(context),
+      actions: <Widget>[
+        GlButton(
+          label: l10n.done,
+          variant: GlButtonVariant.primary,
+          onPressed: () => Navigator.pop(context),
+        ),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (int i = 0; i < items.length; i++) ...<Widget>[
+            if (i > 0) Divider(height: GlSpace.md, color: p.lineSoft),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    items[i].$1,
+                    style: GlType.body.copyWith(color: p.ink),
+                  ),
+                ),
+                const SizedBox(width: GlSpace.md),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GlSpace.sm,
+                    vertical: GlSpace.xxs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.sunken,
+                    borderRadius: BorderRadius.circular(GlRadius.sm),
+                    border: Border.all(color: p.line),
+                  ),
+                  child: Text(
+                    items[i].$2,
+                    style: GlType.numeric.copyWith(
+                      color: p.ink2,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

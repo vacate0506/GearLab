@@ -640,11 +640,14 @@ class _AndroidGalleryPickerState extends State<AndroidGalleryPicker> {
     );
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: p.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(GlRadius.xl)),
       ),
       builder: (BuildContext sheetContext) => SafeArea(
+        top: false,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.62,

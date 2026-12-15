@@ -17,15 +17,15 @@ const String kGitHubLatestApiUrl =
 const int _kMaxEpochMs = 8640000000000000;
 
 /// Returns true when the release-notes prompt should be shown for
-/// [currentVersion]. Brand-new installs (`lastSeenVersion == null`) skip the
-/// modal so users see the darkroom canvas first; upgrades from an older saved
-/// version show what changed.
+/// [currentVersion]: on brand-new installs (`lastSeenVersion == null`),
+/// upgrades from legacy builds without `lastSeenVersion`, and upgrades from
+/// any older saved version.
 bool shouldShowReleaseNotesPrompt({
   required String? lastSeenVersion,
   String currentVersion = kAppVersion,
 }) {
   final String? seen = lastSeenVersion?.trim();
-  if (seen == null || seen.isEmpty) return false;
+  if (seen == null || seen.isEmpty) return true;
   return compareAppVersions(currentVersion, seen) > 0;
 }
 

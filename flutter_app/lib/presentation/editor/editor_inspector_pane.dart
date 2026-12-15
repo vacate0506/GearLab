@@ -157,7 +157,16 @@ class _DesktopActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final String? exportShortcut = controller.platform.isMacOS
+        ? '⌘E'
+        : (controller.platform.isWindows ? 'Ctrl+E' : null);
+    Widget wrapExportTip(Widget child, String label) {
+      if (exportShortcut == null || context.density.touch) return child;
+      return Tooltip(message: '$label ($exportShortcut)', child: child);
+    }
+
     if (controller.currentStyle.mode == ComposeMode.collage) {
+      final String label = _exportActionLabel(controller, l10n);
       return GlActionBar(
         padding: const EdgeInsets.fromLTRB(
           GlSpace.lg,
@@ -167,19 +176,25 @@ class _DesktopActionBar extends StatelessWidget {
         ),
         children: <Widget>[
           Expanded(
-            child: GlButton(
-              label: _exportActionLabel(controller, l10n),
-              icon: _exportActionIcon(controller),
-              variant: GlButtonVariant.primary,
-              onPressed: controller.photos.isEmpty
-                  ? null
-                  : () => onExport(ExportScope.all),
+            child: wrapExportTip(
+              GlButton(
+                label: label,
+                icon: _exportActionIcon(controller),
+                variant: GlButtonVariant.primary,
+                onPressed: controller.photos.isEmpty
+                    ? null
+                    : () => onExport(ExportScope.all),
+              ),
+              label,
             ),
           ),
         ],
       );
     }
     final bool multiPhoto = controller.photos.length >= 2;
+    final String primaryLabel = multiPhoto
+        ? l10n.exportAll(controller.photos.length)
+        : l10n.exportWork;
     return GlActionBar(
       padding: const EdgeInsets.fromLTRB(
         GlSpace.lg,
@@ -199,17 +214,18 @@ class _DesktopActionBar extends StatelessWidget {
         ],
         Expanded(
           flex: multiPhoto ? 2 : 1,
-          child: GlButton(
-            label: multiPhoto
-                ? l10n.exportAll(controller.photos.length)
-                : l10n.exportWork,
-            icon: Icons.download_outlined,
-            variant: GlButtonVariant.primary,
-            onPressed: controller.photos.isEmpty
-                ? null
-                : () => onExport(
-                    multiPhoto ? ExportScope.all : ExportScope.current,
-                  ),
+          child: wrapExportTip(
+            GlButton(
+              label: primaryLabel,
+              icon: Icons.download_outlined,
+              variant: GlButtonVariant.primary,
+              onPressed: controller.photos.isEmpty
+                  ? null
+                  : () => onExport(
+                      multiPhoto ? ExportScope.all : ExportScope.current,
+                    ),
+            ),
+            primaryLabel,
           ),
         ),
       ],

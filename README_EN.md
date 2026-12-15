@@ -80,9 +80,9 @@ If you enjoy GearLab, consider giving it a ⭐ **Star** on GitHub: https://githu
   </tr>
 </table>
 
-### 4. Built-In Camera Lineup
+### 4. Built-In Camera Lineup (164 Templates · 148 Digital + 16 Classic Film)
 
-![Built-In Camera Lineup](docs/examples/camera-lineup.jpg)
+![Built-In Camera Lineup (164 Templates)](docs/examples/camera-lineup.jpg)
 
 ---
 
@@ -101,7 +101,7 @@ Grab the latest release from [GitHub Releases](https://github.com/vacate0506/Gea
 ### Camera Framing Mode (164 Templates + Custom Uploads)
 - **148 Digital Bodies**: Ricoh (GR IV / GR IIIx / GX100), Fujifilm (X100VI / X-M5 / X-T3 / X-T4 Black/Silver / X-T5 Black/Silver / X-T6 Black/Silver / X-T50 / X-E1 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III Black/Silver / GFX100 II / GFX100RF), Nikon (Z5 / Z5II / Z5IIC / Z6 / Z6II / Z6III / Z7II / Z8 / Z9 / ZR / Z30 / Z50 / Z50II / Z70 / Zf Silver/Black / Zfc / D3 / D80 / D90 / D610 / D700 / D7000 / D7100 / D7200 / D750 / D800 / D810 / D850), Sony (α1 II / α7 / α7 II / α7C / α7C II Black/Silver / ZV-E10 Black/White / ZV-E10 II / α7 IV / α7 V / α7R / α7R II / α7R III / α7R IV / α7R V / α7R VI / α6000 / α6400 / α6700 / NEX-7 / FX30 / DSC-RX100M7), Lumix (S9 Black/Silver/Green / S5 / S5M2 / S5M2X / S1RM2 / S1M2 / S1H / G9II / GH5 / GH5S / GH5II / GH6 / GH7 / GM1 Black/Silver/Orange), Canon (EOS-1D X Mark III / 5D Mark II / 5D Mark III / 5D Mark IV / 6D / 7D / 60D / 90D / M6 / R5 / R5 Mark II / R5 C / R6 / R6 Mark II / R6 Mark III / R6 V / R7 / R8 / R8 Mark II / R10 / R50 V Black/White / R100 / RP / PowerShot V1 / PowerShot SX220 HS), Leica (CL / D-Lux 8 Black/Silver / D-Lux Typ 109 / M Typ 240 Black/Silver / M11 / Q3 / T / TL), Hasselblad (907X / X1D II 50C / X2D 100C / X2D II 100C), Olympus (OM-D E-M1 Mark II / E-M1 Mark III / E-M1X / E-M5 Mark II Silver/Black), OM System (OM-1 / OM-3 / OM-5 / Tough TG-7 Black/Red), Sigma (fp / fp II), and DJI (Osmo Pocket 3 / Osmo Pocket 4 / Osmo Pocket 4 Pro).
 - **16 Classic Film Front-View Bodies**: Canon AE-1, Canon EOS 3, Contax G1, Contax T2, Nikon F3 HP, Leica M6, Nikon FM2, Olympus OM-1, Olympus 35 RC, Olympus μ[mju:]-II, Nikon FE, Nikon F80, Pentax 17, Rollei 35AF, Hasselblad 500C/M, and Minolta X-700.
-- **Custom Templates & Uncropped Layouts**: Upload your own camera or drone images under the **Custom** tab (with spec guidelines, optional white-background cutout, interactive 8-handle LCD framing with `2×` zoom & aspect presets, or screenless mode); both landscape and portrait layouts support 4 uncropped presets, entering **Camera Only** preserves the active horizontal/vertical camera orientation from Photo & Body, and tall upright bodies (e.g. Osmo Pocket) stay naturally vertical; backdrops support solid colors with a **live stage photo eyedropper**, adjustable **frosted-glass blur**, and **custom background images**.
+- **Custom Templates & Uncropped Layouts**: Upload your own camera or drone images under the **Custom** tab (with spec guidelines, optional white-background cutout, interactive 8-handle LCD framing with `2×` zoom & aspect presets, or screenless mode); both landscape and portrait layouts support 4 uncropped presets, entering **Camera Only** preserves the active horizontal/vertical camera orientation from Photo & Body, and tall upright bodies (e.g. Osmo Pocket) stay naturally vertical; backdrops support solid colors with a **live stage photo eyedropper** (pointer click-to-pick on desktop; **unoccluded virtual-trackpad drag, 7×7 optical pixel loupe, and directional nudge pad** on Android/touch), adjustable **frosted-glass blur**, and **custom background images**.
 - **Fast Camera Discovery**: Compact Digital / Film / Custom category tabs (with automatic **Drone** tab activation when drone templates are present), brand grouping, bilingual & alias-aware fuzzy search, multi-finish badges (Black/Silver/White/Green/Orange/Red), favorites, and recently exported bodies.
 
 ### Gallery Frame Watermark Mode (Centered / Split Bar)

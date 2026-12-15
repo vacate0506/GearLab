@@ -299,75 +299,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('打开文件夹失败，请手动前往该目录'), findsOneWidget);
 
-      // Post-export calm GitHub Star invite appears for unstarred users,
-      // hides in-place after tap, and persists clicked state so repeat exports
-      // never nag again.
-      expect(find.text('点 Star'), findsOneWidget);
-      await tester.tap(find.text('点 Star'));
-      await tester.pumpAndSettle();
-      expect(winCtrl.hasClickedGitHubStar, isTrue);
-      expect(find.text('点 Star'), findsNothing);
-
-      // Android bottom sheet: stays hidden once user already starred; for a
-      // fresh unstarred user, dismissing permanently suppresses future banners.
-      final FakeAppPlatform andStarredPlatform = FakeAppPlatform.android(
-        supportShare: true,
-      );
-      final GearLabController andStarredCtrl = GearLabController(
-        andStarredPlatform,
-      )..markReleasePromptSeen(clickedStar: true);
-      addTearDown(andStarredCtrl.dispose);
-
-      await tester.pumpWidget(
-        wrapTestApp(
-          touch: true,
-          Scaffold(
-            body: ExportResultDialog(
-              controller: andStarredCtrl,
-              asBottomSheet: true,
-              result: ExportResult(
-                files: const <String>['/cache/01.jpg'],
-                folder: 'GearLab',
-                errors: const <String>[],
-                gallerySaved: 1,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('点 Star'), findsNothing);
-
-      final FakeAppPlatform andFreshPlatform = FakeAppPlatform.android(
-        supportShare: true,
-      );
-      final GearLabController andFreshCtrl = GearLabController(
-        andFreshPlatform,
-      );
-      addTearDown(andFreshCtrl.dispose);
-      await tester.pumpWidget(
-        wrapTestApp(
-          touch: true,
-          Scaffold(
-            body: ExportResultDialog(
-              controller: andFreshCtrl,
-              asBottomSheet: true,
-              result: ExportResult(
-                files: const <String>['/cache/01.jpg'],
-                folder: 'GearLab',
-                errors: const <String>[],
-                gallerySaved: 1,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('点 Star'), findsOneWidget);
-      await tester.tap(find.byTooltip('不再提示'));
-      await tester.pumpAndSettle();
-      expect(andFreshCtrl.hasDismissedExportStarInvite, isTrue);
-      expect(find.text('点 Star'), findsNothing);
+      // GitHub Star solicitation lives solely in ReleaseNotesDialog, never in ExportResultDialog.
+      expect(find.byIcon(Icons.star_border), findsNothing);
 
       // Android error case: hides Open Folder, uses Material share icon (not iOS share), localizes errors.
       final GearLabController androidCtrl = GearLabController(

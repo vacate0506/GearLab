@@ -186,15 +186,11 @@ class _ImportProgressOverlayState extends State<ImportProgressOverlay> {
           widget.onCancel();
         }
       },
-      child: Semantics(
-        liveRegion: true,
-        container: true,
-        label: '$title $countText',
-        child: AnimatedOpacity(
-          duration: context.glDuration(GlDuration.fast),
-          curve: GlCurve.standard,
-          opacity: _visible ? 1.0 : 0.0,
-          child: Stack(
+      child: AnimatedOpacity(
+        duration: context.glDuration(GlDuration.fast),
+        curve: GlCurve.standard,
+        opacity: _visible ? 1.0 : 0.0,
+        child: Stack(
             children: <Widget>[
               ModalBarrier(dismissible: false, color: scrimColor),
               SafeArea(
@@ -271,12 +267,17 @@ class _ImportProgressOverlayState extends State<ImportProgressOverlay> {
                               Row(
                                 children: <Widget>[
                                   Expanded(
-                                    child: Text(
-                                      countText,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GlType.numeric.copyWith(
-                                        color: p.ink2,
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      label: '$title $countText',
+                                      excludeSemantics: true,
+                                      child: Text(
+                                        countText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GlType.numeric.copyWith(
+                                          color: p.ink2,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -304,7 +305,6 @@ class _ImportProgressOverlayState extends State<ImportProgressOverlay> {
             ],
           ),
         ),
-      ),
     );
   }
 }

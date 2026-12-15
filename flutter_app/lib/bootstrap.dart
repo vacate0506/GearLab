@@ -118,8 +118,13 @@ Future<void> bootstrap() async {
   // camera assets and saved library photos decode asynchronously.
   runApp(GearLabApp(controller: controller));
   unawaited(
-    controller.initialize(backgroundCameras: true).then((_) {
-      controller.scheduleStartupPrompts();
-    }),
+    controller
+        .initialize(backgroundCameras: true)
+        .then((_) {
+          controller.scheduleStartupPrompts();
+        })
+        .catchError((Object error, StackTrace stack) {
+          debugPrint('GEARLAB INIT ERROR: $error\n$stack');
+        }),
   );
 }

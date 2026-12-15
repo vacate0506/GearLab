@@ -25,6 +25,7 @@ class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.controller,
     required this.onPreferences,
+    this.onShowShortcuts,
     required this.canUndo,
     required this.canRedo,
     required this.onUndo,
@@ -33,6 +34,7 @@ class _TopBar extends StatelessWidget {
 
   final GearLabController controller;
   final VoidCallback onPreferences;
+  final VoidCallback? onShowShortcuts;
   final bool canUndo;
   final bool canRedo;
   final VoidCallback onUndo;
@@ -106,6 +108,14 @@ class _TopBar extends StatelessWidget {
               ],
               onSelected: controller.setThemePreference,
             ),
+            if (!touch && onShowShortcuts != null) ...<Widget>[
+              const SizedBox(width: GlSpace.xxs),
+              GlIconButton(
+                icon: Icons.keyboard_outlined,
+                tooltip: '${l10n.shortcutsTitle} (?)',
+                onPressed: onShowShortcuts,
+              ),
+            ],
             const SizedBox(width: GlSpace.xxs),
             GlIconButton(
               icon: Icons.tune_outlined,

@@ -663,13 +663,6 @@ class _CameraPanelState extends State<CameraPanel> {
                               selected: view.activeBrand.isEmpty,
                               onTap: () => _setBrand(''),
                             ),
-                            if (view.recentCount > 0)
-                              _BrandRailItem(
-                                label: l10n.filterRecent,
-                                icon: Icons.history,
-                                selected: view.activeBrand == _recentKey,
-                                onTap: () => _setBrand(_recentKey),
-                              ),
                             if (view.favoriteCount > 0)
                               _BrandRailItem(
                                 label: l10n.filterFavorites,
@@ -678,6 +671,19 @@ class _CameraPanelState extends State<CameraPanel> {
                                     : Icons.star_border,
                                 selected: view.activeBrand == _favoriteKey,
                                 onTap: () => _setBrand(_favoriteKey),
+                              ),
+                            if (view.recentCount > 0)
+                              _BrandRailItem(
+                                label: l10n.filterRecent,
+                                icon: Icons.history,
+                                selected: view.activeBrand == _recentKey,
+                                onTap: () => _setBrand(_recentKey),
+                              ),
+                            if (view.availableBrands.isNotEmpty)
+                              Divider(
+                                height: GlSpace.sm,
+                                thickness: 1,
+                                color: p.lineSoft,
                               ),
                             for (final String brand in view.availableBrands)
                               _BrandRailItem(

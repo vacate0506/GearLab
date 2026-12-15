@@ -12,6 +12,7 @@ import '../../design/tokens.dart';
 import '../../domain/canvas_utils.dart';
 import '../../domain/catalog.dart';
 import '../../domain/collage_renderer.dart';
+import '../../domain/exif_metadata.dart';
 import '../../domain/export_naming.dart';
 import '../../domain/film_edge_renderer.dart';
 import '../../domain/models.dart';
@@ -87,6 +88,136 @@ Future<ui.Image> decodeBoundedImageFile(
 class ExportService {
   ExportService(this.platform);
 
+  /// Computes per-tile output width for social slicing templates so UI
+  /// previews and export rendering stay pixel-identical.
+  static int computeSliceTileWidth({
+    required int requestedWidth,
+    required int cols,
+    required bool isAndroid,
+  }) => math
+      .max(640, (requestedWidth * 1.5 / cols).round())
+      .clamp(640, isAndroid ? 1440 : 1800);
+
+  /// Computes the final GPU-safe [CollagePlan] for non-slice collages, shared
+  /// by both export rendering and the `ExportDialog` pixel preview.
+  static CollagePlan computeCollagePlan({
+    required CollageSettings settings,
+    required List<double> photoAspects,
+    required int requestedWidth,
+    required bool isAndroid,
+  }) {
+    final int safeReq = requestedWidth > 0 ? requestedWidth : 2160;
+    final double maxEdge = isAndroid
+        ? 4096.0
+        : (settings.template == CollageTemplate.longHorizontal
+              ? 8192.0
+              : 6400.0);
+    double targetWidth = safeReq.toDouble();
+    final CollagePlan probe = CollagePlan.compute(
+      outputWidth: targetWidth,
+      photoAspects: photoAspects,
+      settings: settings,
+    );
+    if (settings.template == CollageTemplate.longHorizontal &&
+        probe.canvasHeight < safeReq) {
+      targetWidth =
+          (targetWidth * (safeReq / math.max(1.0, probe.canvasHeight)))
+              .roundToDouble();
+    }
+    final CollagePlan scaledProbe = CollagePlan.compute(
+      outputWidth: targetWidth,
+      photoAspects: photoAspects,
+      settings: settings,
+    );
+    final double longest = math.max(
+      scaledProbe.canvasWidth,
+      scaledProbe.canvasHeight,
+    );
+    if (longest > maxEdge) {
+      targetWidth = (targetWidth * (maxEdge / longest)).roundToDouble();
+    }
+    return CollagePlan.compute(
+      outputWidth: targetWidth,
+      photoAspects: photoAspects,
+      settings: settings,
+    );
+  }
+
+  /// Computes the final GPU-safe output pixel dimensions for single-photo
+  /// Camera / Watermark / Film exports, shared by `ExportDialog` previews.
+  static ui.Size computeSingleExportSize({
+    required StyleSettings style,
+    required double sourceAspect,
+    required PhotoExif exif,
+    required int requestedWidth,
+    required bool isAndroid,
+  }) {
+    final int safeReq = requestedWidth > 0 ? requestedWidth : 2160;
+    final double maxEdge = isAndroid ? 4096.0 : 6400.0;
+    if (style.mode == ComposeMode.film) {
+      final FilmEdgePlan probe = FilmEdgePlan.compute(
+        outputWidth: safeReq.toDouble(),
+        photoAspect: sourceAspect,
+        settings: style.watermark.filmEdge,
+      );
+      final double longest = math.max(probe.canvasWidth, probe.canvasHeight);
+      final double safeWidth = longest > maxEdge
+          ? (safeReq * (maxEdge / longest)).roundToDouble()
+          : safeReq.toDouble();
+      return FilmEdgePlan.compute(
+        outputWidth: safeWidth,
+        photoAspect: sourceAspect,
+        settings: style.watermark.filmEdge,
+      ).size;
+    }
+    if (style.mode == ComposeMode.watermark) {
+      final int effectiveLineCount = resolveWatermarkEffectiveLineCount(
+        settings: style.watermark,
+        exif: exif,
+      );
+      final WatermarkPlan probe = WatermarkPlan.compute(
+        outputWidth: safeReq.toDouble(),
+        photoAspect: sourceAspect,
+        settings: style.watermark,
+        lineCount: effectiveLineCount,
+      );
+      final double longest = math.max(probe.canvasWidth, probe.canvasHeight);
+      final double safeWidth = longest > maxEdge
+          ? (safeReq * (maxEdge / longest)).roundToDouble()
+          : safeReq.toDouble();
+      return WatermarkPlan.compute(
+        outputWidth: safeWidth,
+        photoAspect: sourceAspect,
+        settings: style.watermark,
+        lineCount: effectiveLineCount,
+      ).size;
+    }
+    final double safeAspect = sourceAspect.clamp(0.35, 3.0);
+    final PosterPlan probe = PosterPlan.forWidth(
+      safeReq.toDouble(),
+      safeAspect,
+      landscapeLayout: style.landscapeLayout,
+      portraitLayout: style.portraitLayout,
+      portraitOrder: style.portraitOrder,
+      cameraOnly: style.cameraOnly,
+      soloCameraAspect: style.soloCameraAspect,
+    );
+    final double longest = math.max(probe.width, probe.height);
+    final double targetWidth = longest > maxEdge
+        ? (safeReq * (maxEdge / longest)).roundToDouble()
+        : safeReq.toDouble();
+    final PosterPlan plan = PosterPlan.forWidth(
+      targetWidth,
+      safeAspect,
+      landscapeLayout: style.landscapeLayout,
+      portraitLayout: style.portraitLayout,
+      portraitOrder: style.portraitOrder,
+      cameraOnly: style.cameraOnly,
+      soloCameraAspect: style.soloCameraAspect,
+    );
+    return ui.Size(plan.width, plan.height);
+  }
+
   final AppPlatform platform;
 
   TargetPlatform get _targetPlatform {
@@ -147,6 +278,7 @@ class ExportService {
     final double maxEdge = platform.isAndroid ? 4096.0 : 6400.0;
     final List<String> files = <String>[];
     final List<String> errors = <String>[];
+    final List<String> failedPhotoPaths = <String>[];
     final List<String> exportedCameras = <String>[];
     int gallerySaved = 0;
     bool cancelled = false;
@@ -209,12 +341,15 @@ class ExportService {
         gallerySaved += saved;
         if (!platform.usesGallery || saved > 0) {
           exportedCameras.add(cameraTemplate.id);
+        } else {
+          failedPhotoPaths.add(job.photo.path);
         }
       } on _ExportCancelledException {
         cancelled = true;
         break;
       } catch (e) {
         errors.add('${job.photo.name}: $e');
+        failedPhotoPaths.add(job.photo.path);
       }
 
       if (isCancelled()) {
@@ -241,6 +376,7 @@ class ExportService {
         files: files,
         folder: platform.usesGallery ? 'GearLab' : folder.path,
         errors: errors,
+        failedPhotoPaths: failedPhotoPaths,
         gallerySaved: gallerySaved,
         notice: notice,
         cancelled: cancelled,
@@ -583,11 +719,6 @@ class ExportService {
     }
     final int requestedWidth = options.width > 0 ? options.width : 2160;
     final int jpgQuality = options.quality.clamp(60, 100);
-    final double maxEdge = platform.isAndroid
-        ? 4096.0
-        : (colSettings.template == CollageTemplate.longHorizontal
-              ? 8192.0
-              : 6400.0);
     final List<ui.Image> images = <ui.Image>[];
     final List<ui.Image> ownedImages = <ui.Image>[];
 
@@ -624,36 +755,11 @@ class ExportService {
       final List<double> aspects = images
           .map((ui.Image im) => im.width / math.max(1, im.height))
           .toList(growable: false);
-      double targetWidth = requestedWidth.toDouble();
-      final CollagePlan probe = CollagePlan.compute(
-        outputWidth: targetWidth,
-        photoAspects: aspects,
+      final CollagePlan plan = computeCollagePlan(
         settings: colSettings,
-      );
-      if (colSettings.template == CollageTemplate.longHorizontal &&
-          probe.canvasHeight < requestedWidth) {
-        // Scale horizontal strips up so each photo keeps healthy vertical
-        // resolution before applying the GPU-safe longest-edge cap.
-        targetWidth =
-            (targetWidth * (requestedWidth / math.max(1.0, probe.canvasHeight)))
-                .roundToDouble();
-      }
-      final CollagePlan scaledProbe = CollagePlan.compute(
-        outputWidth: targetWidth,
         photoAspects: aspects,
-        settings: colSettings,
-      );
-      final double longest = math.max(
-        scaledProbe.canvasWidth,
-        scaledProbe.canvasHeight,
-      );
-      if (longest > maxEdge) {
-        targetWidth = (targetWidth * (maxEdge / longest)).roundToDouble();
-      }
-      final CollagePlan plan = CollagePlan.compute(
-        outputWidth: targetWidth,
-        photoAspects: aspects,
-        settings: colSettings,
+        requestedWidth: requestedWidth,
+        isAndroid: platform.isAndroid,
       );
 
       final List<ui.Offset> cellAlignments = items
@@ -779,9 +885,11 @@ class ExportService {
     final int totalTiles = cols * rows;
     final int requestedWidth = options.width > 0 ? options.width : 2160;
     final int jpgQuality = options.quality.clamp(60, 100);
-    final int tileWidth = math
-        .max(640, (requestedWidth * 1.5 / cols).round())
-        .clamp(640, platform.isAndroid ? 1440 : 1800);
+    final int tileWidth = computeSliceTileWidth(
+      requestedWidth: requestedWidth,
+      cols: cols,
+      isAndroid: platform.isAndroid,
+    );
     final int maxSourceEdge = platform.isAndroid ? 4096 : 6400;
 
     final List<String> files = <String>[];

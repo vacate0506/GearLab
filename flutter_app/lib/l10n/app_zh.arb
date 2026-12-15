@@ -73,10 +73,48 @@
   "screenNote": "填满时照片铺满屏幕，完整时保留屏幕黑边",
   "exportTitle": "导出作品",
   "exportSubtitle": "使用每张照片各自的设置，生成本地作品",
+  "exportSubtitleSingle": "按当前排版设置生成本地作品",
+  "exportSubtitleCollage": "将已选 {count} 张照片合成为本地拼图作品",
+  "@exportSubtitleCollage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportSubtitleSlice": "按光学切线无损导出 {count} 张独立切片 JPG",
+  "@exportSubtitleSlice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportOutputSliceDims": "{count} 张 · 单张 {width} × {height} px",
+  "@exportOutputSliceDims": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "exportOutputBatchWidth": "输出宽 {width} px · 按各图比例自适应高度",
+  "@exportOutputBatchWidth": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      }
+    }
+  },
   "scope": "导出范围",
   "scopeCurrent": "当前单张",
   "scopeAll": "全部 {count} 张",
-  "scopeAllOne": "全部 1 张",
   "outputSize": "输出尺寸",
   "size1440": "2K",
   "size2160": "超清",
@@ -295,6 +333,10 @@
   "colorHue": "色相",
   "colorOpacity": "透明度",
   "colorPickerPlane": "饱和度与明度",
+  "colorHexInvalid": "请输入 6 位十六进制色值，如 #FFFFFF",
+  "colorHexInvalidAlpha": "请输入 6 或 8 位十六进制色值，如 #80FFFFFF",
+  "colorSaturationIncrease": "提高饱和度",
+  "colorSaturationDecrease": "降低饱和度",
   "previousCamera": "上一组相机",
   "nextCamera": "下一组相机",
   "motionLiveBadge": "实况",
@@ -403,8 +445,15 @@
   "cameraBgChangeImage": "更换",
   "cameraBgClearImage": "清除",
   "cameraBgImageHint": "自动按画幅裁剪填充相机背景区",
+  "cameraBgInvalidImage": "无法读取所选背景图，请改选 PNG / JPG / WebP 图片",
   "cameraEyedropper": "吸管取色",
   "cameraEyedropperHint": "点击或拖动照片吸取背景色",
+  "cameraEyedropperTouchHint": "任意处滑动移准星，点方向键微调",
+  "cameraEyedropperApply": "应用",
+  "cameraEyedropperNudgeUp": "上移取色点",
+  "cameraEyedropperNudgeDown": "下移取色点",
+  "cameraEyedropperNudgeLeft": "左移取色点",
+  "cameraEyedropperNudgeRight": "右移取色点",
   "cameraTitleScale": "标题字号",
   "cameraSubtitleScale": "信息字号",
   "cameraLandscapeLayout": "横版版式",
@@ -458,7 +507,7 @@
   },
   "releaseHighlight2": "胶卷升级为独立顶级模式；机身模式新增「仅显示相机」、加粗/斜体与 EXIF 拖拽排序",
   "releaseHighlight3": "新增 20 步样式与 EXIF 撤销/重做、局部重置与同步全部可撤销",
-  "releaseHighlight4": "新增平板/分屏拼图选图排序、跨模式 35mm 等效焦距、macOS 原生体验与每日首次打开更新检测",
+  "releaseHighlight4": "新增触控吸管 7×7 放大镜与方向微调、跨模式 35mm 等效焦距、macOS 原生体验与每日首次打开更新检测",
   "releaseStarNote": "GearLab 免费开源，如果它帮到了你的作品，欢迎在 GitHub 点一颗 Star 支持。",
   "releaseGoStar": "前往 GitHub 点 Star",
   "releaseStartUsing": "开始使用",
@@ -561,8 +610,6 @@
   "galleryPickerLoadFailed": "读取相册失败",
   "galleryPickerLoadFailedHint": "请检查存储权限后重试",
   "retry": "重试",
-  "exportStarInvite": "喜欢 GearLab？去 GitHub 点颗 Star 支持一下",
-  "exportStarAction": "点 Star",
   "exportErrorTimeout": "渲染超时，请尝试较低输出尺寸后重试",
   "exportErrorStorage": "写入文件失败，请检查存储空间或目录权限",
   "menuFile": "文件",
@@ -602,7 +649,13 @@
   "customCameraBrandHint": "例如：DJI / RICOH（留空归为 CUSTOM）",
   "customCameraHasScreen": "含机内屏幕",
   "customCameraHasScreenHint": "开启后在下方框选屏幕区域；胶片机、无人机等无屏器材请关闭",
-  "customCameraScreenDragHint": "拖动框内移动位置，拖动四边或四角调整范围",
+  "customCameraScreenDragHint": "拖动框内移动，拖边角缩放；放大 2× 后可拖动画面微调",
+  "customCameraScreenDragHintDesktop": "拖动框内移位、边角缩放；支持 2× 放大平移与方向键（Shift/Alt）微调",
+  "customCameraDiscardConfirm": "当前自定义模板有未保存修改，确定要放弃吗？",
+  "customCameraKeepEditing": "继续编辑",
+  "customCameraDiscard": "放弃修改",
+  "customCameraNeedImage": "请先选择一张机身图片",
+  "customCameraNeedModel": "请填写机型名称后保存",
   "customCameraZoomIn": "放大 2×",
   "customCameraZoomReset": "还原 1×",
   "customCameraResetScreen": "居中重置",
@@ -619,7 +672,6 @@
   "customCameraEmptyTitle": "还没有自定义模板",
   "customCameraEmptyHint": "上传透明底或白底相机/无人机图片，自由框选屏幕区域并长期保存",
   "customCameraEditTooltip": "编辑模板",
-  "exportStarDismiss": "不再提示",
   "collageSlotLimitReached": "当前模板最多 {max} 张，请先取消一张",
   "@collageSlotLimitReached": {
     "placeholders": {
@@ -670,5 +722,18 @@
   "customCameraActionMoveDown": "下移屏幕框",
   "clearSearch": "清空搜索",
   "sectionLayoutAndScreen": "版面与屏幕",
-  "syncAllTooltip": "开启后，后续样式调整将同步应用到全部照片"
+  "syncAllTooltip": "开启后，立即将当前排版应用到全部照片并保持后续同步",
+  "releaseNotesWelcomeTitle": "欢迎使用 GearLab v{version}",
+  "@releaseNotesWelcomeTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "shortcutsTitle": "快捷键",
+  "shortcutsPrevNext": "切换上一张 / 下一张照片",
+  "shortcutsRemoveSelected": "移除当前照片",
+  "shortcutsExitTool": "退出吸管或关闭弹窗",
+  "colorRevertOriginal": "恢复原色"
 }

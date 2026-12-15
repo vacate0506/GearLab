@@ -1060,6 +1060,7 @@ class ExportResult {
     required this.files,
     required this.folder,
     this.errors = const [],
+    this.failedPhotoPaths = const [],
     this.gallerySaved = 0,
     this.notice,
     this.cancelled = false,
@@ -1068,6 +1069,7 @@ class ExportResult {
   final List<String> files;
   final String folder;
   final List<String> errors;
+  final List<String> failedPhotoPaths;
   final int gallerySaved;
   final String? notice;
   final bool cancelled;

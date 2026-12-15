@@ -1660,7 +1660,11 @@ class _BackgroundSection extends StatelessWidget {
                       const SizedBox(width: GlSpace.sm),
                       Expanded(
                         child: Text(
-                          picking ? l10n.cameraEyedropperHint : '',
+                          picking
+                              ? (context.density.touch
+                                    ? l10n.cameraEyedropperTouchHint
+                                    : l10n.cameraEyedropperHint)
+                              : '',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GlType.caption.copyWith(color: p.accentText),
@@ -1689,9 +1693,7 @@ class _BackgroundSection extends StatelessWidget {
               GlButton(
                 label: l10n.cameraBgPickImage,
                 icon: Icons.add_photo_alternate_outlined,
-                onPressed: () => controller.pickCameraBgImage(
-                  dialogTitle: l10n.cameraBgPickImage,
-                ),
+                onPressed: () => _pickBgImage(context, l10n),
               )
             else ...<Widget>[
               Material(
@@ -1730,9 +1732,7 @@ class _BackgroundSection extends StatelessWidget {
                       const SizedBox(width: GlSpace.xs),
                       GlCompactPill(
                         label: l10n.cameraBgChangeImage,
-                        onTap: () => controller.pickCameraBgImage(
-                          dialogTitle: l10n.cameraBgPickImage,
-                        ),
+                        onTap: () => _pickBgImage(context, l10n),
                       ),
                       const SizedBox(width: GlSpace.xs),
                       GlIconButton(
@@ -1755,6 +1755,22 @@ class _BackgroundSection extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _pickBgImage(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) async {
+    final CameraBgPickResult result = await controller.pickCameraBgImage(
+      dialogTitle: l10n.cameraBgPickImage,
+    );
+    if (result == CameraBgPickResult.invalidImage && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(l10n.cameraBgInvalidImage)),
+        );
+    }
   }
 
   Future<void> _pickColor(BuildContext context) async {

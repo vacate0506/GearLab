@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
@@ -131,23 +132,22 @@ class GlIconButton extends StatelessWidget {
     final Widget button = IconButton(
       onPressed: onPressed,
       iconSize: size,
-      tooltip: tooltip,
+      tooltip: badge == null ? tooltip : '$tooltip ($badge)',
       icon: Icon(icon, color: resolvedColor),
     );
     if (badge == null) return button;
-    return Semantics(
-      label: '$tooltip ($badge)',
-      child: Badge(
-        label: Text(
+    return Badge(
+      label: ExcludeSemantics(
+        child: Text(
           badge!,
           style: GlType.micro.copyWith(
             color: p.onAccent,
             fontFeatures: const <FontFeature>[GlType.tabular],
           ),
         ),
-        backgroundColor: p.accent,
-        child: button,
       ),
+      backgroundColor: p.accent,
+      child: button,
     );
   }
 }
@@ -407,6 +407,7 @@ class GlTextField extends StatelessWidget {
     this.onSubmitted,
     this.enabled = true,
     this.maxLength,
+    this.inputFormatters,
     this.textInputAction,
     this.focusNode,
     this.clearable = false,
@@ -420,6 +421,7 @@ class GlTextField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final bool enabled;
   final int? maxLength;
+  final List<TextInputFormatter>? inputFormatters;
   final TextInputAction? textInputAction;
   final FocusNode? focusNode;
   final bool clearable;
@@ -488,6 +490,7 @@ class GlTextField extends StatelessWidget {
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       maxLength: maxLength,
+      inputFormatters: inputFormatters,
       maxLines: 1,
       textAlignVertical: TextAlignVertical.center,
       textInputAction: textInputAction,
@@ -1016,18 +1019,52 @@ class GlColorSwatches extends StatelessWidget {
         );
       }),
     ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.all(GlSpace.xxs),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (int i = 0; i < children.length; i++) ...<Widget>[
-            if (i > 0) SizedBox(width: touch ? GlSpace.xxs : GlSpace.xs),
-            children[i],
-          ],
-        ],
-      ),
+    final GlPalette p = context.gl;
+    final Color? matColor = Material.maybeOf(context)?.color;
+    final Color fade = (matColor != null && matColor.a >= 0.99)
+        ? matColor
+        : p.surface;
+    return Stack(
+      children: <Widget>[
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(
+            GlSpace.xxs,
+            GlSpace.xxs,
+            GlSpace.lg,
+            GlSpace.xxs,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (int i = 0; i < children.length; i++) ...<Widget>[
+                if (i > 0) SizedBox(width: touch ? GlSpace.xxs : GlSpace.xs),
+                children[i],
+              ],
+            ],
+          ),
+        ),
+        Positioned(
+          top: 0,
+          bottom: 0,
+          right: 0,
+          width: GlSpace.lg,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: <Color>[
+                    fade.withValues(alpha: 0),
+                    fade.withValues(alpha: 0.92),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -2008,9 +2045,12 @@ class GlDialogFrame extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              Text(
-                                title,
-                                style: GlType.heading.copyWith(color: p.ink),
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  title,
+                                  style: GlType.heading.copyWith(color: p.ink),
+                                ),
                               ),
                               if (description != null) ...<Widget>[
                                 const SizedBox(height: GlSpace.xxs),
@@ -2097,9 +2137,12 @@ class GlDialogFrame extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(
-                          title,
-                          style: GlType.heading.copyWith(color: p.ink),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            style: GlType.heading.copyWith(color: p.ink),
+                          ),
                         ),
                         if (description != null) ...<Widget>[
                           const SizedBox(height: GlSpace.xxs),
@@ -2944,6 +2987,10 @@ class GlChoicePillStrip extends StatelessWidget {
       );
     }
     final GlPalette p = context.gl;
+    final Color? matColor = Material.maybeOf(context)?.color;
+    final Color fade = (matColor != null && matColor.a >= 0.99)
+        ? matColor
+        : p.surface;
     return Stack(
       children: <Widget>[
         SingleChildScrollView(
@@ -2971,8 +3018,8 @@ class GlChoicePillStrip extends StatelessWidget {
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: <Color>[
-                    p.surface.withValues(alpha: 0),
-                    p.surface.withValues(alpha: 0.92),
+                    fade.withValues(alpha: 0),
+                    fade.withValues(alpha: 0.92),
                   ],
                 ),
               ),

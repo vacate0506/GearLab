@@ -80,9 +80,9 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows**、
   </tr>
 </table>
 
-### 4. 内置相机模板阵容
+### 4. 内置相机模板阵容（164 款 · 148 数码 + 16 经典胶片）
 
-![内置相机模板阵容](docs/examples/camera-lineup.jpg)
+![内置相机模板阵容（164 款）](docs/examples/camera-lineup.jpg)
 
 ---
 
@@ -101,7 +101,7 @@ GearLab 是一款本地运行的摄影作品排版工具，提供 **Windows**、
 ### 机身排版模式（164 款模板 + 自定义上传）
 - **148 款数码机身**：覆盖 Ricoh（GR IV / GR IIIx / GX100）、Fujifilm（X100VI / X-M5 / X-T3 / X-T4 黑/银 / X-T5 黑/银 / X-T6 黑/银 / X-T50 / X-E1 / X-E5 / X-H2 / X-H2S / X-S10 / X-S20 / X-T30 III 黑/银 / GFX100 II / GFX100RF）、Nikon（Z5 / Z5II / Z5IIC / Z6 / Z6II / Z6III / Z7II / Z8 / Z9 / ZR / Z30 / Z50 / Z50II / Z70 / Zf 银/黑 / Zfc / D3 / D80 / D90 / D610 / D700 / D7000 / D7100 / D7200 / D750 / D800 / D810 / D850）、Sony（α1 II / α7 / α7 II / α7C / α7C II 黑/银 / ZV-E10 黑/白 / ZV-E10 II / α7 IV / α7 V / α7R / α7R II / α7R III / α7R IV / α7R V / α7R VI / α6000 / α6400 / α6700 / NEX-7 / FX30 / DSC-RX100M7）、Lumix（S9 黑/银/绿 / S5 / S5M2 / S5M2X / S1RM2 / S1M2 / S1H / G9II / GH5 / GH5S / GH5II / GH6 / GH7 / GM1 黑/银/橙）、Canon（EOS-1D X Mark III / 5D Mark II / 5D Mark III / 5D Mark IV / 6D / 7D / 60D / 90D / M6 / R5 / R5 Mark II / R5 C / R6 / R6 Mark II / R6 Mark III / R6 V / R7 / R8 / R8 Mark II / R10 / R50 V 黑/白 / R100 / RP / PowerShot V1 / PowerShot SX220 HS）、Leica（CL / D-Lux 8 黑/银 / D-Lux Typ 109 / M Typ 240 黑/银 / M11 / Q3 / T / TL）、Hasselblad（907X / X1D II 50C / X2D 100C / X2D II 100C）、Olympus（OM-D E-M1 Mark II / E-M1 Mark III / E-M1X / E-M5 Mark II 银/黑）、OM System（OM-1 / OM-3 / OM-5 / Tough TG-7 黑/红）、Sigma（fp / fp II）、DJI（Osmo Pocket 3 / Osmo Pocket 4 / Osmo Pocket 4 Pro）。
 - **16 款经典胶片正面机身**：Canon AE-1、Canon EOS 3、Contax G1、Contax T2、Nikon F3 HP、Leica M6、Nikon FM2、Olympus OM-1、Olympus 35 RC、Olympus μ[mju:]-II、Nikon FE、Nikon F80、Pentax 17、Rollei 35AF、Hasselblad 500C/M、Minolta X-700。
-- **自定义模板与横/竖版零裁切构图**：支持在「自定义」分类中上传个人相机/无人机模板图片（附规格提示、可选自动去除纯白背景、可视化 8 手柄屏幕框选与 `2×` 放大微调、无屏模式切换）；横图与竖图各提供 4 档零裁切版面预设，切入「仅显示相机」时自动保持与当前图文拼排一致的横/竖屏机身方向，竖长机身（如 Osmo Pocket）竖图分栏自动保持直立；相机背景支持纯色（含**画布吸管实时取色**）、可调强度**毛玻璃模糊**以及**自定义背景图片**。
+- **自定义模板与横/竖版零裁切构图**：支持在「自定义」分类中上传个人相机/无人机模板图片（附规格提示、可选自动去除纯白背景、可视化 8 手柄屏幕框选与 `2×` 放大微调、无屏模式切换）；横图与竖图各提供 4 档零裁切版面预设，切入「仅显示相机」时自动保持与当前图文拼排一致的横/竖屏机身方向，竖长机身（如 Osmo Pocket）竖图分栏自动保持直立；相机背景支持纯色（桌面端悬停/点选吸管，Android/触控端配备**全舞台防遮挡虚拟触控板 + 7×7 光学像素放大镜 + 方向键微调**）、可调强度**毛玻璃模糊**以及**自定义背景图片**。
 - **高效选机体验**：支持数码 / 胶片 / 自定义（后续有无人机入库时自动显示无人机分类）短标签筛选、品牌分组、中英文及型号别名模糊搜索、多配色徽标（黑/银/白/绿/橙/红）、收藏与最近使用；Android 端采用「左品牌竖栏 + 右侧 2 列大图网格」底部抽屉。
 
 ### 印框水印模式（居中 / 左右分栏）

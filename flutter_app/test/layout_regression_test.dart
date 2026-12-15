@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -9,12 +11,16 @@ import 'package:gearlab/domain/exif_metadata.dart';
 import 'package:gearlab/domain/models.dart';
 import 'package:gearlab/presentation/editor/camera_panel.dart';
 import 'package:gearlab/presentation/editor/color_picker_dialog.dart';
+import 'package:gearlab/presentation/editor/custom_camera_dialog.dart';
 import 'package:gearlab/presentation/editor/editor_controller.dart';
 import 'package:gearlab/presentation/editor/editor_page.dart';
 import 'package:gearlab/presentation/editor/export_dialog.dart';
 import 'package:gearlab/presentation/editor/preferences_dialog.dart';
+import 'package:gearlab/presentation/editor/release_notes_dialog.dart';
 import 'package:gearlab/presentation/editor/reorderable_field_list.dart';
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import 'support/fake_app_platform.dart';
 import 'support/test_helpers.dart';
@@ -1326,6 +1332,848 @@ void main() {
       await tester.tap(find.text('版面'));
       await tester.pumpAndSettle();
       expect(find.text('版面与屏幕'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Touch eyedropper provides virtual-trackpad drag, 7x7 loupe, directional nudges, Cancel/Apply, and keeps desktop unchanged',
+    (WidgetTester tester) async {
+      // Lossless 4-quadrant PNG: TL=Red, TR=Green, BL=Blue, BR=Amber.
+      Uint8List buildQuadrantPng() {
+        final img.Image im = img.Image(width: 200, height: 150);
+        for (int y = 0; y < im.height; y++) {
+          for (int x = 0; x < im.width; x++) {
+            final bool left = x < im.width ~/ 2;
+            final bool top = y < im.height ~/ 2;
+            if (top && left) {
+              im.setPixelRgb(x, y, 224, 32, 32);
+            } else if (top && !left) {
+              im.setPixelRgb(x, y, 32, 176, 48);
+            } else if (!top && left) {
+              im.setPixelRgb(x, y, 32, 64, 224);
+            } else {
+              im.setPixelRgb(x, y, 224, 176, 32);
+            }
+          }
+        }
+        return Uint8List.fromList(img.encodePng(im));
+      }
+
+      final TestWorkspace ws = createTestWorkspace(
+        prefix: 'gearlab_touch_eyedropper_',
+        android: true,
+      );
+      final String photoPath = p.join(ws.dir.path, 'quadrants.png');
+      File(photoPath).writeAsBytesSync(buildQuadrantPng());
+      final GearLabController ctrl = ws.controller;
+      await tester.runAsync(() async {
+        await ctrl.initialize();
+        await ctrl.addPaths(<String>[photoPath]);
+      });
+
+      final Color origColor = ctrl.currentStyle.topColor;
+      expect(origColor, isNot(const Color(0xFFE02020)));
+
+      // 1. Android phone portrait: enter eyedropper from Background sheet.
+      setViewport(tester, const Size(390, 844));
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: ctrl), touch: true),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('背景'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('吸管取色'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(ctrl.eyedropperActive.value, isTrue);
+      // Mobile bottom dock swaps cleanly into the touch eyedropper bar.
+      expect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_bar')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_trackpad')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_reticle')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_loupe')),
+        findsOneWidget,
+      );
+      expect(find.text('背景'), findsNothing);
+
+      // Verify all 4 directional nudge keys satisfy the 48x48dp touch target.
+      for (final String tip in const <String>[
+        '左移取色点',
+        '上移取色点',
+        '下移取色点',
+        '右移取色点',
+      ]) {
+        final Finder keyFinder = find.byTooltip(tip);
+        expect(keyFinder, findsOneWidget);
+        final Size sz = tester.getSize(keyFinder);
+        expect(sz.width, greaterThanOrEqualTo(48));
+        expect(sz.height, greaterThanOrEqualTo(48));
+      }
+
+      // 2. Virtual trackpad drag starting in the top camera-body half moves
+      // the reticle relative to its current position without exiting on lift.
+      final Finder trackpad = find.byKey(
+        const ValueKey<String>('touch_eyedropper_trackpad'),
+      );
+      final Rect trackpadRect = tester.getRect(trackpad);
+      final Offset topCameraArea = Offset(
+        trackpadRect.center.dx,
+        trackpadRect.top + 32,
+      );
+      await tester.timedDragFrom(
+        topCameraArea,
+        const Offset(-110, -110),
+        const Duration(milliseconds: 120),
+      );
+      await tester.pumpAndSettle();
+
+      expect(ctrl.eyedropperActive.value, isTrue);
+      final Color redSample = ctrl.currentStyle.topColor;
+      expect((redSample.r * 255).round(), greaterThan(200));
+      expect((redSample.g * 255).round(), lessThan(60));
+      expect((redSample.b * 255).round(), lessThan(60));
+
+      // 3. Long-press repeat on Right nudge key glides smoothly into Green,
+      // and PointerCancelEvent mid-hold stops the periodic timer cleanly.
+      final Offset rightCenter = tester.getCenter(find.byTooltip('右移取色点'));
+      final TestGesture hold = await tester.startGesture(rightCenter);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 1400));
+      await hold.cancel();
+      await tester.pumpAndSettle();
+
+      final Color greenSample = ctrl.currentStyle.topColor;
+      expect((greenSample.g * 255).round(), greaterThan(150));
+      expect((greenSample.r * 255).round(), lessThan(60));
+
+      // Verify no runaway repeat timer continues moving the reticle after cancel.
+      final Offset reticleAfterCancel = tester.getCenter(
+        find.byKey(const ValueKey<String>('touch_eyedropper_reticle')),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        tester.getCenter(
+          find.byKey(const ValueKey<String>('touch_eyedropper_reticle')),
+        ),
+        reticleAfterCancel,
+      );
+
+      // Single tap on Down nudge key shifts reticle downward cleanly.
+      await tester.tap(find.byTooltip('下移取色点'));
+      await tester.pumpAndSettle();
+      expect(ctrl.eyedropperActive.value, isTrue);
+      final Offset reticleAfterDown = tester.getCenter(
+        find.byKey(const ValueKey<String>('touch_eyedropper_reticle')),
+      );
+      expect(reticleAfterDown.dy, greaterThan(reticleAfterCancel.dy));
+
+      // Tap-to-jump inside photoRect jumps directly to bottom-left Blue, while
+      // tapping outside photoRect (camera-body half) does not move the reticle.
+      final Offset photoBottomLeftTap = Offset(
+        trackpadRect.left + trackpadRect.width * 0.25,
+        trackpadRect.bottom - 48,
+      );
+      await tester.tapAt(photoBottomLeftTap);
+      await tester.pumpAndSettle();
+      expect((ctrl.currentStyle.topColor.b * 255).round(), greaterThan(190));
+      final Offset reticleInBlue = tester.getCenter(
+        find.byKey(const ValueKey<String>('touch_eyedropper_reticle')),
+      );
+      await tester.tapAt(topCameraArea);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(
+          find.byKey(const ValueKey<String>('touch_eyedropper_reticle')),
+        ),
+        reticleInBlue,
+      );
+
+      // 4. Cancel restores the original color with zero undo entry pushed.
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(ctrl.eyedropperActive.value, isFalse);
+      expect(ctrl.currentStyle.topColor, origColor);
+      expect(ctrl.canUndoStyle, isFalse);
+      expect(find.text('背景'), findsOneWidget);
+
+      // 5. Re-enter -> drag to Blue -> external deactivate (System Back) restores origin.
+      ctrl.setEyedropperActive(true);
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pumpAndSettle();
+      await tester.timedDragFrom(
+        topCameraArea,
+        const Offset(-120, 120),
+        const Duration(milliseconds: 120),
+      );
+      await tester.pumpAndSettle();
+      expect((ctrl.currentStyle.topColor.b * 255).round(), greaterThan(190));
+
+      ctrl.setEyedropperActive(false);
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.topColor, origColor);
+      expect(ctrl.canUndoStyle, isFalse);
+
+      // 6. Re-enter -> drag to Amber -> Apply commits & Undo restores origin.
+      ctrl.setEyedropperActive(true);
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pumpAndSettle();
+      await tester.timedDragFrom(
+        topCameraArea,
+        const Offset(120, 120),
+        const Duration(milliseconds: 120),
+      );
+      await tester.pumpAndSettle();
+      final Color amberSample = ctrl.currentStyle.topColor;
+      expect((amberSample.r * 255).round(), greaterThan(200));
+      expect((amberSample.g * 255).round(), greaterThan(150));
+      expect((amberSample.b * 255).round(), lessThan(60));
+
+      await tester.tap(find.text('应用'));
+      await tester.pumpAndSettle();
+      expect(ctrl.eyedropperActive.value, isFalse);
+      expect(ctrl.currentStyle.topColor, amberSample);
+      expect(ctrl.undoStyle(), isTrue);
+      expect(ctrl.currentStyle.topColor, origColor);
+
+      // 6b. No-op Apply (preview -> setTopColor(origColor)) pushes zero undo entry,
+      // and concurrent style edit / photo import never leaks uncommitted preview.
+      ctrl.setEyedropperActive(true);
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.topColor, isNot(origColor));
+      ctrl.setTopColor(origColor);
+      await tester.pumpAndSettle();
+      expect(ctrl.eyedropperActive.value, isFalse);
+      expect(ctrl.currentStyle.topColor, origColor);
+      expect(ctrl.canUndoStyle, isFalse);
+
+      ctrl.setEyedropperActive(true);
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.topColor, isNot(origColor));
+      // Concurrent style edit cancels uncommitted eyedropper preview first.
+      ctrl.setCameraScale(0.62);
+      await tester.pumpAndSettle();
+      expect(ctrl.eyedropperActive.value, isFalse);
+      expect(ctrl.currentStyle.topColor, origColor);
+      expect(ctrl.photos.first.style.topColor, origColor);
+
+      // Concurrent photo import cancels uncommitted preview before cloning style.
+      final String photo2Path = p.join(ws.dir.path, 'quadrants2.png');
+      File(photo2Path).writeAsBytesSync(buildQuadrantPng());
+      ctrl.setEyedropperActive(true);
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.topColor, isNot(origColor));
+      await tester.runAsync(() => ctrl.addPaths(<String>[photo2Path]));
+      await tester.pumpAndSettle();
+      expect(ctrl.eyedropperActive.value, isFalse);
+      expect(ctrl.currentStyle.topColor, origColor);
+      for (final PhotoItem item in ctrl.photos) {
+        expect(item.style.topColor, origColor);
+      }
+
+      // 7. Narrow 320x640 @ 1.5x English (2-row) and Landscape 780x360 @ 1.0x
+      // (single-row + non-overlapping loupe).
+      setViewport(tester, const Size(320, 640), registerReset: false);
+      ctrl.setEyedropperActive(true);
+      await tester.pumpWidget(
+        wrapTestApp(
+          EditorPage(
+            key: const ValueKey<String>('eyedropper_320_en'),
+            controller: ctrl,
+          ),
+          touch: true,
+          locale: const Locale('en'),
+          textScaleFactor: 1.5,
+        ),
+      );
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Apply'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.byTooltip('Move reticle left'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Landscape 780x360 @ 1.0x exercises the single-row control bar & side loupe.
+      setViewport(tester, const Size(780, 360), registerReset: false);
+      await tester.pumpWidget(
+        wrapTestApp(
+          EditorPage(
+            key: const ValueKey<String>('eyedropper_780_landscape'),
+            controller: ctrl,
+          ),
+          touch: true,
+          locale: const Locale('en'),
+          textScaleFactor: 1.0,
+        ),
+      );
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Apply'), findsOneWidget);
+      expect(find.byTooltip('Move reticle up'), findsOneWidget);
+      // Single-row bar places directional nudge keys on the exact same row as Apply.
+      expect(
+        (tester.getCenter(find.byTooltip('Move reticle up')).dy -
+                tester.getCenter(find.text('Apply')).dy)
+            .abs(),
+        lessThan(4.0),
+      );
+      // Side-offset fallback guarantees the 7x7 loupe never overlaps the reticle.
+      final Rect landscapeReticle = tester.getRect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_reticle')),
+      );
+      final Rect landscapeLoupe = tester.getRect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_loupe')),
+      );
+      expect(landscapeReticle.overlaps(landscapeLoupe), isFalse);
+      expect(tester.takeException(), isNull);
+      ctrl.setEyedropperActive(false);
+
+      // 8. Desktop pointer mode keeps classic top hint pill without touch bar.
+      setViewport(tester, const Size(1280, 760), registerReset: false);
+      ctrl.setEyedropperActive(true);
+      await tester.pumpWidget(
+        wrapTestApp(
+          EditorPage(
+            key: const ValueKey<String>('eyedropper_desktop'),
+            controller: ctrl,
+          ),
+          touch: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('点击或拖动照片吸取背景色'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_bar')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_loupe')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Trust safety net (F2/F5/F6/F12/F13/F15) and mobile Scheme C collapsed Undo/Redo/Sync bar work cleanly',
+    (WidgetTester tester) async {
+      final TestWorkspace ws = createTestWorkspace(
+        prefix: 'gearlab_safety_net_',
+        android: true,
+      );
+      final String photo1 = ws.writeJpeg('p1.jpg', width: 300, height: 200);
+      final String photo2 = ws.writeJpeg('p2.jpg', width: 300, height: 200);
+      final String badFile = p.join(ws.dir.path, 'corrupt.jpg');
+      File(badFile).writeAsBytesSync(const <int>[1, 2, 3, 4, 5]);
+      final GearLabController ctrl = ws.controller;
+      await tester.runAsync(() async {
+        await ctrl.initialize();
+        await ctrl.addPaths(<String>[photo1]);
+      });
+
+      // 1. F5: Corrupt background image is rejected cleanly without mutating style.
+      ws.platform.pickImagePathsResult = <String>[badFile];
+      final CameraBgPickResult badRes = await tester.runAsync(
+        () => ctrl.pickCameraBgImage(),
+      ) ?? CameraBgPickResult.cancelled;
+      expect(badRes, CameraBgPickResult.invalidImage);
+      expect(ctrl.currentStyle.cameraBgStyle, CameraBgStyle.solid);
+      expect(ctrl.currentStyle.cameraBgImagePath, isEmpty);
+
+      // 2. Mobile Scheme C: collapsed quick bar hidden when clean 1-photo,
+      // appears on edit with Undo/Redo, and adds Sync All with 2+ photos.
+      setViewport(tester, const Size(360, 780));
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: ctrl), touch: true),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('mobile_collapsed_quick_bar')),
+        findsNothing,
+      );
+
+      final double origScale = ctrl.currentStyle.cameraScale;
+      ctrl.setCameraScale(0.62);
+      await tester.pumpAndSettle();
+      final Finder quickBar = find.byKey(
+        const ValueKey<String>('mobile_collapsed_quick_bar'),
+      );
+      expect(quickBar, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: quickBar, matching: find.byTooltip('撤销')),
+      );
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.cameraScale, closeTo(origScale, 0.001));
+      await tester.tap(
+        find.descendant(of: quickBar, matching: find.byTooltip('重做')),
+      );
+      await tester.pumpAndSettle();
+      expect(ctrl.currentStyle.cameraScale, closeTo(0.62, 0.001));
+
+      // Add a 2nd photo -> Sync All pill appears in collapsed quick bar,
+      // hides when bottom sheet opens, and survives 320x640 @ 1.5x.
+      await tester.runAsync(() => ctrl.addPaths(<String>[photo2]));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: quickBar, matching: find.text('同步全部')),
+        findsOneWidget,
+      );
+      expect(ctrl.syncAll, isTrue);
+      await tester.tap(
+        find.descendant(of: quickBar, matching: find.text('同步全部')),
+      );
+      await tester.pumpAndSettle();
+      expect(ctrl.syncAll, isFalse);
+
+      setViewport(tester, const Size(320, 640), registerReset: false);
+      await tester.pumpWidget(
+        wrapTestApp(
+          EditorPage(
+            key: const ValueKey<String>('scheme_c_320'),
+            controller: ctrl,
+          ),
+          touch: true,
+          textScaleFactor: 1.5,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('mobile_collapsed_quick_bar')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Opening a bottom sheet hides the collapsed quick bar.
+      await tester.tap(find.text('背景'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('mobile_collapsed_quick_bar')),
+        findsNothing,
+      );
+      // Corrupt background image from UI surfaces localized SnackBar error.
+      await tester.tap(find.text('图片'));
+      await tester.pumpAndSettle();
+      ws.platform.pickImagePathsResult = <String>[badFile];
+      await tester.tap(find.text('选择背景图'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 60)),
+      );
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 60)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('无法读取所选背景图'), findsOneWidget);
+
+      // 3. F12: ExportDialog hides Scope for 1 photo, shows Scope & batch width
+      // for 2+ photos, displays accurate pixel preview & slice subtitle, and
+      // wires PopScope Back to cancelExport().
+      setViewport(tester, const Size(1280, 760), registerReset: false);
+      final TestWorkspace winWs = createTestWorkspace(
+        prefix: 'gearlab_export_net_',
+        android: false,
+      );
+      final String winPhoto = winWs.writeJpeg('w1.jpg', width: 300, height: 200);
+      final String winPhoto2 = winWs.writeJpeg('w2.jpg', width: 300, height: 200);
+      await tester.runAsync(() async {
+        await winWs.controller.initialize();
+        await winWs.controller.addPaths(<String>[winPhoto]);
+      });
+      await tester.pumpWidget(
+        wrapTestApp(
+          Scaffold(body: ExportDialog(controller: winWs.controller)),
+          touch: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('导出范围'), findsNothing);
+      expect(find.text('按当前排版设置生成本地作品'), findsOneWidget);
+      expect(find.textContaining('2160 ×'), findsOneWidget);
+
+      // With 2+ photos, Scope reappears and ExportScope.all shows batch width summary.
+      await tester.runAsync(() => winWs.controller.addPaths(<String>[winPhoto2]));
+      await tester.pumpWidget(
+        wrapTestApp(
+          Scaffold(
+            body: ExportDialog(
+              key: const ValueKey<String>('export_multi'),
+              controller: winWs.controller,
+              initialScope: ExportScope.all,
+            ),
+          ),
+          touch: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('导出范围'), findsOneWidget);
+      expect(find.text('全部 2 张'), findsOneWidget);
+      expect(find.text('输出宽 2160 px · 按各图比例自适应高度'), findsOneWidget);
+
+      winWs.controller.setComposeMode(ComposeMode.collage);
+      winWs.controller.setCollageTemplate(CollageTemplate.sliceGrid9);
+      await tester.pumpWidget(
+        wrapTestApp(
+          Scaffold(
+            body: ExportDialog(
+              key: const ValueKey<String>('export_slice'),
+              controller: winWs.controller,
+            ),
+          ),
+          touch: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('按光学切线无损导出 9 张独立切片 JPG'), findsOneWidget);
+      expect(find.textContaining('9 张 · 单张'), findsOneWidget);
+
+      // ExportProgressDialog wires PopScope back press directly to cancelExport().
+      winWs.controller.busy = true;
+      await tester.pumpWidget(
+        wrapTestApp(
+          Scaffold(body: ExportProgressDialog(controller: winWs.controller)),
+          touch: true,
+        ),
+      );
+      await tester.pump();
+      final PopScope<dynamic> popScope = tester.widget<PopScope<dynamic>>(
+        find.byWidgetPredicate((Widget w) => w is PopScope),
+      );
+      expect(popScope.canPop, isFalse);
+      expect(winWs.controller.exportCancelling, isFalse);
+      popScope.onPopInvokedWithResult!(false, null);
+      await tester.pump();
+      expect(winWs.controller.exportCancelling, isTrue);
+      winWs.controller.busy = false;
+
+      // 4. F13: GlColorPickerDialog rejects invalid/signed hex inline, disables Done,
+      // exposes & executes saturation TalkBack actions, and uses bottom sheet on touch.
+      await tester.pumpWidget(
+        wrapTestApp(
+          const Scaffold(
+            body: GlColorPickerDialog(initial: Color(0xFFFFFFFF)),
+          ),
+          touch: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '#-12345');
+      await tester.pumpAndSettle();
+      expect(find.text('请输入 6 位十六进制色值，如 #FFFFFF'), findsOneWidget);
+      final GlButton doneBtnInvalid = tester.widget<GlButton>(
+        find.widgetWithText(GlButton, '完成'),
+      );
+      expect(doneBtnInvalid.onPressed, isNull);
+      await tester.enterText(find.byType(TextField), '#112233');
+      await tester.pumpAndSettle();
+      expect(find.text('请输入 6 位十六进制色值，如 #FFFFFF'), findsNothing);
+      final GlButton doneBtnValid = tester.widget<GlButton>(
+        find.widgetWithText(GlButton, '完成'),
+      );
+      expect(doneBtnValid.onPressed, isNotNull);
+
+      // Verify Saturation TalkBack customSemanticsActions are exposed and adjust color.
+      final Finder planeFinder = find.byWidgetPredicate(
+        (Widget w) => w is Semantics && w.properties.label == '饱和度与明度',
+      );
+      expect(planeFinder, findsOneWidget);
+      final Semantics planeSemantics = tester.widget<Semantics>(planeFinder);
+      final Map<CustomSemanticsAction, VoidCallback>? customActions =
+          planeSemantics.properties.customSemanticsActions;
+      expect(customActions, isNotNull);
+      final MapEntry<CustomSemanticsAction, VoidCallback> incSat = customActions!
+          .entries
+          .firstWhere((e) => e.key.label == '提高饱和度');
+      final MapEntry<CustomSemanticsAction, VoidCallback> decSat = customActions
+          .entries
+          .firstWhere((e) => e.key.label == '降低饱和度');
+      final String hexBeforeSat =
+          tester.widget<TextField>(find.byType(TextField)).controller!.text;
+      incSat.value();
+      await tester.pumpAndSettle();
+      final String hexAfterInc =
+          tester.widget<TextField>(find.byType(TextField)).controller!.text;
+      expect(hexAfterInc, isNot(hexBeforeSat));
+      decSat.value();
+      await tester.pumpAndSettle();
+
+      // Touch GlColorPickerDialog.pick presents asBottomSheet.
+      setViewport(tester, const Size(390, 844), registerReset: false);
+      await tester.pumpWidget(
+        wrapTestApp(
+          Builder(
+            builder: (BuildContext ctx) => Scaffold(
+              body: GlButton(
+                label: 'OpenPicker',
+                onPressed: () => GlColorPickerDialog.pick(
+                  ctx,
+                  initial: const Color(0xFFFFFFFF),
+                ),
+              ),
+            ),
+          ),
+          touch: true,
+        ),
+      );
+      await tester.tap(find.text('OpenPicker'));
+      await tester.pumpAndSettle();
+      final GlColorPickerDialog pickedDlg = tester.widget<GlColorPickerDialog>(
+        find.byType(GlColorPickerDialog),
+      );
+      expect(pickedDlg.asBottomSheet, isTrue);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      // 5. F6: Custom Camera Dialog protects unsaved edits with discard confirm
+      // and explains why Save is disabled.
+      setViewport(tester, const Size(1280, 760), registerReset: false);
+      await tester.pumpWidget(
+        wrapTestApp(
+          Builder(
+            builder: (BuildContext ctx) => Scaffold(
+              body: GlButton(
+                label: 'OpenCustom',
+                onPressed: () => showCustomCameraDialog(ctx, winWs.controller),
+              ),
+            ),
+          ),
+          touch: false,
+        ),
+      );
+      await tester.tap(find.text('OpenCustom'));
+      await tester.pumpAndSettle();
+      expect(find.text('请先选择一张机身图片'), findsOneWidget);
+      // Enter model name to dirty the form -> Cancel shows discard confirmation.
+      await tester.enterText(find.byType(TextField).first, 'My Test Body');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('当前自定义模板有未保存修改，确定要放弃吗？'), findsOneWidget);
+      await tester.tap(find.text('继续编辑'));
+      await tester.pumpAndSettle();
+      expect(find.text('My Test Body'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('放弃修改'));
+      await tester.pumpAndSettle();
+      expect(find.text('My Test Body'), findsNothing);
+
+      // 6. F15: ReleaseNotesDialog makes Start Using primary and Star secondary.
+      await tester.pumpWidget(
+        wrapTestApp(
+          Scaffold(
+            body: ReleaseNotesDialog(
+              hasClickedStar: false,
+              onDismiss: () {},
+              onStarGitHub: () {},
+            ),
+          ),
+          touch: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final GlButton startBtn = tester.widget<GlButton>(
+        find.widgetWithText(GlButton, '开始使用'),
+      );
+      final GlButton starBtn = tester.widget<GlButton>(
+        find.widgetWithText(GlButton, '前往 GitHub 点 Star'),
+      );
+      expect(startBtn.variant, GlButtonVariant.primary);
+      expect(starBtn.variant, GlButtonVariant.secondary);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'v1.1.9 audit P1+P2 hardening: Escape modals, eyedropper key guard & sheet restore, 2x bar scaling, floating quick bar, hex Enter & revert',
+    (WidgetTester tester) async {
+      // 1. Desktop: eyedropper blocks ArrowRight/Delete, '?' opens shortcuts, ExportDialog closes on Esc.
+      setViewport(tester, const Size(1280, 800));
+      final TestWorkspace desk = createTestWorkspace(
+        prefix: 'gearlab_audit_p1p2_desk_',
+        android: false,
+      );
+      final String d1 = desk.writeJpeg('d1.jpg', width: 320, height: 240);
+      final String d2 = desk.writeJpeg('d2.jpg', width: 320, height: 240);
+      await tester.runAsync(() async {
+        await desk.controller.initialize();
+        await desk.controller.addPaths(<String>[d1, d2]);
+      });
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: desk.controller), touch: false),
+      );
+      await tester.pumpAndSettle();
+
+      desk.controller.setCameraBgStyle(CameraBgStyle.solid);
+      desk.controller.setEyedropperActive(true);
+      await tester.pumpAndSettle();
+      expect(desk.controller.selectedIndex, 0);
+      expect(desk.controller.photos.length, 2);
+
+      // ArrowRight and Delete must not switch or delete photos while eyedropper is active.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(desk.controller.selectedIndex, 0);
+      expect(desk.controller.photos.length, 2);
+
+      // Escape exits eyedropper.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(desk.controller.eyedropperActive.value, isFalse);
+
+      // Keyboard shortcut icon opens Shortcuts dialog and Done closes it.
+      await tester.tap(find.byTooltip('快捷键 (?)'));
+      await tester.pumpAndSettle();
+      expect(find.text('快捷键'), findsOneWidget);
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+
+      // ExportDialog closes cleanly on Escape on desktop.
+      await tester.tap(find.text('导出 2 张作品'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExportDialog), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(ExportDialog), findsNothing);
+
+      // 2. ColorPickerDialog: Enter confirms valid hex, split swatch reverts to initial color.
+      Color? pickedColor;
+      await tester.pumpWidget(
+        wrapTestApp(
+          Builder(
+            builder: (BuildContext ctx) => Scaffold(
+              body: GlButton(
+                label: 'Pick',
+                onPressed: () async {
+                  pickedColor = await GlColorPickerDialog.pick(
+                    ctx,
+                    initial: const Color(0xFF112233),
+                  );
+                },
+              ),
+            ),
+          ),
+          touch: false,
+        ),
+      );
+      await tester.tap(find.text('Pick'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '#445566');
+      await tester.pumpAndSettle();
+      // Tap original half to revert back to #112233.
+      await tester.tap(find.byTooltip('恢复原色'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '#112233',
+      );
+      // Enter valid hex and submit via keyboard action -> closes and returns color.
+      await tester.enterText(find.byType(TextField), '#AABBCC');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.byType(GlColorPickerDialog), findsNothing);
+      expect(pickedColor, const Color(0xFFAABBCC));
+
+      // 3. Mobile: floating quick bar keeps stage height invariant, eyedropper restores Background sheet,
+      // and _TouchEyedropperBar survives 320dp @ 2.0x text scale with zero overflow.
+      setViewport(tester, const Size(390, 844), registerReset: false);
+      final TestWorkspace mob = createTestWorkspace(
+        prefix: 'gearlab_audit_p1p2_mob_',
+        android: true,
+      );
+      final String m1 = mob.writeJpeg('m1.jpg', width: 320, height: 240);
+      await tester.runAsync(() async {
+        await mob.controller.initialize();
+        await mob.controller.addPaths(<String>[m1]);
+      });
+      await tester.pumpWidget(
+        wrapTestApp(EditorPage(controller: mob.controller), touch: true),
+      );
+      await tester.pumpAndSettle();
+
+      // Measure stage height before first edit (quick bar hidden) vs after edit (floating quick bar visible).
+      final double stageHeightBefore = tester
+          .getSize(find.byType(LayoutBuilder).at(1))
+          .height;
+      mob.controller.setCameraBgStyle(CameraBgStyle.solid);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('mobile_collapsed_quick_bar')),
+        findsOneWidget,
+      );
+      final double stageHeightAfter = tester
+          .getSize(find.byType(LayoutBuilder).at(1))
+          .height;
+      expect(stageHeightAfter, stageHeightBefore);
+
+      // Open Background sheet (index 3), enter eyedropper, exit -> Background sheet restores.
+      await tester.tap(find.text('背景'));
+      await tester.pumpAndSettle();
+      expect(find.text('吸管取色'), findsOneWidget);
+      mob.controller.setEyedropperActive(true);
+      await tester.pumpAndSettle();
+      expect(find.text('吸管取色'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_bar')),
+        findsOneWidget,
+      );
+      mob.controller.setEyedropperActive(false);
+      await tester.pumpAndSettle();
+      expect(find.text('吸管取色'), findsOneWidget);
+
+      // Stress _TouchEyedropperBar at 320dp width & 2.0x text scale -> zero overflow.
+      mob.controller.setEyedropperActive(true);
+      setViewport(tester, const Size(320, 740), registerReset: false);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 740),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: wrapTestApp(EditorPage(controller: mob.controller), touch: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('touch_eyedropper_bar')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

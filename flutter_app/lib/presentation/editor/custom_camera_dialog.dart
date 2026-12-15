@@ -31,6 +31,8 @@ Future<CustomCameraTemplate?> showCustomCameraDialog(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      isDismissible: false,
+      enableDrag: false,
       backgroundColor: Colors.transparent,
       builder: (BuildContext sheetContext) => _CustomCameraEditor(
         controller: controller,
@@ -41,6 +43,7 @@ Future<CustomCameraTemplate?> showCustomCameraDialog(
   }
   return showDialog<CustomCameraTemplate?>(
     context: context,
+    barrierDismissible: false,
     builder: (BuildContext dialogContext) => _CustomCameraEditor(
       controller: controller,
       existing: existing,
@@ -84,9 +87,11 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
   bool _removeWhiteBg = false;
   bool _hasScreen = true;
   late final ValueNotifier<Rect> _screenRectNotifier;
+  late final Rect _initialScreenRect;
   String? _errorText;
   bool _saving = false;
   bool _confirmingDelete = false;
+  bool _confirmingDiscard = false;
 
   @override
   void initState() {
@@ -97,6 +102,7 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
     final Rect initialRect = (existing != null && existing.hasScreen)
         ? _normalizeScreenRect(existing.screen)
         : _defaultScreenRect;
+    _initialScreenRect = initialRect;
     _screenRectNotifier = ValueNotifier<Rect>(initialRect);
     if (existing != null) {
       _previewFilePath = existing.filePath;
@@ -104,6 +110,39 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
       _hasScreen = existing.hasScreen;
       _probeExistingFile(existing.filePath);
     }
+  }
+
+  bool get _isDirty {
+    final CustomCameraTemplate? existing = widget.existing;
+    if (existing == null) {
+      return _pickedSourcePath != null ||
+          _modelCtrl.text.trim().isNotEmpty ||
+          _brandCtrl.text.trim().isNotEmpty ||
+          !_hasScreen ||
+          _screenRectNotifier.value != _initialScreenRect;
+    }
+    return _pickedSourcePath != null ||
+        _modelCtrl.text.trim() != existing.model ||
+        _brandCtrl.text.trim() != existing.brand ||
+        _hasScreen != existing.hasScreen ||
+        (_hasScreen && _screenRectNotifier.value != _initialScreenRect);
+  }
+
+  void _requestClose() {
+    if (_saving || ModalRoute.of(context)?.isCurrent != true) return;
+    if (_confirmingDelete) {
+      setState(() => _confirmingDelete = false);
+      return;
+    }
+    if (_confirmingDiscard) {
+      setState(() => _confirmingDiscard = false);
+      return;
+    }
+    if (!_isDirty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _confirmingDiscard = true);
   }
 
   static Rect _normalizeScreenRect(Rect rect) {
@@ -307,6 +346,15 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
         _modelCtrl.text.trim().isNotEmpty;
     final ui.Image? samplePhoto =
         widget.controller.selectedPhoto?.previewThumbnail;
+    final bool touch = context.density.touch;
+    final String dragHint = touch
+        ? l10n.customCameraScreenDragHint
+        : l10n.customCameraScreenDragHintDesktop;
+    final String? saveBlockedReason = _saving || _previewingCutout || canSave
+        ? null
+        : (_previewFilePath == null
+              ? l10n.customCameraNeedImage
+              : l10n.customCameraNeedModel);
 
     final Widget specCard = Container(
       padding: const EdgeInsets.all(GlSpace.md),
@@ -420,9 +468,12 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
         imagePickerRow,
         if (_errorText != null) ...<Widget>[
           const SizedBox(height: GlSpace.xs),
-          Text(
-            _errorText!,
-            style: GlType.caption.copyWith(color: p.danger),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _errorText!,
+              style: GlType.caption.copyWith(color: p.danger),
+            ),
           ),
         ],
         if (_pickedSourcePath != null && !_hasTransparency) ...<Widget>[
@@ -458,7 +509,7 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
             hasScreen: _hasScreen,
             screenRectNotifier: _screenRectNotifier,
             samplePhoto: samplePhoto,
-            semanticLabel: l10n.customCameraScreenDragHint,
+            semanticLabel: dragHint,
             zoomInLabel: l10n.customCameraZoomIn,
             zoomResetLabel: l10n.customCameraZoomReset,
             cutoutPreviewingLabel: l10n.customCameraCutoutPreviewing,
@@ -467,13 +518,13 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
             const SizedBox(height: GlSpace.xs),
             ExcludeSemantics(
               child: Text(
-                l10n.customCameraScreenDragHint,
+                dragHint,
                 style: GlType.captionSmall.copyWith(color: p.ink3),
               ),
             ),
             const SizedBox(height: GlSpace.sm),
             Wrap(
-              spacing: GlSpace.xs,
+              spacing: touch ? GlSpace.sm : GlSpace.xs,
               runSpacing: GlSpace.xs,
               children: <Widget>[
                 GlCompactPill(
@@ -502,47 +553,105 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
             ),
           ],
         ],
+        if (saveBlockedReason != null) ...<Widget>[
+          const SizedBox(height: GlSpace.sm),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              saveBlockedReason,
+              style: GlType.caption.copyWith(color: p.ink3),
+            ),
+          ),
+        ],
       ],
     );
 
-    final List<Widget> actions = _confirmingDelete && widget.existing != null
+    final List<Widget> actions = _confirmingDiscard
         ? <Widget>[
             SizedBox(
               width: double.infinity,
-              child: Container(
-                padding: const EdgeInsets.all(GlSpace.md),
-                decoration: BoxDecoration(
-                  color: p.danger.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(GlRadius.md),
-                  border: Border.all(color: p.danger.withValues(alpha: 0.35)),
+              child: Semantics(
+                liveRegion: true,
+                child: Container(
+                  padding: const EdgeInsets.all(GlSpace.md),
+                  decoration: BoxDecoration(
+                    color: p.sunken,
+                    borderRadius: BorderRadius.circular(GlRadius.md),
+                    border: Border.all(color: p.lineStrong),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        l10n.customCameraDiscardConfirm,
+                        style: GlType.caption.copyWith(color: p.ink),
+                      ),
+                      const SizedBox(height: GlSpace.sm),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: GlSpace.sm,
+                        runSpacing: GlSpace.xs,
+                        children: <Widget>[
+                          GlButton(
+                            label: l10n.customCameraKeepEditing,
+                            variant: GlButtonVariant.secondary,
+                            onPressed: () =>
+                                setState(() => _confirmingDiscard = false),
+                          ),
+                          GlButton(
+                            label: l10n.customCameraDiscard,
+                            variant: GlButtonVariant.danger,
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Text(
-                      l10n.customCameraDeleteConfirm(widget.existing!.model),
-                      style: GlType.caption.copyWith(color: p.ink),
-                    ),
-                    const SizedBox(height: GlSpace.sm),
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: GlSpace.sm,
-                      runSpacing: GlSpace.xs,
-                      children: <Widget>[
-                        GlButton(
-                          label: l10n.cancel,
-                          variant: GlButtonVariant.ghost,
-                          onPressed: () =>
-                              setState(() => _confirmingDelete = false),
-                        ),
-                        GlButton(
-                          label: l10n.customCameraDelete,
-                          variant: GlButtonVariant.danger,
-                          onPressed: _deleteExisting,
-                        ),
-                      ],
-                    ),
-                  ],
+              ),
+            ),
+          ]
+        : _confirmingDelete && widget.existing != null
+        ? <Widget>[
+            SizedBox(
+              width: double.infinity,
+              child: Semantics(
+                liveRegion: true,
+                child: Container(
+                  padding: const EdgeInsets.all(GlSpace.md),
+                  decoration: BoxDecoration(
+                    color: p.danger.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(GlRadius.md),
+                    border: Border.all(color: p.danger.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Text(
+                        l10n.customCameraDeleteConfirm(widget.existing!.model),
+                        style: GlType.caption.copyWith(color: p.ink),
+                      ),
+                      const SizedBox(height: GlSpace.sm),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: GlSpace.sm,
+                        runSpacing: GlSpace.xs,
+                        children: <Widget>[
+                          GlButton(
+                            label: l10n.cancel,
+                            variant: GlButtonVariant.ghost,
+                            onPressed: () =>
+                                setState(() => _confirmingDelete = false),
+                          ),
+                          GlButton(
+                            label: l10n.customCameraDelete,
+                            variant: GlButtonVariant.danger,
+                            onPressed: _deleteExisting,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -555,12 +664,15 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
                 variant: GlButtonVariant.ghost,
                 onPressed: _saving
                     ? null
-                    : () => setState(() => _confirmingDelete = true),
+                    : () => setState(() {
+                        _confirmingDiscard = false;
+                        _confirmingDelete = true;
+                      }),
               ),
             GlButton(
               label: l10n.cancel,
               variant: GlButtonVariant.ghost,
-              onPressed: _saving ? null : () => Navigator.of(context).pop(),
+              onPressed: _saving ? null : _requestClose,
             ),
             GlButton(
               label: l10n.customCameraSave,
@@ -575,14 +687,31 @@ class _CustomCameraEditorState extends State<_CustomCameraEditor> {
         : l10n.customCameraEditTitle;
 
     return PopScope(
-      canPop: !_saving,
-      child: GlDialogFrame(
-        title: title,
-        maxWidth: 560,
-        asBottomSheet: widget.asBottomSheet,
-        onClose: _saving ? null : () => Navigator.of(context).pop(),
-        actions: actions,
-        child: body,
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop) _requestClose();
+      },
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(
+            LogicalKeyboardKey.escape,
+            includeRepeats: false,
+          ): () {
+            if (!_saving) _requestClose();
+          },
+        },
+        child: Focus(
+          autofocus: !touch,
+          child: GlDialogFrame(
+            title: title,
+            maxWidth: 560,
+            asBottomSheet: widget.asBottomSheet,
+            showDragHandle: false,
+            onClose: _saving ? null : _requestClose,
+            actions: actions,
+            child: body,
+          ),
+        ),
       ),
     );
   }
@@ -1066,26 +1195,36 @@ class _CustomCameraPreviewStageState extends State<_CustomCameraPreviewStage> {
             final _CropHandle cursorHandle =
                 _activeHandle != _CropHandle.none ? _activeHandle : _hoverHandle;
 
+            final Widget staticBackdrop = RepaintBoundary(
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  if (widget.showCheckerboard)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _CheckerboardPainter(
+                            light: p.canvas,
+                            dark: p.sunken,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned.fromRect(rect: imgBounds, child: bodyImage),
+                ],
+              ),
+            );
+
             return RepaintBoundary(
               child: ValueListenableBuilder<Rect>(
                 valueListenable: widget.screenRectNotifier,
-                builder: (BuildContext context, Rect normRect, Widget? _) {
+                child: staticBackdrop,
+                builder: (BuildContext context, Rect normRect, Widget? staticLayer) {
                   final Rect pxScreen = _pxScreenFor(imgBounds, normRect);
                   final Widget stageContent = Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      if (widget.showCheckerboard)
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: CustomPaint(
-                              painter: _CheckerboardPainter(
-                                light: p.canvas,
-                                dark: p.sunken,
-                              ),
-                            ),
-                          ),
-                        ),
-                      Positioned.fromRect(rect: imgBounds, child: bodyImage),
+                      Positioned.fill(child: staticLayer!),
                       if (widget.hasScreen) ...<Widget>[
                         Positioned.fromRect(
                           rect: pxScreen,

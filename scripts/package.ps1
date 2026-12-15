@@ -433,6 +433,15 @@ try {
         }
     }
 
+    $LicensesPath = Join-Path $RepoRoot 'LICENSES.md'
+    if (Test-Path -LiteralPath $LicensesPath -PathType Leaf) {
+        $licensesMatch = Select-String -LiteralPath $LicensesPath -Pattern ("v" + [regex]::Escape($Version) + "\b") |
+            Select-Object -First 1
+        if (-not $licensesMatch) {
+            throw "LICENSES.md does not reference v$Version. Align release version docs before packaging."
+        }
+    }
+
     $GitInfo = Get-GitInfo -RepoRoot $RepoRoot
     if ($RequireCleanGit -and $GitInfo.Available -and $GitInfo.Dirty) {
         throw 'Git working tree has uncommitted changes. Commit or stash changes before packaging with -RequireCleanGit.'

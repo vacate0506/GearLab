@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,25 +15,43 @@ class GlColorPickerDialog extends StatefulWidget {
     required this.initial,
     this.title,
     this.enableAlpha = false,
+    this.asBottomSheet = false,
   });
 
   final Color initial;
   final String? title;
   final bool enableAlpha;
+  final bool asBottomSheet;
 
   static Future<Color?> pick(
     BuildContext context, {
     required Color initial,
     String? title,
     bool enableAlpha = false,
-  }) => showDialog<Color>(
-    context: context,
-    builder: (_) => GlColorPickerDialog(
-      initial: initial,
-      title: title,
-      enableAlpha: enableAlpha,
-    ),
-  );
+  }) {
+    if (context.useTouchSheet) {
+      return showModalBottomSheet<Color>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => GlColorPickerDialog(
+          initial: initial,
+          title: title,
+          enableAlpha: enableAlpha,
+          asBottomSheet: true,
+        ),
+      );
+    }
+    return showDialog<Color>(
+      context: context,
+      builder: (_) => GlColorPickerDialog(
+        initial: initial,
+        title: title,
+        enableAlpha: enableAlpha,
+      ),
+    );
+  }
 
   @override
   State<GlColorPickerDialog> createState() => _GlColorPickerDialogState();
@@ -42,6 +61,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
   late HSVColor _hsv;
   late double _alpha;
   late final TextEditingController _hexController;
+  bool _hexInvalid = false;
 
   @override
   void initState() {
@@ -66,6 +86,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
     setState(() {
       _hsv = HSVColor.fromColor(normalized);
       _alpha = widget.enableAlpha ? normalized.a : 1.0;
+      _hexInvalid = false;
       if (syncHex) _hexController.text = _hex(normalized);
     });
   }
@@ -73,6 +94,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
   void _setHsv(HSVColor value) {
     setState(() {
       _hsv = value;
+      _hexInvalid = false;
       _hexController.text = _hex(_color);
     });
   }
@@ -81,13 +103,16 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
     if (!widget.enableAlpha) return;
     setState(() {
       _alpha = value.clamp(0, 1);
+      _hexInvalid = false;
       _hexController.text = _hex(_color);
     });
   }
 
   Color? _parseHex(String value) {
     final String raw = value.replaceAll('#', '').trim();
-    if (raw.length != 6 && raw.length != 8) return null;
+    if (!widget.enableAlpha && raw.length != 6) return null;
+    if (widget.enableAlpha && raw.length != 6 && raw.length != 8) return null;
+    if (!RegExp(r'^[0-9a-fA-F]+$').hasMatch(raw)) return null;
     final int? parsed = int.tryParse(raw, radix: 16);
     if (parsed == null) return null;
     if (!widget.enableAlpha) {
@@ -99,14 +124,21 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
 
   void _onHexChanged(String value) {
     final Color? parsed = _parseHex(value);
-    if (parsed == null) return;
+    if (parsed == null) {
+      if (!_hexInvalid) setState(() => _hexInvalid = true);
+      return;
+    }
     _setColor(parsed, syncHex: false);
   }
 
   void _onHexSubmitted(String value) {
     final Color? parsed = _parseHex(value);
-    if (parsed == null) return;
+    if (parsed == null) {
+      if (!_hexInvalid) setState(() => _hexInvalid = true);
+      return;
+    }
     _setColor(parsed);
+    Navigator.pop(context, parsed);
   }
 
   Color _resolveDoneColor() => _parseHex(_hexController.text) ?? _color;
@@ -120,6 +152,7 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
     return GlDialogFrame(
       title: widget.title ?? l10n.backdropColorLabel,
       maxWidth: 392,
+      asBottomSheet: widget.asBottomSheet,
       onClose: () => Navigator.pop(context),
       actions: <Widget>[
         GlButton(
@@ -129,7 +162,9 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
         GlButton(
           label: l10n.done,
           variant: GlButtonVariant.primary,
-          onPressed: () => Navigator.pop(context, _resolveDoneColor()),
+          onPressed: _hexInvalid
+              ? null
+              : () => Navigator.pop(context, _resolveDoneColor()),
         ),
       ],
       child: Column(
@@ -139,6 +174,8 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
             height: 152,
             child: _SaturationValueField(
               semanticLabel: l10n.colorPickerPlane,
+              increaseSaturationLabel: l10n.colorSaturationIncrease,
+              decreaseSaturationLabel: l10n.colorSaturationDecrease,
               hue: _hsv.hue,
               saturation: _hsv.saturation,
               value: _hsv.value,
@@ -183,21 +220,56 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
           const SizedBox(height: GlSpace.md),
           Row(
             children: <Widget>[
-              Container(
-                width: 36,
-                height: context.density.controlHeight,
-                decoration: BoxDecoration(
-                  color: _color,
-                  borderRadius: BorderRadius.circular(GlRadius.sm),
-                  border: Border.all(color: p.lineStrong),
+              Semantics(
+                button: true,
+                label: l10n.colorRevertOriginal,
+                onTap: () => _setColor(widget.initial),
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: l10n.colorRevertOriginal,
+                  child: Container(
+                    width: 52,
+                    height: touch
+                        ? context.density.tapTarget
+                        : context.density.controlHeight,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(GlRadius.sm),
+                      border: Border.all(
+                        color: _hexInvalid ? p.danger : p.lineStrong,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(child: ColoredBox(color: widget.initial)),
+                            Expanded(child: ColoredBox(color: _color)),
+                          ],
+                        ),
+                        Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            mouseCursor: SystemMouseCursors.click,
+                            onTap: () => _setColor(widget.initial),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: GlSpace.sm),
               Expanded(
                 child: GlTextField(
                   controller: _hexController,
-                  hint: '#FFFFFF',
+                  hint: widget.enableAlpha ? '#80FFFFFF' : '#FFFFFF',
                   semanticLabel: widget.title ?? l10n.backdropColorLabel,
+                  maxLength: widget.enableAlpha ? 9 : 7,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),
+                  ],
                   textInputAction: TextInputAction.done,
                   onChanged: _onHexChanged,
                   onSubmitted: _onHexSubmitted,
@@ -205,6 +277,18 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
               ),
             ],
           ),
+          if (_hexInvalid) ...<Widget>[
+            const SizedBox(height: GlSpace.xs),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                widget.enableAlpha
+                    ? l10n.colorHexInvalidAlpha
+                    : l10n.colorHexInvalid,
+                style: GlType.caption.copyWith(color: p.danger),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -223,6 +307,8 @@ class _GlColorPickerDialogState extends State<GlColorPickerDialog> {
 class _SaturationValueField extends StatelessWidget {
   const _SaturationValueField({
     required this.semanticLabel,
+    required this.increaseSaturationLabel,
+    required this.decreaseSaturationLabel,
     required this.hue,
     required this.saturation,
     required this.value,
@@ -230,6 +316,8 @@ class _SaturationValueField extends StatelessWidget {
   });
 
   final String semanticLabel;
+  final String increaseSaturationLabel;
+  final String decreaseSaturationLabel;
   final double hue;
   final double saturation;
   final double value;
@@ -271,6 +359,8 @@ class _SaturationValueField extends StatelessWidget {
     final GlPalette p = context.gl;
     final double incV = (value + 0.05).clamp(0.0, 1.0);
     final double decV = (value - 0.05).clamp(0.0, 1.0);
+    final double incS = (saturation + 0.05).clamp(0.0, 1.0);
+    final double decS = (saturation - 0.05).clamp(0.0, 1.0);
     return Semantics(
       slider: true,
       label: semanticLabel,
@@ -279,6 +369,12 @@ class _SaturationValueField extends StatelessWidget {
       decreasedValue: '${(saturation * 100).round()}% / ${(decV * 100).round()}%',
       onIncrease: () => onChanged(saturation, incV),
       onDecrease: () => onChanged(saturation, decV),
+      customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+        CustomSemanticsAction(label: increaseSaturationLabel): () =>
+            onChanged(incS, value),
+        CustomSemanticsAction(label: decreaseSaturationLabel): () =>
+            onChanged(decS, value),
+      },
       child: Focus(
         onKeyEvent: _handleKey,
         child: Builder(

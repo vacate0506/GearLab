@@ -148,8 +148,8 @@ void main() {
   });
 
   test('startup prompt, daily first-open check, and dismissed-version rules hold', () {
-    expect(shouldShowReleaseNotesPrompt(lastSeenVersion: null, currentVersion: '1.1.9'), isFalse);
-    expect(shouldShowReleaseNotesPrompt(lastSeenVersion: '', currentVersion: '1.1.9'), isFalse);
+    expect(shouldShowReleaseNotesPrompt(lastSeenVersion: null, currentVersion: '1.1.9'), isTrue);
+    expect(shouldShowReleaseNotesPrompt(lastSeenVersion: '', currentVersion: '1.1.9'), isTrue);
     expect(shouldShowReleaseNotesPrompt(lastSeenVersion: '1.1.8', currentVersion: '1.1.9'), isTrue);
     expect(shouldShowReleaseNotesPrompt(lastSeenVersion: '1.1.9', currentVersion: '1.1.9'), isFalse);
     expect(shouldShowReleaseNotesPrompt(lastSeenVersion: '1.2.0', currentVersion: '1.1.9'), isFalse);
@@ -220,7 +220,7 @@ void main() {
   });
 
   group('GearLabController startup prompts & daily first-open update check', () {
-    test('skips release notes on fresh install and checks once per local calendar day', () async {
+    test('shows release notes once on fresh install and checks once per local calendar day', () async {
       final Directory tempDir = createTempTestDir('gearlab_update_test_');
       DateTime fakeNow = DateTime(2026, 12, 11, 10, 0, 0);
       int checkCalls = 0;
@@ -238,7 +238,7 @@ void main() {
         exportDirectory: tempDir.path,
       );
 
-      // Fresh install skips the modal, persists kAppVersion, and checks once today.
+      // Fresh install queues the release-notes modal and checks once today.
       final GearLabController c1 = GearLabController(
         platform,
         updateChecker: fakeChecker,
@@ -248,11 +248,14 @@ void main() {
       await c1.initialize(backgroundCameras: false);
       c1.scheduleStartupPrompts(updateDelay: Duration.zero);
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(c1.pendingReleasePrompt.value, isFalse);
-      expect(c1.lastSeenVersion, kAppVersion);
+      expect(c1.pendingReleasePrompt.value, isTrue);
+      expect(c1.isFirstLaunchReleasePrompt, isTrue);
+      expect(c1.lastSeenVersion, isNull);
       expect(checkCalls, 1);
       expect(c1.availableUpdate.value?.latestVersion, '9.9.9');
       c1.markReleasePromptSeen(clickedStar: true);
+      expect(c1.pendingReleasePrompt.value, isFalse);
+      expect(c1.lastSeenVersion, kAppVersion);
       c1.dismissAvailableUpdate(ignoreVersion: true);
       await c1.persistNow();
       c1.dispose();
@@ -300,17 +303,35 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(checkCalls, 3);
       c3.dispose();
+
+      // Upgrading from an older saved version queues release notes again.
+      File('${tempDir.path}${Platform.pathSeparator}state.json')
+          .writeAsStringSync(
+            jsonEncode(<String, Object?>{
+              'version': 2,
+              'lastSeenVersion': '1.1.8',
+              'hasClickedGitHubStar': true,
+            }),
+          );
+      final GearLabController c4 = GearLabController(
+        platform,
+        updateChecker: fakeChecker,
+        clock: () => fakeNow,
+      );
+      addTearDown(c4.dispose);
+      await c4.initialize(backgroundCameras: false);
+      c4.scheduleStartupPrompts(updateDelay: Duration.zero);
+      expect(c4.pendingReleasePrompt.value, isTrue);
+      expect(c4.isFirstLaunchReleasePrompt, isFalse);
+      expect(c4.hasClickedGitHubStar, isTrue);
+      c4.dispose();
     });
 
     testWidgets(
-      'EditorPage shows upgrade ReleaseNotesDialog (with Start Using & Star) first, then UpdateAvailableDialog',
+      'EditorPage shows first-launch ReleaseNotesDialog (with Start Using & Star) first, then UpdateAvailableDialog',
       (WidgetTester tester) async {
         setViewport(tester, const Size(1280, 800));
         final Directory tempDir = createTempTestDir('gearlab_update_ui_');
-        // Seed state.json from an older version to simulate a real upgrade.
-        File('${tempDir.path}${Platform.pathSeparator}state.json').writeAsStringSync(
-          jsonEncode(<String, Object?>{'version': 2, 'lastSeenVersion': '1.1.8'}),
-        );
         final FakeAppPlatform platform = FakeAppPlatform.windows(
           dataDirectory: tempDir.path,
           exportDirectory: tempDir.path,
@@ -339,6 +360,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(ReleaseNotesDialog), findsOneWidget);
+        expect(find.text('欢迎使用 GearLab v$kAppVersion'), findsOneWidget);
         expect(find.text('开始使用'), findsOneWidget);
         expect(find.text('前往 GitHub 点 Star'), findsOneWidget);
         expect(find.byType(UpdateAvailableDialog), findsNothing);

@@ -237,6 +237,30 @@ class AppLocalizationsEn extends AppLocalizations {
       'Each photo uses its own layout and exports locally';
 
   @override
+  String get exportSubtitleSingle =>
+      'Exports this photo locally using its current layout';
+
+  @override
+  String exportSubtitleCollage(int count) {
+    return 'Composes $count selected photos into a local collage';
+  }
+
+  @override
+  String exportSubtitleSlice(int count) {
+    return 'Exports $count seamless individual JPG tiles locally';
+  }
+
+  @override
+  String exportOutputSliceDims(int count, int width, int height) {
+    return '$count tiles · $width × $height px each';
+  }
+
+  @override
+  String exportOutputBatchWidth(int width) {
+    return '$width px wide · height adapts per photo';
+  }
+
+  @override
   String get scope => 'Scope';
 
   @override
@@ -246,9 +270,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String scopeAll(Object count) {
     return 'All $count';
   }
-
-  @override
-  String get scopeAllOne => 'All 1 photo';
 
   @override
   String get outputSize => 'Output size';
@@ -860,6 +881,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get colorPickerPlane => 'Saturation and brightness';
 
   @override
+  String get colorHexInvalid => 'Enter a 6-digit hex color, e.g. #FFFFFF';
+
+  @override
+  String get colorHexInvalidAlpha =>
+      'Enter a 6- or 8-digit hex color, e.g. #80FFFFFF';
+
+  @override
+  String get colorSaturationIncrease => 'Increase saturation';
+
+  @override
+  String get colorSaturationDecrease => 'Decrease saturation';
+
+  @override
   String get previousCamera => 'Previous cameras';
 
   @override
@@ -1203,10 +1237,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cameraBgImageHint => 'Cropped to fill the camera panel';
 
   @override
+  String get cameraBgInvalidImage =>
+      'Could not read the selected image. Choose a PNG, JPG, or WebP file.';
+
+  @override
   String get cameraEyedropper => 'Eyedropper';
 
   @override
   String get cameraEyedropperHint => 'Tap or drag photo to pick';
+
+  @override
+  String get cameraEyedropperTouchHint =>
+      'Drag anywhere to move reticle, or nudge';
+
+  @override
+  String get cameraEyedropperApply => 'Apply';
+
+  @override
+  String get cameraEyedropperNudgeUp => 'Move reticle up';
+
+  @override
+  String get cameraEyedropperNudgeDown => 'Move reticle down';
+
+  @override
+  String get cameraEyedropperNudgeLeft => 'Move reticle left';
+
+  @override
+  String get cameraEyedropperNudgeRight => 'Move reticle right';
 
   @override
   String get cameraTitleScale => 'Title size';
@@ -1316,7 +1373,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get releaseHighlight4 =>
-      'Added tablet/split-screen collage manager, cross-mode 35mm focal toggles, native macOS polish, and daily update checks';
+      'Added touch eyedropper 7×7 loupe & nudge controls, cross-mode 35mm focal toggles, native macOS polish, and daily update checks';
 
   @override
   String get releaseStarNote =>
@@ -1472,12 +1529,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get retry => 'Retry';
 
   @override
-  String get exportStarInvite => 'Enjoying GearLab? Star it on GitHub';
-
-  @override
-  String get exportStarAction => 'Star';
-
-  @override
   String get exportErrorTimeout =>
       'Render timed out. Try a smaller export size.';
 
@@ -1565,7 +1616,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customCameraScreenDragHint =>
-      'Drag inside to move; drag edges or corners to resize';
+      'Drag inside to move, edges to resize; pan the view at 2× zoom';
+
+  @override
+  String get customCameraScreenDragHintDesktop =>
+      'Drag to move or resize; pan at 2× zoom, or nudge with Arrow keys (Shift/Alt)';
+
+  @override
+  String get customCameraDiscardConfirm =>
+      'Discard unsaved changes to this custom template?';
+
+  @override
+  String get customCameraKeepEditing => 'Keep editing';
+
+  @override
+  String get customCameraDiscard => 'Discard';
+
+  @override
+  String get customCameraNeedImage => 'Choose a camera body image first';
+
+  @override
+  String get customCameraNeedModel => 'Enter a model name to save';
 
   @override
   String get customCameraZoomIn => 'Zoom 2×';
@@ -1596,9 +1667,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customCameraEditTooltip => 'Edit template';
-
-  @override
-  String get exportStarDismiss => 'Dismiss';
 
   @override
   String collageSlotLimitReached(int max) {
@@ -1672,5 +1740,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sectionLayoutAndScreen => 'Layout & screen';
 
   @override
-  String get syncAllTooltip => 'Applies subsequent style changes to all photos';
+  String get syncAllTooltip =>
+      'Applies the current layout to all photos immediately and keeps future edits in sync';
+
+  @override
+  String releaseNotesWelcomeTitle(String version) {
+    return 'Welcome to GearLab v$version';
+  }
+
+  @override
+  String get shortcutsTitle => 'Keyboard shortcuts';
+
+  @override
+  String get shortcutsPrevNext => 'Previous / next photo';
+
+  @override
+  String get shortcutsRemoveSelected => 'Remove active photo';
+
+  @override
+  String get shortcutsExitTool => 'Exit eyedropper or close dialog';
+
+  @override
+  String get colorRevertOriginal => 'Revert to original color';
 }

@@ -7,19 +7,22 @@ import '../../domain/app_update.dart';
 import '../../domain/catalog.dart';
 import '../../l10n/generated/app_localizations.dart';
 
-/// Post-upgrade editorial release-notes sheet with a calm GitHub Star option.
+/// First-launch and post-upgrade editorial release-notes sheet with a calm
+/// GitHub Star option.
 class ReleaseNotesDialog extends StatelessWidget {
   const ReleaseNotesDialog({
     super.key,
     required this.hasClickedStar,
     required this.onDismiss,
     required this.onStarGitHub,
+    this.isFirstLaunch = false,
     this.asBottomSheet = false,
   });
 
   final bool hasClickedStar;
   final VoidCallback onDismiss;
   final VoidCallback onStarGitHub;
+  final bool isFirstLaunch;
   final bool asBottomSheet;
 
   @override
@@ -40,25 +43,18 @@ class ReleaseNotesDialog extends StatelessWidget {
       spacing: GlSpace.sm,
       runSpacing: GlSpace.sm,
       children: <Widget>[
-        if (hasClickedStar)
-          GlButton(
-            label: l10n.releaseStartUsing,
-            variant: GlButtonVariant.primary,
-            onPressed: onDismiss,
-          )
-        else ...<Widget>[
-          GlButton(
-            label: l10n.releaseStartUsing,
-            variant: GlButtonVariant.secondary,
-            onPressed: onDismiss,
-          ),
+        if (!hasClickedStar)
           GlButton(
             label: l10n.releaseGoStar,
             icon: Icons.star_border,
-            variant: GlButtonVariant.primary,
+            variant: GlButtonVariant.secondary,
             onPressed: onStarGitHub,
           ),
-        ],
+        GlButton(
+          label: l10n.releaseStartUsing,
+          variant: GlButtonVariant.primary,
+          onPressed: onDismiss,
+        ),
       ],
     );
 
@@ -100,9 +96,14 @@ class ReleaseNotesDialog extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
-                  l10n.releaseNotesTitle(kAppVersion),
-                  style: GlType.heading.copyWith(color: p.ink),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    isFirstLaunch
+                        ? l10n.releaseNotesWelcomeTitle(kAppVersion)
+                        : l10n.releaseNotesTitle(kAppVersion),
+                    style: GlType.heading.copyWith(color: p.ink),
+                  ),
                 ),
                 const SizedBox(height: GlSpace.md),
                 for (int i = 0; i < highlights.length; i++) ...<Widget>[
@@ -220,12 +221,14 @@ class UpdateAvailableDialog extends StatelessWidget {
     required this.onDownload,
     required this.onRemindLater,
     required this.onIgnoreVersion,
+    this.asBottomSheet = false,
   });
 
   final AppUpdateResult result;
   final VoidCallback onDownload;
   final VoidCallback onRemindLater;
   final VoidCallback onIgnoreVersion;
+  final bool asBottomSheet;
 
   @override
   Widget build(BuildContext context) {
@@ -237,6 +240,7 @@ class UpdateAvailableDialog extends StatelessWidget {
       title: l10n.updateDialogTitle(latest),
       description: l10n.currentVersion(result.currentVersion),
       maxWidth: 380,
+      asBottomSheet: asBottomSheet,
       onClose: onRemindLater,
       actions: <Widget>[
         GlButton(

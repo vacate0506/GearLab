@@ -233,6 +233,29 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportSubtitle => '使用每张照片各自的设置，生成本地作品';
 
   @override
+  String get exportSubtitleSingle => '按当前排版设置生成本地作品';
+
+  @override
+  String exportSubtitleCollage(int count) {
+    return '将已选 $count 张照片合成为本地拼图作品';
+  }
+
+  @override
+  String exportSubtitleSlice(int count) {
+    return '按光学切线无损导出 $count 张独立切片 JPG';
+  }
+
+  @override
+  String exportOutputSliceDims(int count, int width, int height) {
+    return '$count 张 · 单张 $width × $height px';
+  }
+
+  @override
+  String exportOutputBatchWidth(int width) {
+    return '输出宽 $width px · 按各图比例自适应高度';
+  }
+
+  @override
   String get scope => '导出范围';
 
   @override
@@ -242,9 +265,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String scopeAll(Object count) {
     return '全部 $count 张';
   }
-
-  @override
-  String get scopeAllOne => '全部 1 张';
 
   @override
   String get outputSize => '输出尺寸';
@@ -850,6 +870,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get colorPickerPlane => '饱和度与明度';
 
   @override
+  String get colorHexInvalid => '请输入 6 位十六进制色值，如 #FFFFFF';
+
+  @override
+  String get colorHexInvalidAlpha => '请输入 6 或 8 位十六进制色值，如 #80FFFFFF';
+
+  @override
+  String get colorSaturationIncrease => '提高饱和度';
+
+  @override
+  String get colorSaturationDecrease => '降低饱和度';
+
+  @override
   String get previousCamera => '上一组相机';
 
   @override
@@ -1188,10 +1220,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cameraBgImageHint => '自动按画幅裁剪填充相机背景区';
 
   @override
+  String get cameraBgInvalidImage => '无法读取所选背景图，请改选 PNG / JPG / WebP 图片';
+
+  @override
   String get cameraEyedropper => '吸管取色';
 
   @override
   String get cameraEyedropperHint => '点击或拖动照片吸取背景色';
+
+  @override
+  String get cameraEyedropperTouchHint => '任意处滑动移准星，点方向键微调';
+
+  @override
+  String get cameraEyedropperApply => '应用';
+
+  @override
+  String get cameraEyedropperNudgeUp => '上移取色点';
+
+  @override
+  String get cameraEyedropperNudgeDown => '下移取色点';
+
+  @override
+  String get cameraEyedropperNudgeLeft => '左移取色点';
+
+  @override
+  String get cameraEyedropperNudgeRight => '右移取色点';
 
   @override
   String get cameraTitleScale => '标题字号';
@@ -1297,7 +1350,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get releaseHighlight4 =>
-      '新增平板/分屏拼图选图排序、跨模式 35mm 等效焦距、macOS 原生体验与每日首次打开更新检测';
+      '新增触控吸管 7×7 放大镜与方向微调、跨模式 35mm 等效焦距、macOS 原生体验与每日首次打开更新检测';
 
   @override
   String get releaseStarNote =>
@@ -1446,12 +1499,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get retry => '重试';
 
   @override
-  String get exportStarInvite => '喜欢 GearLab？去 GitHub 点颗 Star 支持一下';
-
-  @override
-  String get exportStarAction => '点 Star';
-
-  @override
   String get exportErrorTimeout => '渲染超时，请尝试较低输出尺寸后重试';
 
   @override
@@ -1534,7 +1581,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customCameraHasScreenHint => '开启后在下方框选屏幕区域；胶片机、无人机等无屏器材请关闭';
 
   @override
-  String get customCameraScreenDragHint => '拖动框内移动位置，拖动四边或四角调整范围';
+  String get customCameraScreenDragHint => '拖动框内移动，拖边角缩放；放大 2× 后可拖动画面微调';
+
+  @override
+  String get customCameraScreenDragHintDesktop =>
+      '拖动框内移位、边角缩放；支持 2× 放大平移与方向键（Shift/Alt）微调';
+
+  @override
+  String get customCameraDiscardConfirm => '当前自定义模板有未保存修改，确定要放弃吗？';
+
+  @override
+  String get customCameraKeepEditing => '继续编辑';
+
+  @override
+  String get customCameraDiscard => '放弃修改';
+
+  @override
+  String get customCameraNeedImage => '请先选择一张机身图片';
+
+  @override
+  String get customCameraNeedModel => '请填写机型名称后保存';
 
   @override
   String get customCameraZoomIn => '放大 2×';
@@ -1564,9 +1630,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get customCameraEditTooltip => '编辑模板';
-
-  @override
-  String get exportStarDismiss => '不再提示';
 
   @override
   String collageSlotLimitReached(int max) {
@@ -1640,5 +1703,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sectionLayoutAndScreen => '版面与屏幕';
 
   @override
-  String get syncAllTooltip => '开启后，后续样式调整将同步应用到全部照片';
+  String get syncAllTooltip => '开启后，立即将当前排版应用到全部照片并保持后续同步';
+
+  @override
+  String releaseNotesWelcomeTitle(String version) {
+    return '欢迎使用 GearLab v$version';
+  }
+
+  @override
+  String get shortcutsTitle => '快捷键';
+
+  @override
+  String get shortcutsPrevNext => '切换上一张 / 下一张照片';
+
+  @override
+  String get shortcutsRemoveSelected => '移除当前照片';
+
+  @override
+  String get shortcutsExitTool => '退出吸管或关闭弹窗';
+
+  @override
+  String get colorRevertOriginal => '恢复原色';
 }
